@@ -89,6 +89,7 @@ export class HexcrawlSettings extends PluginSettingTab {
 
   /** The means of travel, one under the other, each with what it comes to at Slow and Fast. */
   private means(s: Setting) {
+    s.settingEl.querySelector('.hexcrawl-means')?.remove(); // Obsidian draws a row anew in the same element
     const { rules, unit } = this.plugin, { means } = rules, table = s.settingEl.createDiv({ cls: 'hexcrawl-means' }), told: (() => void)[] = []; s.settingEl.addClass('hexcrawl-table');
     const line = (m: Means) => {
       const box = table.createDiv({ cls: 'hexcrawl-by' }), name = (box.role = 'group', box.ariaLabel = m.name, box.createEl('input', { type: 'text', value: m.name })), part = (cls = '') => box.createDiv({ cls: `hexcrawl-bit ${cls}` });
