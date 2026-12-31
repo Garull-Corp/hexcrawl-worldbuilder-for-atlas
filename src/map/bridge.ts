@@ -1,0 +1,55 @@
+// What a map tells whoever put it on the page, and what they can ask of it. The web page uses none of this; the Obsidian plugin ties the map to an Atlas scene with it.
+import { COLS, FRAME, HW, OX, OY, ROWS } from '../generator/hex';
+import type { State } from '../party/journey';
+import type { Pen } from './pen';
+import type { Roster } from '../party/roster';
+import type { HexNotes } from '../party/hexnotes';
+import type { Encounters } from '../party/encounters';
+
+/** The flat map: the continent's four by four sheets from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
+    Its first hex lies flush in the corner, and a hex is WIDE pixels from side to side. */
+export const WIDE = 100, SCALE = WIDE / HW;
+const LEFT = HW * FRAME.x0 * COLS + OX - HW / 2, TOP = 75 * FRAME.y0 * ROWS + OY - 50;
+export const FLAT = {
+  width: Math.ceil(((FRAME.x1 - FRAME.x0 + 1) * COLS + .5) * WIDE), height: Math.ceil((((FRAME.y1 - FRAME.y0 + 1) * ROWS - 1) * 75 + 100) * SCALE),
+  /** From the world to the picture's pixels, and back. */
+  to: (x: number, z: number): [number, number] => [(x - LEFT) * SCALE, (z - TOP) * SCALE], from: (x: number, y: number): [number, number] => [x / SCALE + LEFT, y / SCALE + TOP],
+};
+
+export interface LiveMap {
+  /** The party followed, or null for the journey of none. */
+  party: { id: string; name: string } | null;
+  /** The hex the party is in. */
+  at(): [number, number];
+  /** Sets the party down in a hex, without any time going by. Says why when it cannot be there. */
+  go(q: number, r: number): string | null;
+  /** The name of the place there: a town, a region, or the open water. */
+  where(q: number, r: number): string;
+  /** The journey as it stands. */
+  state(): State;
+  /** The explored hexes and the markers players see on them, in one string: when it has changed, so has the picture. */
+  explored(): string;
+  /** The explored land as the flat map, with the markers that players may see; the rest is blank paper. Null when the map closed or the party set out meanwhile. */
+  picture(): Promise<HTMLCanvasElement | null>;
+  /** Draws the hex grid with this pen from now on, and offers the GM to change it. */
+  draw(pen: Pen): void;
+}
+export interface Bridge {
+  /** The land around the party is there, and the map can be asked for things. */
+  ready(map: LiveMap): void;
+  /** Where the party's flag stands, in the world, on every step of its way and when it comes to rest. */
+  placed(x: number, z: number, walking: boolean): void;
+  gone(): void;
+  /** The GM changed the pen of the hex grid. */
+  pen?(change: Partial<Pen>): void;
+  /** The map opens near the party instead of seen whole. */
+  near?: boolean;
+  /** Puts a button for it among the GM's. */
+  button?: { text: string; press: () => void };
+  /** The parties. All of them stand on the map, and the GM can change them there. */
+  roster?: Roster;
+  /** The GM's notes on hexes, and their markers. */
+  hexNotes?: HexNotes;
+  /** The GM's tables of random encounters. */
+  encounters?: Encounters;
+}

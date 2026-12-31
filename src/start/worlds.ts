@@ -1,0 +1,22 @@
+// The generated worlds kept in this browser, each with a journey of its own.
+import type { Chart } from '../generator/chart';
+import { keptAs, recall, remember } from '../party/journey';
+
+const LIST = 'hexcrawl-worlds', AT = (id: string) => 'hexcrawl-world:' + id, TRIP = (id: string) => 'hexcrawl-journey:' + id;
+/** stays: it is not deleted here. */
+export interface Kept { id: string; name: string; made: number; stays?: boolean }
+
+/** The newest first. */
+export const worlds = (): Kept[] => (recall<Kept[]>(LIST) || []).filter(w => w?.id && w.name);
+/** The world, or null if this browser has none by that name or it was saved by a version that drew it otherwise. */
+export const worldOf = (id: string): Chart | null => { const c = recall<Chart>(AT(id)); return c?.v === 1 ? c : null; };
+/** False if the browser has no room for it, or keeps nothing at all. */
+export function keep(id: string, chart: Chart): boolean {
+  remember(AT(id), chart); if (!worldOf(id)) return false;
+  const w = { id, name: chart.name, made: Date.now() }; remember(LIST, [w, ...worlds().filter(w => w.id !== id)]);
+  if (worlds()[0]?.id === id) return true; remember(AT(id), null); return false;
+}
+export function forget(id: string) { remember(LIST, worlds().filter(w => w.id !== id)); remember(AT(id), null); remember(TRIP(id), null); }
+/** All of it together, for the start page. */
+export const shelf = { list: worlds, keep, forget };
+export const journeyIn = (id: string) => keptAs(TRIP(id));

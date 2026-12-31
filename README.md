@@ -1,0 +1,72 @@
+# Hexcrawl Worldbuilder for Atlas VTT
+
+*A community extension. It is not made, endorsed or supported by Atlas VTT or Atlas Online.*
+
+Make a whole fantasy world of hexes with one button, and let your party travel it: hex by hex, with a clock, weather, rests, fog of war, random encounters and your own notes on the hexes. The world is a scene in [Atlas VTT](https://atlas-vtt.dev), so your players can see it and move their token on it, and one press turns it into a 3D map.
+
+![The party on the road in 3D, stopped by an encounter, with a note on the hex ahead](docs/images/world-3d.jpg)
+
+## What it does
+
+- **Makes worlds.** 88 by 104 hexes with coasts, mountains, rivers, roads, realms, towns, villages and dungeons, all named. Not the one you wanted? Roll another.
+- **2D and 3D.** The world opens as a flat Atlas scene. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM.
+- **Travel by the rules.** Pace, terrain, roads, ships, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. Or free travel, without any of it.
+- **Fog of war** that lifts as the party explores.
+- **Parties as notes.** Each party is a note with its members and its hex. Bands of monsters can stand on the map too.
+- **Notes on hexes.** Any note with the number of a hex belongs to it. Only what stands in a `> [!players]` callout is for the players.
+- **Random encounters** from your own tables, or from encounters made in Atlas.
+- **Maps of your own**, drawn in Watabou's Perilous Shores, with wild land grown around them.
+
+## Install
+
+You need Obsidian 1.7.2 or newer, on a computer. Atlas VTT 0.25 or newer is needed for scenes, tokens and online play; without it, the 3D map still works in a tab.
+
+1. In Obsidian, open **Settings → Community plugins → Browse** and search for *Hexcrawl Worldbuilder for Atlas VTT*.
+2. Press **Install**, then **Enable**.
+
+If it is not listed there yet: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/Garull-Corp/hexcrawl-worldbuilder-for-atlas/releases/latest), put them in the folder `.obsidian/plugins/hexcrawl-worldbuilder-for-atlas` of your vault, restart Obsidian, and switch the plugin on under **Settings → Community plugins**.
+
+## First steps
+
+1. Press the snowy mountain in the ribbon on the left, or run the command **Generate a world**.
+2. Look at the world it proposes. **Yes** keeps it, **No** makes another.
+3. Press **Begin the journey**. The world opens as an Atlas scene, with a token for your party.
+4. Drag the token to put the party somewhere, or press **3D** at the top and click a hex to see how long the way there takes, and to travel it.
+5. Choose your game system under **Settings → Hexcrawl Worldbuilder for Atlas VTT**.
+
+![Choosing a world](docs/images/choose-world.jpg)
+
+![The world as an Atlas scene, with the road the party took](docs/images/scene-2d.jpg)
+
+The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-as-notes), [notes on hexes](docs/GUIDE.md#notes-on-hexes), [encounters](docs/GUIDE.md#random-encounters), [travel](docs/GUIDE.md#travel-and-stamina), [weather](docs/GUIDE.md#weather) and [maps of your own](docs/GUIDE.md#your-own-maps).
+
+## What it reads and writes
+
+- **It looks through the whole vault** for notes with the number of a hex or a party among their properties, for the notes that can be members of a party, for tables of encounters, and for the PDF of a book an encounter names. Of the other notes it reads names and properties only, since any of these may lie in any folder.
+- **It writes** the notes of your parties (their properties only), the three properties `hex`, `marker` and `marker-shown` of notes you link to a hex, new notes when you ask for them, and its own scenes and pictures in Atlas. It never touches other scenes.
+- **It keeps** worlds, journeys and settings in its own `data.json`, inside your vault.
+- **It steps into Atlas VTT and into how Obsidian opens a scene**, where neither has a call for it: to lay the 3D map over a scene, and to open scenes in the map tab that is there already. It undoes this when it is switched off.
+
+## Network
+
+The plugin sends nothing and loads nothing: worlds are made on your computer, there is no account, no telemetry and no advertising. It has links that open in your browser when you press them:
+
+- `watabou.github.io` and `watabou.itch.io`: Watabou's drawings of the towns, villages and dungeons on your map, and the tool for drawing maps of your own. Such a link holds the name of the place, its size and a seed.
+- `azgaar.github.io` and `github.com`: the generator the worlds come from, and its licence.
+
+`json-schema.org` stands in the code as the name of a format, in a library, and is never opened.
+
+## Help
+
+Something wrong, or an idea? [Open an issue](https://github.com/Garull-Corp/hexcrawl-worldbuilder-for-atlas/issues), and say which versions of Obsidian, Atlas VTT and this plugin you have.
+
+To work on the plugin itself, see [docs/DEVELOPING.md](docs/DEVELOPING.md).
+
+## Credits
+
+- [Azgaar's Fantasy Map Generator](https://github.com/Azgaar/Fantasy-Map-Generator) by Max Haniyeu (Azgaar), MIT licence: every generated world begins there. Its licence is in `src/azgaar/LICENSE.txt`.
+- [Perilous Shores](https://watabou.itch.io/perilous-shores) by Watabou (Oleg Dolya): the style in which all hexes are filled in, and the maps of your own. Towns, villages and dungeons link to Watabou's [Medieval Fantasy City Generator](https://watabou.itch.io/medieval-fantasy-city-generator), [Village Generator](https://watabou.itch.io/village-generator) and [One Page Dungeon](https://watabou.itch.io/one-page-dungeon).
+- [three.js](https://threejs.org), [D3](https://d3js.org), [Zod](https://zod.dev), Alea, Delaunator, Lineclip and Polylabel, under their open licences.
+- The typefaces Alegreya Sans, Neucha and Share Tech Mono, under the [SIL Open Font License](https://openfontlicense.org).
+
+MIT licence, see [LICENSE](LICENSE).

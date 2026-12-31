@@ -1,0 +1,219 @@
+# Guide
+
+Everything the plugin does, in detail. To begin, the [README](../README.md) is enough.
+
+## Generated worlds
+
+"Generate a world" builds a continent of four by four sheets, 88 by 104 hexes, from nothing but a random number. It goes in steps, and each waits to be agreed on:
+
+1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The last six can be gone back to.
+2. **Hexes**: the world is filled in with hexes. From here you can still go back to the world.
+3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
+
+It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator/) inside the plugin; nothing is sent anywhere. Past the edge of the continent one more ring of sheets grows, which closes the land off with sea. A world that was made stays as it is, whatever a later version of the plugin would make.
+
+## Your own maps
+
+The plugin starts with the page where a world is [generated](#generated-worlds). "Use maps of your own" there, "Maps of your own" in its settings or the command "Add or change maps" opens a window that takes from one to sixteen maps:
+
+1. Open [Perilous Shores at the right size](https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=1), 22 by 26 hexes. Right-click the map and choose "New region" until there is one you like. Keep the default style.
+2. Right-click again and choose "Save", which gives a `.json`, then "Export as", "SVG". Both are needed: only the drawing has the rivers, roads and forests as they are drawn.
+3. Add the files of all maps at once. They are paired by name.
+
+- Each map gets a square on a continent of 4 by 4, from A1 in the north-west to D4 in the south-east. The first map is at C4, and journeys begin there. Squares without a map become wild land.
+- A map that is added, moved or removed changes the land around it, also where parties have been.
+- Each first map has journeys of its own, one for every [party](#parties-as-notes) and one for no party. With another one first, the old journeys wait until their map is first again.
+- The maps, the name of the world, the rules and the journeys are in the plugin's `data.json`, so they belong to the vault. Three maps are about 230 KB, and each generated world adds about 140 KB.
+- Towns link to Watabou's drawing of them. That opens in your browser.
+
+## Settings
+
+Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts again with the new ones when the settings are closed.
+
+- The [game system](#game-systems), which fills in all the rules.
+- The world: a generated one, or the one of your own maps. Each has journeys of its own. "Generate a world", also a command, opens the page for a new one, where those there are can be deleted too.
+- The name of the world. Left empty, it is the name of the first map.
+- Miles and feet, or kilometres and metres. That changes only what is shown: distances are kept in miles, so no journey and no travel time changes. It is no part of the game system.
+- The size of a hex. An Atlas scene keeps the size it was made with.
+- The way of travelling: by the rules, or free. In free travel the party goes straight to any charted hex, no time goes by and nobody tires.
+- The distance in a day at each pace and by ship, the speed of flying, the hours in a day of travel, and whether storms stop the party.
+- Terrain: whether it slows the party, and what a road does. The [terrain table](#the-terrain-table) has the rest.
+- Weather: the text the sky dial adds for each kind, or none at all.
+- When the party is worn out: a check for each further hour, a long rest before it goes on, or never. The check has a name ("Constitution save"), a word for its number ("DC"), a first number, what each further one adds, and what a failure costs.
+- Rests: the name and length of the short and the long one, and the hours between two long ones.
+- Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
+- Notes on hexes: whether [they](#notes-on-hexes) are shown, and the folder for new ones. No part of the game system.
+- Encounters: whether [the party meets something](#random-encounters), how often that is rolled, and the tables for it. No part of the game system.
+
+## Game systems
+
+| | D&D 2024 | D&D 2014 | Generic |
+| --- | --- | --- | --- |
+| Hard terrain | a best pace for each | half speed at any pace, in dark forest, swamp, mountains and arctic land | as 2024 |
+| Roads | Fast, or Normal through mountains and swamps | spare the party hard terrain, no more | as 2024 |
+| Hex card | DCs for navigation, foraging and searching, and encounter distance | the same, without searching, and without encounters at sea | none of it |
+| Weather | hinders Perception | hinders Perception by sight or by hearing | only its name |
+| Worn out | Constitution saves from DC 11 | the same | the party must rest |
+| Rests | Short rest, long rest, 16 hours between long ones | the same | Break, camp, at any time |
+| Members | notes with `ac` and `hp`, shown with class, CR, AC, HP and passive Perception | the same | any note, only its name |
+
+- The 2024 numbers are from the Dungeon Master's Guide, the table "Travel Terrain". Those of 2014 are from the Player's Handbook, chapter 8, and the Dungeon Master's Guide, chapter 5, with the encounter distances of the Dungeon Master's Screen. The 2014 book sets the foraging DC by how much food there is, not by terrain, so the numbers of 2024 stand there.
+- The system is not saved. It is told from the rules, so with one thing changed it is Custom, and changed back it is the system again.
+- The GM's own rules are put aside when a system is chosen, and choosing Custom brings them back. "Reset" goes back to D&D 2024 and forgets them.
+- Rules saved before there were game systems keep their values. The rest is as in 2024.
+
+## The terrain table
+
+One row for each terrain: its best pace, and what the hex card says of navigation, foraging, searching and encounters. The texts stand on the card as they are written, so "DC 15" can as well be "Roll under 9". An empty one is not shown, and one switch takes all of them off the card.
+
+- The best pace is Fast, Normal, Slow or "Half speed", which allows any pace and takes twice as long.
+- Fast over arctic land takes skis or similar, and is Normal without. With any other pace there, the switch for skis is gone from the GM panel.
+- Open water and molten rock have no pace: ships sail the one, and only those who fly cross either.
+- Forests and mountains in the snow go by the row of their own terrain.
+
+## In an Atlas VTT scene
+
+A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. For maps of your own, with Atlas VTT 0.25 or newer turned on, press "Open as Atlas scene" in the map's settings, or run the command of that name. The first time, this makes a new scene in Atlas's default collection: the explored land from straight above, a hex grid that lies on the map's own hexes and measures by the size set for them, and a token for the party. The 3D map then lies over that scene, in the scene's own tab, and is what you see whenever you open it.
+
+- The hex grid on the land is Atlas's own: its color, line, opacity and width. Change them in the GM panel under "Hex grid" or in Atlas, and the other follows. The size of the hexes is the map's and stays as it is.
+- Atlas's scene tabs stay above the 3D map, so another scene is one press away. The rest of Atlas's controls are hidden while the map lies there.
+- While the plugin is on, any Atlas scene opens in the map tab Atlas already has, whichever tab it is opened from. Atlas 0.25 itself goes back to the scene before when that tab stands to the left of the map.
+- What only Atlas can do, such as showing a hidden token to the players, is done in the scene below. "2D" and "3D" at the top of the scene go there and back, and so does the command "Switch the Atlas scene between 2D and 3D". Each scene opens the way it was last looked at.
+- Party and token move together. A token dragged to another hex takes the party there without any time going by. On water it is then on a ship, and back on land on foot, unless it flies.
+- With maps of your own, unexplored land is blank paper in the scene. The picture is drawn again a few seconds after the party has seen something new.
+- Players see the scene from straight above. The 3D map is only over the GM's view.
+- Each players' party has its own scene, and opening a scene goes over to its party. What is in other scenes is never touched.
+
+### Generated worlds in 2D and 3D
+
+Atlas VTT and Atlas Online show flat maps only, so a generated world is one first. "Begin the journey" makes a scene of the whole world, and it opens in 2D, with all of Atlas at hand. At the table and online the players see that map and can move their token on it. "3D" lays the 3D map over it for the GM.
+
+- What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores, and Atlas's undo does not bring it back. More of it can be laid or lifted with Atlas's fog tool.
+- The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party.
+- A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
+- Each party has a scene of its own in each world. Opening one goes over to its world.
+- The picture is a JPEG of 8850 by 9036 pixels, about 13 MB, beside a small one in Atlas's library. It is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
+- Without Atlas, a generated world opens in 3D in a tab.
+
+## Parties as notes
+
+In Obsidian a party is a note in the folder `parties/`, or another that is chosen in the settings. It is made from the first button in the GM panel, or by hand: a note there with a `side` is a party.
+
+```
+---
+side: players                             # or monsters
+members:
+  - "[[Gibbs]]"
+  - "[[goblin-warrior|Goblin Warrior ×3]]"  # three of them
+hex: "1503"
+---
+```
+
+- The plugin adds an `id`, by which it knows the party again after the note is renamed, and keeps `hex` and `place` up to date, for a party that has travelled also `day`, `time`, `travel`, `pace` and `miles` (or `kilometres`). The text under the properties is never touched.
+- `hex`, `side` and `members` can be changed in the note, on the map or, for the hex, by dragging the token. The others are only written.
+- The map travels with one players' party. Every other party stands where it was set down, with a flag of its own: blue for players, black for monsters. Nothing moves them but the GM.
+- Choosing another folder moves no note. Moved there in Obsidian, each party is known again by its `id`. A folder that is renamed in Obsidian is followed.
+- Members are any notes with `ac` and `hp` among their properties, or with those set in the settings: characters and monsters. Their numbers are read from there each time, and those notes are never written to.
+- In the Atlas scene each party has a token. A players' party is a player character with "Vision (party member)" on. Monsters are hidden from the players until the GM shows them. Both are set once, so the GM can change them there.
+- The number of a hex may stand without quotes, also a negative one such as `-0412`. If the map has no such hex, a notice says so, the note is left as it is and the party stays where it was.
+- A hex left empty takes a band of monsters off the map. Deleting the note does too.
+- `hex` is where the party is in the world as it is now. With another first map, the notes are rewritten: each party is where it was in that world. In a world new to it, the party the map travels with begins a new journey, and any other is off the map, its `hex` empty, until it is set down. A hex written into a note counts for that world only.
+- Among worlds of your own maps a party keeps its one Atlas scene: the scene is drawn again with the new land when the 3D map is opened over it.
+- The journey itself (what is explored, which land is charted) is in the plugin's `data.json`. If the note of the party on screen is deleted, its journey goes on, and the note can be taken out of the trash.
+
+## Notes on hexes
+
+Any note in the vault with the number of a hex among its properties belongs to that hex. The hex card shows what it says, and the map a marker for it.
+
+```
+---
+hex: "0412"
+marker: ruins          # or none; without it, a plain note
+marker-shown: true     # players see the marker
+---
+> [!players]
+> Smoke rises from a ring of old stones.
+
+The stones are a lich's.
+```
+
+- **All of a note is the GM's, except what stands in a `> [!players]` callout.** So a note can be linked as it is, without giving its secrets away. The card has the players' part first, to be read aloud, and the rest under "GM only", which is closed until you open it. A `> [!gm]` callout inside the players' one is the GM's, and so are comments.
+- "Link a note" on the hex card finds a note, or makes a new one in the folder `hexes/`, or another that is chosen in the settings. There the marker is chosen and shown to players too, and the note unlinked. The map writes these three properties and nothing else.
+- The markers are `note`, `settlement`, `camp`, `ruins`, `cave`, `lair`, `shrine`, `tower`, `treasure`, `quest`, `danger` and `secret`.
+- A hex can have several notes. A note has one hex, and linked to another it moves there, with its marker hidden from players again.
+- On the 3D map the GM sees every marker, those that are hidden from players paler and with a dashed edge. While "Hide unexplored" is on, unexplored hexes show neither markers nor notes. "Markers" in the GM panel takes them off the 3D map on this device, and off no other picture.
+- Players see the markers that are shown, on explored hexes, in the picture of the Atlas scene: the drawing only, never the name. As the picture is drawn anew for each change, one that is hidden again is still there for about ten seconds. While no 3D map is open, it changes some time after the scene is next opened.
+- They are part of the picture and no pins of Atlas's, because a pin that players may open gives them the whole note.
+- Write the number as it stands on the map. In a generated world many have a minus in the middle: `"14-20"` and `"1420"` are two different hexes.
+- `hex` counts for the world as it is now. With another first map, a note stays on the number it has.
+- "Show them" in the settings switches all of it off, and leaves the notes as they are.
+
+## Random encounters
+
+While the party travels or rests, the map can roll whether it meets something, and then on a table of the GM's own. The plugin comes with no tables. It is off until "Random encounters" is switched on in the settings.
+
+- **When.** Every 4 hours of the party's clock with a chance of 15 in 100, both of which can be changed. The checks fall at 0:00, 4:00, 8:00 and so on. Or once for each hex the party enters, and once in each long rest. The 2014 Dungeon Master's Guide has 18 or higher on a d20, which is 15 in 100, and every 4 to 8 hours among its suggestions. The 2024 one gives no number.
+- **What happens.** On its way, the party finishes the hex it is in and stops there. A rest or a wait breaks off at that hour, and the hours it has rested still count. A card on the map says what was met. "Go on" takes up the journey or the rest again, "Roll again" rolls anew on the same table, and "Show in Atlas" opens Atlas's asset manager on an encounter that was made there.
+- Where it names a book and a page, as in "Heliana's Guide to Monster Hunting, p. 33", and that book's PDF is in the vault, "Book, p. 33" opens it there: in Atlas with the plugin Atlas VTT - Books, if the book is in its library, or else in Obsidian. The file has to have the book's name, and may end in a version. The page is the one with that number printed on it, if the PDF numbers its pages. If not, it is counted from the first.
+- To put it on a battle map, open that scene first: Atlas places an encounter on the scene in front, which may be the world map.
+- Undo takes the encounter back with the journey or rest that led to it. The same way again is rolled anew.
+- Only the GM sees it. Nothing of it is in the Atlas scene.
+- In free travel nothing is met. A hex with a town is as any other.
+
+**The tables** are linked in the settings, for each terrain by day and by night, and for any terrain. By night one for the night comes first, then the terrain's own for the day, then those for any terrain. Where there is none at all, the party still stops, and the card says that no table is linked. Type a word in a field to find a table:
+
+| Link | What is rolled on |
+| --- | --- |
+| `[[encounters#Arctic]]` | the first table under that heading; `[[encounters#Arctic#Night]]` for one heading under another |
+| `[[encounters^cold]]` | the table with `^cold` on the line below it |
+| `[[encounters]]` | the first table of the note |
+| `atlas-vtt/collections/Default/encounters/Forest` | one of the Atlas encounters in that folder and those inside it, all as likely |
+
+```
+| d6  | Who               | Where        |
+| --- | ----------------- | ------------ |
+| 1-4 | 2d6 [[wolf]]      | at the ford  |
+| 5-6 | an old [[mage]]   |              |
+```
+
+- With numbers in all of the first column, such as `1-4`, `5` or `96-00`, a row is as likely as it has numbers. Without, all rows are as likely.
+- Dice in a row are rolled, and what comes up is written behind them: "2d6 (7) wolf". Those in links and code are left alone.
+- "Names in Atlas folders" takes only encounters with these words in their name. With "APL 5", a folder that holds each encounter for every level gives only those for level 5.
+- A row may link an encounter of Atlas's, which can then be shown there too.
+- A link follows its note or folder when that is renamed in Obsidian. A heading or a `^name` that changes has to be linked again.
+
+## Travel and stamina
+
+These are the 2024 rules. [The settings](#settings) can change them.
+
+- The stamina bar empties over 8 hours of travel, on foot or flying, and a long rest fills it. A ship carries the party, so sailing costs none.
+- 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; going on foot or flying starts the count again. A GM who wants a watch kept all night has to count that as a rest too.
+- "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
+- At 0 the party stops. Every further hour costs each player a Constitution save, at DC 11 and 1 higher each time, until the party takes a long rest. They are rolled before each hex, all those of that hex at once: a hex of 2 hours takes two, and one of 20 minutes only every third time. A hex once begun is finished, so a party can arrive a little past its eighth hour; the saves for that are rolled before it goes on. Closing the window with Escape leaves the party where it is.
+- "Travel with long rests" makes camp whenever the bar is empty, and asks for no saves.
+- A long rest can begin 16 hours after the last one ended. Asked for sooner, the party waits until then first. Hours it has already sat still since then are taken off: after 5 of them, a long rest takes 3 more. A short rest is an hour, and gives no stamina back by itself.
+- On a road the party walks as if the pace were set to Fast, whatever it is set to. Through mountains and swamps that comes to Normal. Off the road the chosen pace counts. The party keeps to the road as it is drawn, and goes round the walls of a town.
+- Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
+- Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
+- To let any other time pass, the GM types the hours in the GM panel, behind the button at the bottom right.
+
+## Weather
+
+Storms, rain and fog are round fronts. Each forms somewhere by chance, travels on a course and at a speed of its own, and dies out after 6 to 30 hours.
+They move with the party's clock and wait when it does, so players can see a storm coming and decide whether to set out.
+
+- The sky dial shows the weather over the party. Point at it to read what that does, or what is coming and about when. It goes by the front's present course: a front may still turn aside or die on the way. A press shows it on the map.
+- A firestorm of ash and embers is born only of volcanic land (the Burning lands). It circles that land for 8 to 26 hours, now over its heart and now along its rim, and its middle never strays as much as a hex beyond it. One burns at a time to a volcanic region. It counts as a storm.
+- The hexes it affects are tinted and outlined, over the clouds: red for storms of every kind, blue for rain, light blue for snow, brown for dust, violet for fog, orange for firestorms. These are the very hexes where the dial would show it.
+- A journey stops when a storm reaches the party, so that the GM can ask what they do. Travelling on from inside the storm is not stopped again.
+- The country changes what falls: snow in cold lands, dust in dry ones. Fog lingers on the moors, and storm crags breed more storms.
+- Nothing is saved but the party's `sky` seed. The weather follows from it and the clock, so it is the same on every device, and Undo takes it back too.
+- The "Weather" switch turns all of it off, on the dial too, and the stops included. It is off at first on phones. Those who ask their system for less motion get a still sky without lightning.
+
+## Speed
+
+- "Automatic quality", in the map's settings and on at first, draws the map less sharply while frames take longer than 26 ms, down to half the device's own resolution along each side. Once they come easily again it goes back up, a step at a time. Labels and panels stay sharp.
+- If less sharpness is no help, because the browser or the script is what is slow, the map goes back to the sharpness it had and leaves it at that for a minute, then for longer each time.
+- "Soft shadows" and "Fine detail" were one switch once. Where that was off, both begin switched off.
+- Shift+P, after a click on the map, shows and hides the performance readout.
+- The readout splits the graphics card's time by part: the land, soft shadows, clouds and the shade they cast. "Land, sun shade" are the frames in which the sun's shadows were drawn again too. "Script" is the page's own work. Some browsers do not let a page time the graphics card; there the readout says so.

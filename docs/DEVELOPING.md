@@ -1,0 +1,120 @@
+# Working on the plugin
+
+Vite, TypeScript and three.js. The same map runs in two places: in the Obsidian plugin, and on a web page that has no vault and is only for trying the map quickly.
+
+```
+npm install
+npm run dev                  # the web page, at http://localhost:5173
+npm run build                # the plugin: main.js, styles.css and manifest.json in dist/
+npm run deploy -- <vault>    # builds, and copies them into a vault; or set OBSIDIAN_VAULT_PATH
+npm run build:web            # the web page, in dist-web/
+```
+
+After a deploy, switch the plugin off and on under Settings → Community plugins, or restart Obsidian.
+
+## Checks
+
+```
+npm run typecheck
+npm run lint         # the rules of Obsidian's community directory, its warnings as errors too
+npm test             # the generated land is the same as ever
+npm run preflight    # after a build: the manifest, the versions and the bundle, as the directory checks them
+```
+
+`.github/workflows/plugin-ci.yml` runs them all for each pull request.
+
+## A release
+
+1. Set the version in `manifest.json`, `package.json` and `package-lock.json`, and add it to `versions.json` with the oldest Obsidian it runs on.
+2. Write `docs/releases/<version>.md`. Its pictures lie in `docs/images/` and are linked as `../images/<name>`.
+3. On GitHub, run "Prepare Plugin Release" with that version, from `main`. It makes a draft with the three files and those notes.
+4. Read the draft and publish it. The tag is the version alone, without a `v`: Obsidian looks it up that way.
+
+## Where things are
+
+| Where | What |
+| --- | --- |
+| `src/index.ts` | `mountHexcrawl(element, { maps, name, rules, village, city })` puts the map in any page; `dispose()` takes it out again. Only `maps` is needed. With a last argument of `{ player: true }`, or `?player` in the address, the settings leave out what only the GM needs, and dungeons have no link to their map; that hides controls and guards nothing |
+| `src/generator/` | the land: hexes, sheets, terrain, canyons, trees and houses. No DOM and no three.js, so it also runs in a worker |
+| `src/generator/extract.ts` | reads a map from Watabou's two exports, for the plugin. It gives the same as `tools/extract.py`, which makes the maps the tests use: change both together, `npm test` compares them |
+| `src/start/` | the web page's start: the button, the worlds kept in this browser, and the steps a new one is built in |
+| `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
+| `src/maps.ts` | two drawn maps, Galadran Shore and Strand Of Illusions. No page shows them: the tests grow land around them |
+| `src/map/` | the drawing: scene, camera, travel, panels, and the places that open in 3D: `village.ts` and `city.ts`, with their rivers and seas from `water.ts` |
+| `src/map/flat.ts` | a generated world drawn flat, whole or small: the second step of a new world, and its Atlas scene |
+| `src/map/detail.ts` | what two switches turn on. "Fine detail": surfaces with relief, made when the page loads. Off at first on phones. "Soft shadows": ambient occlusion, the soft shade where things meet the ground. On at first everywhere |
+| `src/map/quality.ts` | [automatic quality](#speed): when to draw less sharply, and when sharply again. No DOM and no three.js |
+| `src/map/readout.ts` | the hidden [performance readout](#speed) |
+| `src/map/slices.ts` | long work done [a little at a time](#speed), and waiting for the graphics card without stopping the page. No three.js |
+| `src/map/dial.ts` | the sky dial: sun, moon, the number of the day and the weather over the party, coloured from the same light as the land. `clock.ts` does its sums, and those of travel and rest |
+| `src/map/rules.ts` | the rules of travel and what the map says of them, what each may be, and the [game systems](GUIDE.md#game-systems). The 2024 ones count where nobody sets any. Also miles and kilometres |
+| `src/map/charting.ts` | the order in which land is charted: what was saved first, then what is asked for. A sheet that fails keeps its place and holds up the rest until it is tried again |
+| `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
+| `src/map/weather.ts` | the weather: where fronts form, how they travel and when they die, and what the party sees and feels of them. No DOM and no three.js |
+| `src/map/sky.ts` | its looks: clouds with depth, rain, snow, dust, fog, lightning, and the shade they cast. `smoke.ts` does chimneys and molten rock |
+| `src/data/` | made by the scripts in `tools/` from the exports in `sources/`; not edited by hand |
+| `src/map/markup.ts` | the only place that puts markup into the page. It lets through a fixed list of elements, and `esc` is for every name that comes from a map or a note |
+| `src/azgaar/` | Azgaar's generator, in a worker of its own. `generator.worker.js` is made by `tools/azgaar/build.mjs`, not edited by hand |
+| `src/party/` | the parties, their journeys, the notes on hexes and the encounters, as far as the map knows of them, and their panels |
+| `src/obsidian/` | the plugin: its tab, settings and typefaces, what undoes Obsidian's own styles, and the ties to the vault and to Atlas |
+| `src/web/` | what the web page needs in place of Obsidian |
+
+Obsidian styles common class names such as `.card`, so the map's own should be uncommon.
+
+## How the plugin is tied to Atlas
+
+`src/map/bridge.ts` is what the map offers to whoever mounts it, and `src/obsidian/atlas.ts` ties it to Atlas. `src/obsidian/flat.ts` answers in place of the 3D map while a generated world is in 2D, and `src/obsidian/fog.ts` makes its fog. Where Atlas's plugin API has no call for something (which scene is in front, changing its picture, its camera), that file reaches into Atlas itself, so check it after a large Atlas update. `src/obsidian/onetab.ts` steps into Obsidian's own way of opening a file, so check it after a large Obsidian update.
+
+| Files | What |
+| --- | --- |
+| `src/party/roster.ts`, `src/obsidian/notes.ts`, `src/party/roster-panel.ts` | parties as notes: what the map needs to know of them, how they are kept, and their window |
+| `src/party/hexnotes.ts`, `src/obsidian/hexes.ts`, `src/party/hexnotes-panel.ts` | notes on hexes. The first holds the two functions that give anything out to players: `shownOn` for markers and `halves` for text |
+| `src/party/encounters.ts`, `src/obsidian/encounters.ts`, `src/party/encounters-panel.ts` | random encounters: the checks and the tables, where they lie in the vault, and the card |
+| `src/obsidian/vault.ts` | the only file that lists the whole vault, which the directory remarks on |
+
+## Making a world
+
+1. `src/azgaar/make.ts` has Azgaar's generator make coasts, heights, climate, rivers, peoples, realms, towns and roads. It chooses the shape of the land and tries again if most of it would be sea.
+2. `chartOf` in `src/generator/chart.ts` reads from that what every hex is. Climate decides the ground, the woods and which kinds of country there may be; the highest land becomes mountains; rivers are laid along hex edges near their course, roads from hex to hex by Azgaar's own where there are any. Dungeons are Azgaar's ruins, caves and the like, and more of our own where there are few.
+3. The 3D map draws the sheets with the same code as every other land, from the party outward.
+
+The chart itself is saved, so a later change to `chart.ts` or a newer Azgaar leaves worlds already made as they are.
+
+`node tools/azgaar/build.mjs` fetches Azgaar's source at the commit it names and makes `src/azgaar/generator.worker.js` again: only the part that makes worlds, without its page. The packages it stands on are in `package.json`, at the versions Azgaar uses. To take a newer version, change the commit there, run it, then `npm test`.
+
+## Journeys
+
+A journey is saved as a seed and a list of charted sheets, and the land is grown again from them. Changing the generator therefore changes the land under journeys already begun, which is what `npm test` watches for. So does growing the sheets in another order: `src/map/charting.ts` sees to it that the saved ones come first, as they were saved. When a sheet fails, the map says so and offers to try again. The journey keeps it, later sheets wait for it, and the generator first goes back to the world as it was (`mark` in `src/generator/world.ts`), or the names and roads the failed try had taken would make it other land.
+
+Of the weather nothing is saved but the party's `sky` seed: it follows from that and the clock. Changing `weather.ts` changes the weather of journeys already begun.
+
+## Speed
+
+- A village or city is built when it is first opened, behind the mist. `village.ts` and `city.ts` do it in slices of about 16 ms and have the ground painted in portions, so that the page goes on meanwhile. Longer loops there need an `await breath()`, and more painting an `await settle()`. The order in which they draw random numbers decides how a place looks, so keep it.
+- Shift+P shows the performance readout; on the web page `?perf` opens it at once. The card's times are a guide: at rest it runs slower to save power, and then every part seems to take longer. Compare them within one view.
+
+## Villages, towns and cities in 3D
+
+A settlement on the maps that has data here gets a button that opens it in 3D. One command fetches and converts them, by the links the maps
+already hold:
+
+```
+pip install playwright                          # once; it works in the Edge or Chrome you have
+python tools/places.py                          # what is on the maps, and what opens in 3D already
+python tools/places.py Stormforge "Raven Road"  # these
+python tools/places.py --all                    # every place that is new, or whose link has changed
+python tools/places.py --prune                  # forgets the places that are on no map any more
+```
+
+After changing a map, run `tools/extract.py` for it, then `--prune` and `--all`. `--prune` leaves Timbermill and Bright Mill alone, though their map is no longer here.
+
+- A link holds a seed and settings and always draws the same place. The exports are kept in `sources/`, and `tools/village.py` and `tools/city.py`
+  turn them into `src/data/villages/` and `src/data/cities/`. Each place is fetched by the page only when somebody opens it.
+- Both the JSON and the drawing are needed. The JSON has the houses, roads and water. Only the drawing tells the roofs, doors and lamps of a village, and
+  where a city's wall stands, where its towers and gates are, and which buildings are the castle and the churches.
+- Heights, windows, trees, boats and market stalls are ours, grown from the name, so a place looks the same each time.
+- Dungeons have no 3D view.
+
+The Village Generator can only export from its menu, so the command reaches into its script. Should a new version of it stop that from working, export by
+hand: `raven_road.json`, `raven_road.svg` and, in the night style, `raven_road (night).svg` into `sources/`, then
+`python tools/village.py sources/raven_road.json "Raven Road" "<its link>"`. For towns and cities, add `&export=json` and `&export=svg` to the link and use `tools/city.py`.

@@ -1,0 +1,164 @@
+// The map as a tab in Obsidian, and in an Atlas VTT scene. The map itself is the web page's own; here is only what puts it there.
+// It comes without a world: whoever installs it generates one, or makes one of maps of their own.
+import { ItemView, Plugin, WorkspaceLeaf } from 'obsidian';
+import './obsidian.css'; // before the map's own styles, which have the last word
+import { mountHexcrawl } from '../index';
+import type { Hexcrawl } from '../index';
+import type { Chart } from '../generator/chart';
+import type { DrawnMap } from '../generator/types';
+import type { Bridge } from '../map/bridge';
+import { rulesOf } from '../map/rules';
+import type { Rules, Unit } from '../map/rules';
+import { choiceOf } from '../party/encounters';
+import type { Choice } from '../party/encounters';
+import { local, partyOf, views } from '../party/journey';
+import type { Journey, State } from '../party/journey';
+import { AtlasScenes, worldIn } from './atlas';
+import type { Scenes } from './atlas';
+import { VaultEncounters } from './encounters';
+import { HEXES, VaultHexes } from './hexes';
+import { FOLDER, PartyNotes, folderOf, sortByWorld } from './notes';
+import type { Book } from './notes';
+import { oneMapTab } from './onetab';
+import { city, village } from './places';
+import { HexcrawlSettings } from './settings';
+import { startPage } from '../start/start';
+import type { Shelf } from '../start/start';
+import { DRAWN, WorldModal, landOf, markOf, nameOf } from './world';
+import type { World } from './world';
+
+const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the plugin: open tabs are kept under it
+/** Until version 0.2 the plugin came with this map, and kept the journey of no party in the browser's storage. */
+const FORMER = '1122190369';
+const LICENCE = 'https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/LICENSE';
+
+/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its seed, the newest last. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. encounters: when something is met, and the tables for it. */
+interface Data extends Book { scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; encounters: Choice; journeys: Record<string, State> }
+
+const landed = (w: World) => !!w.chart || !!w.maps.length;
+
+class HexcrawlView extends ItemView {
+  private map: Hexcrawl | null = null;
+  private waiting: ResizeObserver | null = null;
+  /** A new world is being made here, whatever there is already. */
+  making = false;
+  constructor(leaf: WorkspaceLeaf, private plugin: HexcrawlPlugin) { super(leaf); }
+
+  getViewType() { return VIEW; }
+  getDisplayText() { return this.making ? 'New world' : nameOf(this.plugin.world); }
+  getIcon() { return ICON; }
+
+  async onOpen() {
+    this.contentEl.addClass('hexcrawl-tab');
+    this.register(this.contentEl.onWindowMigrated(() => this.mount())); // the graphics and the keys belong to the window the tab was in
+    this.mount();
+  }
+  async onClose() { this.unmount(); }
+
+  /** Puts the map in once the tab has a size: the map judges by it whether it is on a phone. */
+  mount() {
+    this.unmount(); const el = this.contentEl, { atlas } = this.plugin; (this.leaf as unknown as { updateHeader?(): void }).updateHeader?.(); (this as unknown as { titleEl?: HTMLElement }).titleEl?.setText(this.getDisplayText()); // the tab, and the line above the map
+    this.waiting = new ResizeObserver(() => { if (!el.clientWidth || !el.clientHeight) return; this.waiting?.disconnect(); this.waiting = null; if (this.making) { this.map = this.plugin.begin(el); return; } atlas.leave(); this.map = this.plugin.mount(el, atlas.bridge('tab')); });
+    this.waiting.observe(el);
+  }
+  private unmount() { this.waiting?.disconnect(); this.waiting = null; this.map?.dispose(); this.map = null; }
+}
+
+export default class HexcrawlPlugin extends Plugin {
+  world: World = { name: '', maps: [] };
+  atlas!: AtlasScenes;
+  private notes!: PartyNotes;
+  private hexes!: VaultHexes;
+  encounters!: VaultEncounters;
+  private kept!: Data;
+  /** Writes what is kept, a moment later. */
+  save = () => {};
+  get rules() { return this.kept.rules; }
+  get custom() { return this.kept.custom; }
+  set custom(r: Rules | undefined) { this.kept.custom = r; }
+  get unit() { return this.kept.unit; }
+  set unit(u: Unit) { this.kept.unit = u; this.notes.measured(); this.save(); }
+  get folder() { return this.kept.folder; }
+  /** Also when the folder was renamed in Obsidian. */
+  set folder(path: string) { this.kept.folder = path; this.save(); }
+  /** The parties are looked for in another folder. */
+  keepIn(path: string) { this.folder = path; this.notes.moved(); }
+  get hexNotes() { return this.kept.hexNotes; }
+  set hexNotes(on: boolean) { this.kept.hexNotes = on; this.save(); }
+  get hexFolder() { return this.kept.hexFolder; }
+  set hexFolder(path: string) { this.kept.hexFolder = path; this.save(); }
+
+  async onload() {
+    const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, encounters: choiceOf(saved?.encounters) };
+    this.world = this.generated(data.world) ?? this.drawn;
+    sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one
+    // A walk changes a lot at once: it is written when a moment has passed, and at the latest when the plugin is switched off.
+    let due = 0; const write = () => { window.clearTimeout(due); due = 0; void this.saveData(data); }; this.save = () => { due ||= window.setTimeout(write, 300); }; this.register(() => { if (due) write(); });
+    this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
+    const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
+      open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
+      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
+    });
+    this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
+    this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));
+    this.register(oneMapTab(this.app, WorkspaceLeaf.prototype));
+    this.registerView(VIEW, leaf => new HexcrawlView(leaf, this)); this.addSettingTab(new HexcrawlSettings(this));
+    this.addRibbonIcon(ICON, 'Open the hexcrawl', () => this.open());
+    this.addCommand({ id: 'open', name: 'Open the map', callback: () => this.open() });
+    this.addCommand({ id: 'open-atlas', name: 'Open as Atlas scene', callback: () => atlas.open() });
+    this.addCommand({ id: 'bare', name: 'Switch the Atlas scene between 2D and 3D', checkCallback: checking => atlas.bare(!checking) });
+    this.addCommand({ id: 'generate', name: 'Generate a world', callback: () => this.make() });
+    this.addCommand({ id: 'maps', name: 'Add or change maps', callback: () => this.build() });
+  }
+
+  /** The map in an element, or while there is no world yet, the way to one. */
+  mount(el: HTMLElement, bridge: Bridge): Hexcrawl {
+    const { world } = this, nowhere = (): undefined => undefined; if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, ...world.chart ? { village: nowhere, city: nowhere } : { village, city } }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters } }, own: this.own() });
+    return this.begin(el);
+  }
+  /** The page where a world is generated, or an earlier one opened. */
+  begin(el: HTMLElement): Hexcrawl {
+    return startPage(el, { shelf: this.shelf, licence: LICENCE, open: id => { const w = id === DRAWN ? this.drawn : this.generated(id); if (w) void this.enter(w); }, ready: chart => this.enter({ name: '', maps: [], chart }), also: { text: this.drawn.maps.length ? 'Change your own maps' : 'Use maps of your own', press: () => this.build() } });
+  }
+  /** Goes into a world: in Atlas, where it is flat first, or without Atlas in this tab. */
+  private async enter(w: World) {
+    this.turn(w); const pages = () => this.app.workspace.getLeavesOfType(VIEW).filter(l => l.view instanceof HexcrawlView && l.view.making);
+    if (w.chart && this.atlas.ready) { if (!await this.atlas.open()) throw Error('Atlas could not make its scene.'); for (const l of pages()) l.detach(); return; }
+    for (const { view } of pages()) if (view instanceof HexcrawlView) { view.making = false; view.mount(); }
+  }
+  /** The worlds of this vault: those that were generated, the newest first, and the one of drawn maps. */
+  get worlds() { const { charts } = this.kept, { drawn } = this; return [...Object.keys(charts).map(id => ({ id, name: this.generated(id).chart.name, made: 0 })).reverse(), ...drawn.maps.length ? [{ id: DRAWN, name: nameOf(drawn), made: 0, stays: true }] : []]; }
+  private shelf: Shelf = {
+    list: () => this.worlds, keep: (_, chart) => { delete this.kept.charts[chart.seed]; this.kept.charts[chart.seed] = JSON.stringify(chart); this.save(); return true; },
+    forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties } = this.kept; delete charts[id]; delete journeys[id]; for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
+  };
+  private generated(id: string): World | null { const c = this.kept.charts[id]; return c ? { name: '', maps: [], chart: JSON.parse(c) as Chart } : null; }
+  /** The world of drawn maps, also while a generated one is on. */
+  get drawn(): World { const { name, maps } = this.kept; return this.world?.maps.length ? this.world : { name, maps: maps.map(m => JSON.parse(m) as DrawnMap) }; }
+  /** The journey of no party, which belongs to this vault and to the world's first map. */
+  private own(): Journey {
+    const { journeys } = this.kept, mark = markOf(this.world);
+    return { read: () => { const s = journeys[mark] ?? (mark === FORMER ? local.read().state : null); return { state: s && structuredClone(s), view: views.get() }; }, write: S => { views.set(S); journeys[mark] = structuredClone(partyOf(S)); this.save(); } };
+  }
+
+  /** The window in which the world is put together. */
+  build(then?: () => void) { new WorldModal(this.app, this.drawn, w => { this.turn(w); then?.(); }).open(); }
+  /** Goes over to this world. With another first map, every party is where it was in that one. */
+  turn(w: World) { const was = markOf(this.world); this.world = w; this.keepWorld(); if (markOf(w) !== was) this.notes.turn(); this.restart(); }
+  keepWorld() {
+    const { chart, name, maps } = this.world; if (chart) { this.kept.world = markOf(this.world); this.kept.charts[this.kept.world] = JSON.stringify(chart); } else { this.kept.world = ''; this.kept.name = name; this.kept.maps = maps.map(m => JSON.stringify(m)); } this.save();
+  }
+  /** Goes over to one of the worlds there are. */
+  choose(id: string) { const w = id === DRAWN ? this.drawn : this.generated(id); if (w) this.turn(w); }
+  /** Whatever is on screen begins again, with the world and the rules as they are now. */
+  restart() { for (const { view } of this.app.workspace.getLeavesOfType(VIEW)) if (view instanceof HexcrawlView && !view.making) view.mount(); this.atlas.again(); }
+
+  /** Opens the page where a world is generated. */
+  make() { return this.open(true); }
+  /** Goes to the map's tab, or opens one. A generated world is in Atlas, where that is turned on. */
+  private async open(making = false) {
+    if (!making && this.world.chart && this.atlas.ready) { await this.atlas.open(); return; } const { workspace } = this.app; let leaf = workspace.getLeavesOfType(VIEW)[0];
+    if (!leaf) { leaf = workspace.getLeaf('tab'); await leaf.setViewState({ type: VIEW, active: true }); }
+    await workspace.revealLeaf(leaf); if (making && leaf.view instanceof HexcrawlView && !leaf.view.making) { leaf.view.making = true; leaf.view.mount(); }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "name": "hexcrawl-worldbuilder-for-atlas",
+  "version": "0.2.0",
+  "description": "A community extension, not made, endorsed or supported by Atlas VTT or Atlas Online. Generate whole fantasy worlds of hexes and travel them in 2D or 3D, with weather, fog of war, encounters and notes on hexes.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build -c vite.obsidian.config.ts",
+    "build:web": "vite build --outDir dist-web",
+    "deploy": "npm run typecheck && npm run build && node tools/deploy.mjs",
+    "typecheck": "tsc",
+    "lint": "eslint --config eslint.directory.config.mjs --quiet .",
+    "test": "vitest run",
+    "preflight": "node tools/preflight.mjs"
+  },
+  "author": "Gabriele Garulli",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Garull-Corp/hexcrawl-worldbuilder-for-atlas.git"
+  },
+  "homepage": "https://github.com/Garull-Corp/hexcrawl-worldbuilder-for-atlas",
+  "dependencies": {
+    "alea": "1.0.1",
+    "d3": "7.9.0",
+    "delaunator": "5.1.0",
+    "lineclip": "2.0.0",
+    "polylabel": "2.1.0",
+    "three": "^0.187.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "@fontsource/neucha": "^6.0.0",
+    "@fontsource/share-tech-mono": "^6.0.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "^1.16.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.79.0",
+    "vite": "8.3.8",
+    "vitest": "5.1.1"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.10"
+    },
+    "eslint-plugin-n": {
+      "minimatch": "^11.0.10"
+    }
+  }
+}

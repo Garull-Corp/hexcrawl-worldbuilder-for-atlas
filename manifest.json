@@ -1,0 +1,10 @@
+{
+  "id": "hexcrawl-worldbuilder-for-atlas",
+  "name": "Hexcrawl Worldbuilder for Atlas VTT",
+  "version": "0.2.0",
+  "minAppVersion": "1.7.2",
+  "description": "A community extension, not made, endorsed or supported by Atlas VTT or Atlas Online. Generate whole fantasy worlds of hexes and travel them in 2D or 3D, with weather, fog of war, encounters and notes on hexes.",
+  "author": "Gabriele Garulli",
+  "authorUrl": "https://github.com/gabrielegarulli",
+  "isDesktopOnly": true
+}

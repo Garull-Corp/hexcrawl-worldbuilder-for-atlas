@@ -1,0 +1,39 @@
+/* The page a world begins on: empty, but for a button. The world itself fills the page behind it (stage.ts). It measures itself and not the window, for in Obsidian it is a tab. */
+.start{
+&{position:relative;height:100%;overflow:hidden;container-type:size;background:#f7f4eb;color:#2b2d20;font:17px/1.4 "Alegreya Sans","Trebuchet MS",sans-serif;color-scheme:light}
+&,& *{box-sizing:border-box}
+button,a{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #1d4f86;outline-offset:2px}
+[hidden]{display:none!important}
+main{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;width:100%;padding:24px 20px}
+.make{min-height:64px;padding:12px 34px 14px;border:2px solid #36110d;border-radius:6px;background:#892b21;color:#f7f4eb;font:30px/1.1 Neucha,"Comic Sans MS",cursive;cursor:pointer}
+.make:hover{background:#6f2119}
+.kept{list-style:none;margin:0;padding:0;width:min(380px,100%)}
+.kept li{display:flex;align-items:center;border-top:1px solid #cfc8b0}.kept li:last-child{border-bottom:1px solid #cfc8b0}
+.kept a{flex:1;min-width:0;padding:11px 8px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}.kept a:hover{background:#ebe4d0}
+.kept button{min-height:44px;padding:0 10px;border:0;background:none;color:#5d5c49;cursor:pointer}.kept button:hover{color:#892b21;text-decoration:underline}.kept button.sure{color:#892b21;font-weight:700}
+.lost{margin:0;text-align:center}
+.home{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+/* While a world is made: a few words on the water. */
+.making{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;color:#f7f4eb;text-align:center}
+.making p{margin:0;font:32px/1.15 Neucha,"Comic Sans MS",cursive;text-shadow:0 1px 8px #22344a}
+.bar{width:min(300px,70cqw);height:8px;border-radius:4px;background:#22344a80;overflow:hidden}.bar i{display:block;height:100%;width:2%;background:#f7f4eb;transition:width .25s}
+.making .other{border-color:#f7f4eb;background:#22344a66;color:#f7f4eb}.making .other:hover{background:#22344acc}
+/* The popup that asks, beside the continent or below it. */
+.popup{position:absolute;right:28px;top:50%;translate:0 -50%;width:328px;max-height:calc(100% - 24px);overflow:auto;padding:20px 22px 22px;display:flex;flex-direction:column;gap:12px;border:2px solid #36110d;border-radius:8px;background:#f7f4eb;box-shadow:0 10px 36px #22344a80;animation:start-pop .32s cubic-bezier(.2,1.3,.5,1)}
+.steps{list-style:none;counter-reset:step;display:flex;gap:16px;margin:0;padding:0;color:#5d5c49;font-size:15px}
+.steps li{counter-increment:step;display:flex;align-items:center;gap:6px}
+.steps li::before{content:counter(step);display:grid;place-items:center;width:23px;height:23px;border:2px solid currentColor;border-radius:50%;font-size:13px;font-weight:700}
+.steps li.done::before{content:"\2713"}
+.steps [aria-current]{color:#892b21;font-weight:700}.steps [aria-current]::before{background:#892b21;border-color:#892b21;color:#f7f4eb}
+h1{margin:0;font:32px/1.08 Neucha,"Comic Sans MS",cursive;overflow-wrap:anywhere;text-wrap:balance;outline:none}
+#start-tells{margin:0;text-wrap:pretty}
+.does button:disabled{opacity:.6;cursor:default}
+.does{display:flex;flex-wrap:wrap;gap:8px}.does .make{width:100%;min-height:54px;padding:8px 14px 10px;font-size:25px}
+.other{min-height:44px;padding:6px 14px;border:2px solid #cfc8b0;border-radius:6px;background:none;cursor:pointer}.does .other:hover{border-color:#892b21;color:#892b21}
+footer{padding:14px 20px 18px;color:#5d5c49;font-size:15px;text-align:center;text-wrap:balance}
+@container (max-width:759px) or (max-aspect-ratio:1/1){.popup{right:auto;left:50%;top:auto;bottom:14px;translate:-50% 0;width:min(420px,calc(100% - 24px));padding:16px 18px 18px;gap:9px}h1{font-size:28px}}
+@media (prefers-reduced-motion:reduce){.popup{animation:none}}
+}
+@keyframes start-pop{from{opacity:0;transform:scale(.9) translateY(10px)}}

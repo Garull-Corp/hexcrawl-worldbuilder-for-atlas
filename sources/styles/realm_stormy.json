@@ -1,0 +1,83 @@
+{
+  "colorLightWood": [
+    "#807858"
+  ],
+  "fontTown": {
+    "italic": false,
+    "size": 32,
+    "face": null,
+    "bold": false,
+    "embedded": "def_font"
+  },
+  "colorClouds": "#A0A3A5",
+  "outlineColor": "#BFB5A8",
+  "floatAlpha": "0.8",
+  "colorBanners": "#CCBC8E",
+  "colorFlags": "#66361E",
+  "ruggedMountains": "true",
+  "ultraThin": "0.5",
+  "colorDanger": "#BBBBB8",
+  "colorWalls": "#C0B8A4",
+  "colorDarkWood": [
+    "#666648"
+  ],
+  "colorForeground": "#202620",
+  "normal": "2.0",
+  "dangerScale": "0.6",
+  "treesRegularity": "0.8",
+  "bandsNumber": "5",
+  "fontTitle": {
+    "italic": false,
+    "size": 60,
+    "face": null,
+    "bold": false,
+    "embedded": "def_font"
+  },
+  "enumShading": "Transparent",
+  "alphaLandShadow": "1.0",
+  "colorRivers": "#202620",
+  "river": "6.0",
+  "colorRoutes": "#3E4A4C",
+  "fontSticker": {
+    "italic": false,
+    "size": 20,
+    "face": null,
+    "bold": false,
+    "embedded": "def_font"
+  },
+  "colorMatte": "#8C7A69",
+  "colorLandShadow": "#AA9988",
+  "colorCompass": "#CCBC8E",
+  "colorMountain": "#B0B0AA",
+  "colorBackground": [
+    "#BBAA90"
+  ],
+  "widthLandShadow": "0.7",
+  "colorShallow": "#607070",
+  "shallowEdge": "0.0",
+  "clutterScale": "0.7",
+  "fontDanger": {
+    "italic": false,
+    "size": 32,
+    "face": null,
+    "bold": false,
+    "embedded": "def_font"
+  },
+  "treesDensity": "0.5",
+  "floatStroke": "0.9",
+  "colorWater": "#B4C0BB",
+  "shallowSize": "2.0",
+  "textColor": "#202620",
+  "townScale": "0.6",
+  "thin": "1.0",
+  "fontArea": {
+    "italic": false,
+    "size": 28,
+    "face": null,
+    "bold": false,
+    "embedded": "def_font"
+  },
+  "colorContours": "#607070",
+  "colorRoofs": "#54473A",
+  "thick": "4.0"
+}

@@ -1,0 +1,80 @@
+<canvas id="view" tabindex="0" aria-label="3D map of {name}. Drag to move, right-drag to turn, scroll to zoom. Arrow keys move, Q and E turn, plus and minus zoom."></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<div id="tails"></div>
+<button id="dial" aria-describedby="omen"></button><span id="omen" class="sr"></span>
+<details id="places" class="mapcard"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C7.500 17.500 4 14 4 10a8 8 0 0 1 16 0c0 4-3.500 7.500-8 12z"/><circle cx="12" cy="10" r="3"/></svg>Places</summary><div id="groups"></div></details>
+<div id="ribbon"><h1>{name}</h1></div>
+
+<div id="note" class="mapcard" role="status" hidden></div>
+
+<section id="info" class="mapcard" aria-live="polite" hidden></section>
+<section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section>
+
+<div id="bar" class="mapcard">
+  <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><span>Stamina</span><i class="gauge"></i></div>
+  <fieldset class="seg" id="mode"><legend class="sr">Travel by</legend>
+    <label title="On foot"><input type="radio" name="mode" id="mode-foot" value="foot" aria-label="On foot" checked><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 3h7v7l5.500 2.500c1.700.8 2.500 2.300 2.500 4V20h-15zM4.500 16.500h15M8 7h3.500"/></svg></label>
+    <label title="By ship"><input type="radio" name="mode" id="mode-ship" value="ship" aria-label="By ship"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 15.500h19l-3 5H6zM12 15.500V3c4 2 6.500 5.500 7 9h-7M9 6c-.5 2.500-2 4.500-4.500 6H9z"/></svg></label>
+    <label title="Flying"><input type="radio" name="mode" id="mode-fly" value="fly" aria-label="Flying"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13C10 8.500 6 6 1.500 6c0 3 1.300 5 3.500 5.800 0 2.200 1.800 3.700 4 3.700.5 1.700 1.700 2.700 3 2.700s2.500-1 3-2.700c2.200 0 4-1.500 4-3.700 2.200-.8 3.500-2.800 3.500-5.800C18 6 14 8.500 12 13z"/></svg></label></fieldset>
+  <fieldset class="seg" id="pace"><legend class="sr">Pace</legend>
+    <label><input type="radio" name="pace" id="pace-0" value="0">Slow</label>
+    <label><input type="radio" name="pace" id="pace-1" value="1" checked>Normal</label>
+    <label><input type="radio" name="pace" id="pace-2" value="2">Fast</label></fieldset>
+  <div id="rests"><button class="btn" id="short">Short rest</button><button class="btn" id="long">Long rest</button></div>
+  <button class="btn" id="undo">Undo</button>
+</div>
+
+<div id="tbar" class="mapcard">
+  <div id="tclock"></div>
+  <fieldset class="seg"><legend class="sr">Light</legend>
+    <label><input type="radio" name="tlight" id="tday" checked>Day</label>
+    <label><input type="radio" name="tlight" id="tnight">Night</label></fieldset>
+  <a class="btn" id="tlink" target="_blank" rel="noopener">Original drawing</a>
+  <button class="btn main" id="leave">Back to the map</button>
+</div>
+
+<button class="btn" id="travel" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 19h7a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7h7"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/></svg><span>Travel<i class="gauge"></i></span></button>
+<button class="btn" id="settings" aria-expanded="false" aria-controls="layers tools" aria-label="Settings and map tools" title="Settings and map tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></svg></button>
+<div id="layers" class="mapcard">
+  <h2></h2>
+  <div class="gm">
+    <button class="btn" id="journey" aria-haspopup="dialog"><span></span><small role="status"></small></button>
+    <form id="waiting"><input type="number" id="hours" aria-label="Hours to wait" value="4" min="0.5" max="240" step="0.5" required inputmode="decimal"><span>hours</span><button class="btn" id="wait">Wait</button></form>
+    <label title="Without them, arctic land allows no more than Normal pace"><input type="checkbox" id="skis">Skis or similar</label>
+    <label title="The party rests on board. Without a crew it works the ship itself, and hours at sea are no rest"><input type="checkbox" id="crew" checked>A crew sails the ship</label>
+    <label><input type="checkbox" id="grid" checked>Hex grid</label>
+    <div id="pen" hidden>
+      <label>Color<input type="color" id="pen-color"></label>
+      <label>Line<select id="pen-line"><option value="solid">Solid</option><option value="dashed">Dashed</option><option value="dotted">Dotted</option></select></label>
+      <label>Opacity<input type="range" id="pen-opacity" min="0.05" max="1" step="0.05"></label>
+      <label>Width<input type="range" id="pen-width" min="0.5" max="5" step="0.5"></label>
+    </div>
+    <label><input type="checkbox" id="nums" checked>Hex numbers</label>
+    <label title="The markers of notes on this map. What players see on the Atlas scene is set for each marker, on the card of its hex" hidden><input type="checkbox" id="markers" checked>Markers</label>
+    <label><input type="checkbox" id="fog">Hide unexplored</label>
+    <button class="btn" id="full">Show full map</button>
+    <button class="btn" id="reroll">New wild lands</button>
+    <button class="btn" id="worlds" hidden>Worlds</button>
+  </div>
+  <label title="Bumpy surfaces on the ground, trees and houses. Switch it off if the map feels slow."><input type="checkbox" id="fine">Fine detail</label>
+  <label title="Soft shade where trees, houses and hills meet the ground. Switch it off if the map feels slow."><input type="checkbox" id="soft">Soft shadows</label>
+  <label title="Clouds, rain and storms that travel as the party's clock runs. Switch it off if the map feels slow."><input type="checkbox" id="weather">Weather</label>
+  <label title="Draws the map less sharply while this device cannot keep up, and sharply again once it can"><input type="checkbox" id="auto">Automatic quality</label>
+</div>
+<div id="tools">
+  <button class="btn" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="btn" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button class="btn" id="north" aria-label="Turn north up"><svg viewBox="0 0 24 24" id="needle"><path d="M12 3l5 18-5-4-5 4z"/><path d="M12 3v14" /></svg></button>
+  <button class="btn" id="party" aria-label="Go to the party"><svg viewBox="0 0 24 24"><path d="M7 21V4l11 4-11 4"/></svg></button>
+  <button class="btn" id="whole" aria-label="See the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+
+<dialog id="parties" class="mapcard" aria-labelledby="ptitle"></dialog>
+<dialog id="save" class="mapcard" aria-labelledby="stitle"></dialog>
+
+<pre id="perf" hidden></pre>
+
+<div id="mist" aria-live="polite"></div>
+
+<div id="load" role="status"><p>{name}</p><div><i></i></div><small>Unrolling the map</small><button class="btn" id="reload" hidden>Try again</button></div>

@@ -1,0 +1,71 @@
+/* What the map needs only inside Obsidian: its typefaces, which the web page gets from Google, and a clean slate under its own styles.
+   Alegreya Sans (Juan Pablo del Peral), Neucha (Jovanny Lemonad) and Share Tech Mono (Carrois Type Design) are under the SIL Open Font License 1.1, https://openfontlicense.org */
+@font-face{font-family:"Alegreya Sans";font-weight:400;src:url("@fontsource/alegreya-sans/files/alegreya-sans-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:500;src:url("@fontsource/alegreya-sans/files/alegreya-sans-latin-500-normal.woff2") format("woff2")}
+@font-face{font-family:"Alegreya Sans";font-weight:700;src:url("@fontsource/alegreya-sans/files/alegreya-sans-latin-700-normal.woff2") format("woff2")}
+@font-face{font-family:Neucha;src:url("@fontsource/neucha/files/neucha-latin-400-normal.woff2") format("woff2")}
+@font-face{font-family:"Share Tech Mono";src:url("@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2") format("woff2")}
+
+.workspace-leaf-content .view-content.hexcrawl-tab{padding:0;overflow:hidden}
+/* As strong as Obsidian's own rules and after them, and before the map's. */
+.hexcrawl{--corner-shape:round;--no-tooltip:true} /* it would show the label of whatever is under the mouse, the whole map included */
+:is(.hexcrawl,.start) button{display:inline-block;height:auto;padding:1px 6px;background:none;box-shadow:none;border-radius:0;white-space:normal;text-align:center}
+:is(.hexcrawl,.start) button:hover{box-shadow:none}
+:is(.hexcrawl,.start) :is(h1,h2,h3){letter-spacing:normal;font-variant:normal;color:inherit}
+.hexcrawl :is(b,strong){font-weight:bolder}
+.hexcrawl :is(input,input:focus){height:auto;box-shadow:none;transition:none}
+.hexcrawl input:is([type=checkbox],[type=radio]){appearance:auto;width:auto;height:auto;margin:3px;border:0;background:none;accent-color:auto}
+.hexcrawl input:is([type=checkbox],[type=radio])::after{content:none}
+.hexcrawl #pen select{appearance:auto;background-image:none;box-shadow:none}
+.hexcrawl #pen [type=range]{appearance:auto;background:none}
+
+/* What a note holds is drawn by Obsidian, in the colors of its theme. On the map's paper it takes those of the map. */
+.hexcrawl .hexnotes{--text-normal:var(--ink);--text-muted:var(--soft);--text-faint:var(--soft);--bold-color:var(--ink);--italic-color:var(--ink);--link-color:#1d4f86;--link-color-hover:#892b21;--link-unresolved-color:#1d4f86;--link-external-color:#1d4f86;--background-primary:var(--paper);--background-primary-alt:var(--field);--background-secondary:var(--field);--background-modifier-border:var(--line);--code-background:var(--field);--code-normal:var(--ink);--hr-color:var(--line);--table-border-color:var(--line);--table-header-color:var(--ink);--table-text-color:var(--ink);--tag-color:var(--ink);--tag-background:var(--field);--text-highlight-bg:#f2dc8a;--list-marker-color:var(--soft)}
+.hexcrawl .hexnotes select{appearance:auto;background-image:none;box-shadow:none}
+.callout[data-callout=players]{--callout-color:43,90,140;--callout-icon:lucide-users}
+
+/* Over an Atlas scene: the map. Atlas lets the mouse through its overlay, so it says for itself what it takes. */
+.hexcrawl-stage{position:absolute;inset:0;pointer-events:none!important} /* Atlas gives the mouse to whatever lies right in its overlay */
+.hexcrawl-unseen{visibility:hidden}
+.hexcrawl-stage .hexcrawl-tab{position:absolute;inset:0;overflow:hidden;pointer-events:auto}
+/* Of what Atlas has around its map, only the scene tabs and the list of them show, above ours. All of it is a layer at 1000, and its overlay one at 2000. While Atlas itself covers the scene with something, it is left as it is. */
+.hexcrawl-under:not([data-atlas-covered])>.atlas-react-ui-container{z-index:2001!important;visibility:hidden}
+.hexcrawl-under:not([data-atlas-covered]) :is(.atlas-scene-tab-bar,.atlas-scene-switcher){visibility:visible}
+
+/* The two buttons that go from the flat map to the 3D one and back. They lie over both, below Atlas's scene tabs. */
+.hexcrawl-stage .hexcrawl-flip{position:absolute;z-index:1;top:10px;left:50%;translate:-50% 0;display:flex;padding:3px;border:1px solid #36110d;border-radius:8px;background:#f7f4eb;box-shadow:0 2px 10px #00000040;pointer-events:auto}
+.hexcrawl-stage .hexcrawl:not(.phone) #note{top:calc(62px + var(--head,0px))}
+/* in a narrow tab, beside the sky dial and above the hex card */
+.hexcrawl-stage:not(:has(.phone)) .hexcrawl-flip.beside{left:388px;translate:none}
+.hexcrawl-stage:has(>.beside) .hexcrawl:not(.phone) #info{top:calc(62px + var(--head,0px));max-height:calc(100% - 138px - var(--head,0px))}
+.hexcrawl-flip button{min-width:48px;height:32px;padding:0 12px;border:0;border-radius:5px;background:none;box-shadow:none;color:#2b2d20;font:700 16px/1 "Alegreya Sans","Trebuchet MS",sans-serif;cursor:pointer}
+.hexcrawl-flip button:hover{background:#e6dcc4}
+.hexcrawl-flip button[aria-pressed=true]{background:#892b21;color:#f7f4eb}
+.hexcrawl-flip button:focus-visible{outline:3px solid #1d4f86;outline-offset:1px}
+
+/* The page where a world is generated, on the web page's own paper; and the window in which one is made of drawn maps, in Obsidian's colours. */
+.start :is(ul,ol,li){margin-block:0;padding-inline-start:0}
+.start li::marker{content:none}
+.hexcrawl-world .hexcrawl-add{margin:16px 0}
+.hexcrawl-faults{margin:0 0 16px;color:var(--text-error)}
+.hexcrawl-care{color:var(--text-muted);font-size:var(--font-ui-small)}
+.hexcrawl-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;max-width:440px;margin:16px auto 8px}
+.hexcrawl-board>div{display:flex;flex-direction:column;height:64px;padding:4px 6px;overflow:hidden;border:1px dashed var(--background-modifier-border-hover);border-radius:4px;color:var(--text-muted);font-size:var(--font-ui-smaller);line-height:1.2}
+.hexcrawl-board>.is-map{border-style:solid;background:var(--background-modifier-hover);color:var(--text-normal)}
+.hexcrawl-board>.is-first{border-color:var(--interactive-accent);border-width:2px}
+.hexcrawl-number{width:90px;text-align:right}
+.hexcrawl-unit{min-width:3em;color:var(--text-muted);font-size:var(--font-ui-small);text-align:left}
+.hexcrawl-wide{width:min(340px,100%)}
+.setting-item.hexcrawl-table{display:block}
+.hexcrawl-fold{padding:0}
+.hexcrawl-fold>summary{padding:8px 0;color:var(--text-muted);cursor:var(--cursor-link,pointer)}
+.hexcrawl-lands{display:grid;grid-template-columns:minmax(5.5em,auto) auto repeat(4,minmax(0,1fr));align-items:center;gap:6px 8px;font-size:var(--font-ui-small)}
+.hexcrawl-lands.is-short{grid-template-columns:minmax(5.5em,auto) auto 1fr}
+.hexcrawl-lands.is-short>:nth-child(2n){grid-column:2/-1;justify-self:start}
+.hexcrawl-lands input{width:100%;min-width:0}
+.hexcrawl-none{color:var(--text-muted)}
+.hexcrawl-skies{display:grid;grid-template-columns:minmax(5.5em,auto) minmax(0,1fr);align-items:center;gap:6px 12px;font-size:var(--font-ui-small)}
+.hexcrawl-skies textarea{width:100%;resize:vertical}
+.hexcrawl-meets{display:grid;grid-template-columns:minmax(5.5em,auto) repeat(2,minmax(0,1fr));align-items:center;gap:6px 8px;font-size:var(--font-ui-small)}
+.hexcrawl-meets input{width:100%;min-width:0}
+.hexcrawl-meets input.is-wrong{border-color:var(--text-error)}
