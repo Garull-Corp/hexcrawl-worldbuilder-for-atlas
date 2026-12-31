@@ -19,11 +19,11 @@ import { Quality, STEPS } from './quality';
 import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
-import { LANDS, LINES as TOLD, bestPace, brief as short, distance, footHours, height, inUnit, UNIT, many, mid, miles, one, paceHours, shipHours, type Best, type LandKind, type Rules, type Unit } from './rules';
+import { LANDS, LINES as TOLD, aboard, bestPace, brief as short, canGo, distance, height, hoursInto, inUnit, UNIT, many, meansOf, mid, miles, one, overland, type Best, type LandKind, type Means, type Rules, type Unit } from './rules';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { climateOf, clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, sighted, weather, type Front } from './weather';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
-import { aboard, stepOf, type Journey, type State } from '../party/journey';
+import { stepOf, type Journey, type State } from '../party/journey';
 import { FLAT, SCALE } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
 import { ARM, DASH, LINES } from './pen';
@@ -42,9 +42,9 @@ export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Uni
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
-  view: HTMLCanvasElement; places: HTMLDetailsElement; save: HTMLDialogElement; mode: HTMLFieldSetElement; pace: HTMLFieldSetElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
+  view: HTMLCanvasElement; places: HTMLDetailsElement; save: HTMLDialogElement; mode: HTMLSelectElement; pace: HTMLFieldSetElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
   undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
-  'mode-foot': HTMLInputElement; 'mode-ship': HTMLInputElement; 'mode-fly': HTMLInputElement; tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
+  tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
 }
 /** The pictures of a sheet at one sharpness: 0 the sharpest, 2 the smallest, -1 while the sheet is still being made. */
@@ -113,7 +113,7 @@ try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.f
   Object.assign(S, s); } } catch { /* a journey that cannot be read begins anew */ }
 S.sheets = S.sheets.filter(k => LIMIT(...unkey(k)) && !drawn(k)); // a map now drawn may lie where land was once charted
 // The first sheet is the drawn map the party stands on, or else the first map; it unrolls from the party's own hex.
-const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here || BOOK.free || S.mode !== 'foot' || here.t !== 'water') return; // the land has changed since this was saved: step ashore
+const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water'); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water') return; // the land has changed since this was saved: step ashore
   const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [HEX.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).map(n => key(...n))])]; } };
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
@@ -501,10 +501,10 @@ function shade(force?: boolean) {
 { const stand = [ribbon([[[0, 0, 1, 0], [1, 0, 1, 0]]]), ...plant([['fir', [0, -900, 0, 1, 1, 1, 0, 0, 0]], ['box', [0, -900, 0, 1, 1, 1, 0, 0, 0]]], new THREE.Sphere(new THREE.Vector3(), 2600))]; scene.add(stand[0]); renderer.setSize(vw, vh, false); camera.position.set(0, 1500, 1500); camera.lookAt(0, 0, 0); light(S.t); await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => window.setTimeout(r, 4000))]); renderer.render(scene, camera); for (const m of stand) scene.remove(m); }
 addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 
-/* ---------- travel (2024 rules: 18, 24 or 30 miles in an 8-hour day, unless the GM has set others; what each terrain allows and asks for is in rules.ts) ---------- */
+/* ---------- travel (by a list of means of travel, each with a speed; that list, the paces, and what each terrain allows and asks for are in rules.ts) ---------- */
 // Open ground in the snow is arctic: quick to cross only for a party with skis or the like, and there is little to eat.
 const kindOf = (h: Hex): LandKind => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t, bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
-const PACE = ['Slow', 'Normal', 'Fast'], HEXH = [0, 1, 2].map(p => paceHours(BOOK, p)), SHIPH = shipHours(BOOK); root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
+const PACE = ['Slow', 'Normal', 'Fast']; root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); };
 const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) seen.add(key(...n)); };
@@ -526,21 +526,22 @@ async function grown(k: string, tell: Tell) {
   addSheet(await (await builder)(a, b, tell));
 }
 const wet = (q: number, r: number) => HEXES.get(key(q, r)).t === 'water';
-const byRoad = (a: Spot, b: Spot) => !BOOK.free && S.mode === 'foot' && roadPairs.has(key(...a) + '|' + key(...b));
+/** What the party travels by. */
+let by: Means | null = null; const means = () => by?.id === S.mode ? by : by = meansOf(BOOK, S.mode, wet(S.q, S.r)), ways = (at: boolean) => BOOK.means.filter(m => canGo(m, at)).map(m => esc(m.name)).join(', ');
+const byRoad = (a: Spot, b: Spot) => !BOOK.free && overland(means()) && roadPairs.has(key(...a) + '|' + key(...b));
 /** The best pace over a terrain, and what makes it better, for the hex card. */
 const paceLine = (k: LandKind, best: Best, road: boolean) => {
   if (best === 'half') return 'Any, at half speed' + (road && BOOK.roads !== 'none' ? ', or full speed by road' : ''); if (best === 2) return PACE[2];
   const how = [bestOn(k, true) !== best && 'with skis', road && BOOK.roads === 'fast' && 'by road'].filter(Boolean).join(' or '); return PACE[best] + (how && `, ${PACE[best + 1].toLowerCase()} ${how}`) + (road && BOOK.roads === 'clear' ? ', any by road' : '');
 };
-// Whoever flies crosses everything, water and molten rock too, as fast as the pace alone allows.
-const legHours = (a: Spot, b: Spot): number => BOOK.free ? 0 : S.mode === 'fly' ? HEXH[S.pace] / BOOK.fly : HEXES.get(key(...b)).molten ? Infinity : S.mode === 'ship' ? (wet(...a) || wet(...b) ? SHIPH : Infinity) : wet(...b) ? Infinity : footHours(BOOK, S.pace, bestOn(kindOf(HEXES.get(key(...b)))), byRoad(a, b));
+const legHours = (a: Spot, b: Spot): number => { const h = HEXES.get(key(...b)); return hoursInto(BOOK, means(), S.pace, wet(...a), { wet: h.t === 'water', molten: !!h.molten, best: bestOn(kindOf(h)), road: byRoad(a, b) }); };
 // The quickest way. Of two that take as long, the one with fewer hexes and more road.
 function findRoute(to: Spot) {
   const from: Spot = [S.q, S.r], goal = key(...to), cost = new Map([[key(...from), 0]]), prev = new Map<string, Spot>(), open: [number, Spot][] = [[0, from]];
   while (open.length) {
     let m = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[m][0]) m = i;
     const [c, h] = open.splice(m, 1)[0], k = key(...h); if (k === goal) break; if (c > cost.get(k)) continue;
-    if (!BOOK.free && S.mode === 'ship' && c > 0 && !wet(...h)) continue;             // a ship cannot cross land
+    if (!BOOK.free && means().where === 'water' && c > 0 && !wet(...h)) continue; // a ship cannot cross land
     for (const n of neighbours(...h)) { if (!exists(...n)) continue; const d = c + legHours(h, n) + (byRoad(h, n) ? 1e-4 : 2e-4), j = key(...n); if (d < (cost.get(j) ?? Infinity)) { cost.set(j, d); prev.set(j, h); open.push([d, n]); } }
   }
   if (!cost.has(goal)) return null;
@@ -570,10 +571,10 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 
 /* ---------- panels ---------- */
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
-const tiring = () => S.mode !== 'ship' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
+const tiring = () => means().where !== 'water' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
 const drain = (walked = S.walked) => { const k = stamina({ walked }, BOOK), none = worn({ walked }, BOOK); root.style.setProperty('--stamina', k.toFixed(4)); root.classList.toggle('fresh', k > .995); root.classList.toggle('worn', none); const el = $('stamina'), t = none ? 'Worn out' : 'Stamina', v = Math.round(k * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? t : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; if (el.firstChild.textContent !== t) el.firstChild.textContent = t; };
 function drawBar() {
-  drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait'] as const) $(k).disabled = moving; $('pace').disabled = S.mode === 'ship'; $('pace').style.opacity = S.mode === 'ship' ? '.5' : '1';
+  drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait'] as const) $(k).disabled = moving; $('mode').value = S.mode; $('mode').disabled = moving; { const { paces } = means(); $('pace').disabled = !paces; $('pace').style.opacity = paces ? '1' : '.5'; }
   $('short').title = inHours(BOOK.short); const left = camped(S, BOOK).t - S.t; $('long').title = canRest() ? left > BOOK.long - .01 ? inHours(BOOK.long) : `${spell(left)} more: the party has already been resting` : `${one(LONG)[0].toUpperCase()}${one(LONG).slice(1)} can begin ${inHours(BOOK.gap)} after the last one ended. The party waits until then, and sleeps ${inHours(BOOK.long)}`;
 }
 function drawInfo() {
@@ -588,7 +589,7 @@ function drawInfo() {
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
   let trip: string, brief = '', far = false; // far: more than the party can do today without a save. brief: what a phone shows of it at first
   if (here) trip = 'The party is here.';
-  else if (!route) trip = S.mode === 'ship' ? 'No sea route from the party. Ships sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' ? 'Open water. Go by ship, or fly.' : 'No way there on foot.';
+  else if (!route) trip = means().where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : means().where === 'both' ? 'No way there.' : 'No way there over land.';
   else {
     const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hrs = legs.reduce((a, b) => a + b), on = walk(S, legs, false, BOOK), dawn = () => clock(walk(S, legs, true, BOOK).t).day; far = tiring() && (BOOK.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, BOOK), BOOK) : on.pushed > S.pushed); brief = `${distance(unit, miles(BOOK, legs.length))}${BOOK.free ? '' : `, ${spell(hrs)}`}`;
     trip = `<b>${brief}</b><br>${legs.length} hex${legs.length > 1 ? 'es' : ''}.${BOOK.free ? ' No time goes by.' : far ? `${BOOK.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(BOOK.check))} up to ${esc(BOOK.target)} ${saveDC({ pushed: on.pushed - 1 }, BOOK)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${clock(S.t + hrs).day}.`}`;
@@ -703,7 +704,7 @@ async function travel(rests: boolean) {
       if (rests) { const met = await make(camped(S, BOOK), () => on); if (gone()) return; if (met) break; } else if (BOOK.tired === 'rest') { halted = 'The party is worn out, and goes no farther without ' + esc(one(LONG)) + '.'; break; } else if (due) { land(); const said = await rollSaves(due); if (gone()) return; if (said !== 'on') { if (said) await make(camped(S, BOOK), left => left > .01 ? { long: true } : null); if (gone()) return; break; } }
     }
     const line = way[i - 1], h = legHours(path[i - 1], path[i]), tired = S.walked, set = S.t;
-    const st = tiring() ? walk(S, [h], false, BOOK) : sailed(S, h, S.mode === 'ship' && S.crew !== false, BOOK), slept = st.rested !== S.rested; // where nobody tires, those on foot count as a crew at work
+    const st = tiring() ? walk(S, [h], false, BOOK) : sailed(S, h, means().where === 'water' && S.crew !== false, BOOK), slept = st.rested !== S.rested; // where nobody tires, those on land count as a crew at work
     await pass(S.t, st.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
     Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.miles = +(S.miles + BOOK.hex).toFixed(2); look(S.q, S.r); drawBar(); whereabouts();
     const now = harshHere(), left = i < path.length - 1, storm = now && !braved && BOOK.storms && !BOOK.free && left ? `${now} has reached the party, and it has stopped.` : '';
@@ -712,16 +713,18 @@ async function travel(rests: boolean) {
   moving = false; settle(); drawInfo();
 }
 function place(x: number, z: number, turn?: number) {
-  const air = S.mode === 'fly', over = T.sdAt(x, z) <= 0, w = !air && (over || (S.mode === 'ship' && wet(...hexAt(x, z)))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest
+  const { where } = means(), air = where === 'air', over = T.sdAt(x, z) <= 0, w = !air && (over || (where === 'water' && wet(...hexAt(x, z)))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest
   bridge?.placed(x, z, moving); pawn.position.set(x, standY(x, z) + (w ? .4 : .2), z); foot.visible = !w; ship.visible = w; if (w && turn != null) ship.rotation.y = -turn;
 }
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
 $('undo').onclick = () => { const o = past.pop(); if (!o) return; halted = ''; const p = JSON.parse(o) as State; S.met = undefined; Object.assign(S, p); // charted land stays charted, and settings as they are
-  seen.clear(); p.seen.forEach(k => seen.add(k)); ($('mode-' + S.mode) as HTMLInputElement).checked = true; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; };
+  seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; };
 async function rest(to: Walk, long = false) { if (moving) return; halted = ''; keep(); parted(); moving = true; drawBar(); await make(to, left => left < .01 ? null : long ? { long: true } : { hours: left }); if (gone()) return; moving = false; settle(); drawInfo(); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK)); $('long').onclick = () => rest(camped(S, BOOK), true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) rest(idled(S, h, BOOK)); };
-for (const [n, f] of [['mode', v => S.mode = v], ['pace', v => S.pace = +v]] as ['mode' | 'pace', (v: string) => unknown][]) root.querySelectorAll<HTMLInputElement>(`[name=${n}]`).forEach(i => { i.checked = i.value === String(S[n]); i.onchange = () => { f(i.value); if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); }; });
+const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
+for (const m of BOOK.means) { const o = createEl('option'); o.value = m.id; o.textContent = m.name; $('mode').append(o); } $('mode').onchange = () => { S.mode = $('mode').value; otherwise(); };
+root.querySelectorAll<HTMLInputElement>('[name=pace]').forEach(i => { i.checked = i.value === String(S.pace); i.onchange = () => { S.pace = +i.value; otherwise(); }; });
 // In an Atlas scene the grid is Atlas's: it is drawn as set there, and what is changed here is changed there.
 let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
@@ -886,7 +889,7 @@ async function picture() {
 // Somebody else moves the party: no time goes by, and Undo takes it back.
 function go(q: number, r: number) {
   if (moving || busy) return 'The party is on its way.'; if (!exists(q, r)) return 'Nobody has charted that land yet.';
-  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) ($('mode-' + (S.mode = aboard(S.mode, wet(q, r)))) as HTMLInputElement).checked = true; Object.assign(S, { q, r }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
+  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('full').before(b); }
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : wet(q, r) ? 'Open water' : 'Wild lands');

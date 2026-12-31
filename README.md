@@ -10,7 +10,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 
 - **Makes worlds.** 88 by 104 hexes with coasts, mountains, rivers, roads, realms, towns, villages and dungeons, all named. Not the one you wanted? Roll another.
 - **2D and 3D.** The world opens as a flat Atlas scene. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM.
-- **Travel by the rules.** Pace, terrain, roads, ships, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. Or free travel, without any of it.
+- **Travel by the rules.** Pace, terrain, roads, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. The party goes on foot, by ship or flying, or by [any means of travel you add](docs/GUIDE.md#means-of-travel), such as a giant turtle that covers 6 miles in 8 hours. Or free travel, without any of it.
 - **Fog of war** that lifts as the party explores.
 - **Parties as notes.** Each party is a note with its members and its hex. Bands of monsters can stand on the map too.
 - **Notes on hexes.** Any note with the number of a hex belongs to it. Only what stands in a `> [!players]` callout is for the players.

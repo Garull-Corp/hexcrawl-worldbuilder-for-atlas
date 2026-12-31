@@ -195,7 +195,7 @@ export class AtlasScenes {
   /** A generated world needs no 3D map to be travelled: its flat one is alive by itself. */
   private lay() {
     const { chart } = this.tabs; if (!chart || this.live || this.mounted) return; const p = this.notes.followed();
-    this.live = { map: flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules.free), home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
+    this.live = { map: flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules), home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
   }
   /** In a generated world the 3D map is there only while it is looked at: it knows no more than the sheets it has charted, and the flat one all of the land. A party that was on its way stands where the journey has it. */
   private rest() { if (!this.tabs.chart || !this.mounted) return; const was = this.walking; this.mounted.dispose(); this.mounted = null; this.live = null; this.lay(); if (was && this.met) this.set(); }

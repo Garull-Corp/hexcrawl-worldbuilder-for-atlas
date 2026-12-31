@@ -16,8 +16,8 @@ import { notesOf } from './vault';
 import type { Creature, Member, Party, Roster, Side } from '../party/roster';
 
 export const FOLDER = 'parties';
-/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, and what distances are written in. */
-export interface Ways { folder: string; readonly rules: Pick<Rules, 'creature' | 'about'>; readonly unit: Unit }
+/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, and what distances are written in. */
+export interface Ways { folder: string; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit }
 /** A folder as it can be written in the settings, or nothing when it is none. */
 export const folderOf = (v: unknown) => typeof v !== 'string' ? '' : v.split(/[\\/]+/).map(s => s.trim()).filter(Boolean).join('/');
 /** A name as a file can have it. */
@@ -36,7 +36,7 @@ export function sortByWorld(book: Book, journeys: Record<string, State>, mark: s
   }
 }
 
-const PACE = ['Slow', 'Normal', 'Fast'], TRAVEL = { foot: 'On foot', ship: 'By ship', fly: 'Flying' };
+const PACE = ['Slow', 'Normal', 'Fast'];
 export const sideOf = (v: unknown): Side | null => /monster/i.test(String(v)) ? 'monsters' : /player/i.test(String(v)) ? 'players' : null;
 const text = (v: unknown) => { const h = hexOf(v); return h ? num(...h) : ''; };
 
@@ -115,7 +115,7 @@ export class PartyNotes implements Roster {
     this.later('write:' + id, 400, () => {
       const file = this.file(id), k = this.book.parties[id]; if (!file || !k || !this.mark()) return; const at = this.at(id), { state: s } = this.here(id); if (!at && !k.noted) return; k.noted = this.stands(id); this.save();
       const place = !at ? { place: null } : this.live ? { place: this.live.where(...at) || null } : this.unnamed.has(id) ? { place: null } : {}; this.unnamed.delete(id); // only a map knows the names
-      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...(s ? { ...clock(s.t), travel: TRAVEL[s.mode as 'foot'] ?? TRAVEL.foot, pace: PACE[s.pace] ?? PACE[1], ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
+      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...(s ? { ...clock(s.t), travel: this.ways.rules.means.find(m => m.id === s.mode)?.name ?? null, pace: PACE[s.pace] ?? PACE[1], ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
     });
   }
   /** The way it has come, under the name of its unit. */
