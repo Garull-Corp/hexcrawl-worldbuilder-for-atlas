@@ -164,7 +164,7 @@ The 3D map opens over the party, and grows from there in rings of hexes until al
 - The party can travel on all land that is shown, while the rest is still being made.
 - If a piece of land cannot be made, the rings stop there and the bar says so. "Try again" goes on. The four settings above come on meanwhile.
 - "Hide unexplored" in the GM panel is on for a new journey, so the rings come as blank paper except where the party has been. Turn it off to see the land itself. A journey begun before this keeps what it had.
-- "See the whole map", the button under the zoom buttons while the GM panel is open, draws back until everything is in view.
+- "See the whole map", the button after the zoom buttons at the end of the travel bar, draws back until everything is in view.
 - With reduced motion set on your device the rings appear at once, without moving.
 - A phone has less room, and makes only the land around the party. More is added when the party gets near its edge, or when you choose a place past it.
 
@@ -311,10 +311,12 @@ The travel menu tells under its rows what each pace does besides the speed, with
 
 ## Travel and stamina
 
+Click a hex in 3D, and a small tag beside it says how far it is and when the party would arrive. "Travel here" sets off, and "Details" opens the whole card of the hex: the journey, its terrain and weather, the parties and notes there. The × folds the card to the tag again. Escape, or another click on the same hex, closes both. They follow their hex and keep clear of the panels. On a small screen the card is a sheet at the bottom instead.
+
 These are the 2024 rules. [The settings](#settings) can change them.
 
-- The tent in the travel bar opens the choice of a short or a long rest, and the arrow beside it is Undo. On a computer each part of the bar tells its name when you point at it.
-- The stamina bar empties over 8 hours of travel, by land or air, and a long rest fills it. A ship carries the party, so sailing costs none.
+- The tent in the travel bar opens the choice of a short or a long rest, the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
+- The stamina bar, under the name on the sky dial, empties over 8 hours of travel, by land or air, and a long rest fills it. A ship carries the party, so sailing costs none.
 - 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again. A GM who wants a watch kept all night has to count that as a rest too.
 - "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
 - At 0 the party stops. Every further hour costs each player a Constitution save, at DC 11 and 1 higher each time, until the party takes a long rest. They are rolled before each hex, all those of that hex at once: a hex of 2 hours takes two, and one of 20 minutes only every third time. A hex once begun is finished, so a party can arrive a little past its eighth hour; the saves for that are rolled before it goes on. Closing the window with Escape leaves the party where it is.
@@ -323,7 +325,7 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - On a road the party goes as if the pace were set to Fast, whatever it is set to. Through mountains and swamps that comes to Normal. Off the road the chosen pace counts. The party keeps to the road as it is drawn, and goes round the walls of a town.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
-- To let any other time pass, the GM types the hours in the GM panel, behind the button at the bottom right.
+- To let any other time pass, the GM types the hours in the GM panel, behind the last button of the travel bar.
 - A generated world has the clock, the rests and the waits [in 2D too](#time-in-2d).
 
 ## Weather

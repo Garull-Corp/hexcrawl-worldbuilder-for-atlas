@@ -3,35 +3,32 @@
 
 <div id="tails"></div>
 <button id="dial" aria-describedby="omen"></button><span id="omen" class="sr"></span>
-<details id="places" class="mapcard"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C7.500 17.500 4 14 4 10a8 8 0 0 1 16 0c0 4-3.500 7.500-8 12z"/><circle cx="12" cy="10" r="3"/></svg>Places</summary><div id="groups"></div></details>
+<div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" data-tip="Stamina"><svg aria-hidden="true"><path class="bed"/><path class="left"/><path class="marks"/><path class="end"/><path class="rim"/></svg><span>Worn out</span></div>
 <div id="ribbon"><h1>{name}</h1></div>
 
 <div id="note" class="mapcard" role="status" hidden></div>
 <section id="keepland" class="mapcard" aria-label="Keeping this land" aria-live="polite" hidden></section>
 
-<section id="info" class="mapcard" aria-live="polite" hidden></section>
+<section id="info" class="mapcard" aria-live="polite" hidden></section><i id="tip" hidden></i>
 <section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section>
 
 <div id="bar" class="mapcard">
-  <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" data-tip="Stamina"><span>Stamina</span><i class="gauge"></i></div>
   <div class="pick" id="by"><button class="hexbtn" id="mode" aria-expanded="false" aria-controls="ways"><span></span><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
     <div id="ways" class="mapcard menu" role="group" aria-label="Travel by" hidden></div></div>
   <div class="pick" data-tip="Rest"><button class="hexbtn" id="rest" aria-label="Rest" aria-expanded="false" aria-controls="rests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20L14 3M21 20L10 3M15.500 20L12 14.500 8.500 20M2 20h20"/></svg><b>Rest</b><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
     <div id="rests" class="mapcard menu" role="group" aria-label="Rest" hidden><button id="short">Short rest</button><button id="long">Long rest</button></div></div>
+  <div class="pick" id="spots" data-tip="Places"><button class="hexbtn" id="places" aria-label="Places" aria-expanded="false" aria-controls="groups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22C7.500 17.500 4 14 4 10a8 8 0 0 1 16 0c0 4-3.500 7.500-8 12z"/><circle cx="12" cy="10" r="3"/></svg><b>Places</b><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
+    <div id="groups" class="mapcard menu" role="group" aria-label="Places" hidden></div></div>
   <div class="pick" data-tip="Undo"><button class="hexbtn" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button></div>
+  <div id="kit">
+<div id="tools">
+  <button class="hexbtn" id="zin" data-tip="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="hexbtn" id="zout" data-tip="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button class="hexbtn" id="north" data-tip="Turn north up" aria-label="Turn north up"><svg viewBox="0 0 24 24" id="needle"><path d="M12 3l5 18-5-4-5 4z"/><path d="M12 3v14" /></svg></button>
+  <button class="hexbtn" id="party" data-tip="Go to the party" aria-label="Go to the party"><svg viewBox="0 0 24 24"><path d="M7 21V4l11 4-11 4"/></svg></button>
+  <button class="hexbtn" id="whole" data-tip="See the whole map" aria-label="See the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
-
-<div id="tbar" class="mapcard">
-  <div id="tclock"></div>
-  <fieldset class="seg"><legend class="sr">Light</legend>
-    <label><input type="radio" name="tlight" id="tday" checked>Day</label>
-    <label><input type="radio" name="tlight" id="tnight">Night</label></fieldset>
-  <a class="hexbtn" id="tlink" target="_blank" rel="noopener">Original drawing</a>
-  <button class="hexbtn main" id="leave">Back to the map</button>
-</div>
-
-<button class="hexbtn" id="travel" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 19h7a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7h7"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/></svg><span>Travel<i class="gauge"></i></span></button>
-<button class="hexbtn" id="settings" aria-expanded="false" aria-controls="layers tools" aria-label="Settings and map tools" title="Settings and map tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></svg></button>
+<div id="gear" data-tip="Settings"><button class="hexbtn" id="settings" aria-expanded="false" aria-controls="layers" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></svg></button>
 <div id="layers" class="mapcard">
   <h2></h2>
   <div class="gm">
@@ -58,15 +55,20 @@
   <label title="Soft shade where trees, houses and hills meet the ground. Switch it off if the map feels slow."><input type="checkbox" id="soft">Soft shadows</label>
   <label title="Clouds, rain and storms that travel as the party's clock runs. Switch it off if the map feels slow."><input type="checkbox" id="weather">Weather</label>
   <label title="Draws the map less sharply while this device cannot keep up, and sharply again once it can"><input type="checkbox" id="auto">Automatic quality</label>
-</div>
-<div id="tools">
-  <button class="hexbtn" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button class="hexbtn" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-  <button class="hexbtn" id="north" aria-label="Turn north up"><svg viewBox="0 0 24 24" id="needle"><path d="M12 3l5 18-5-4-5 4z"/><path d="M12 3v14" /></svg></button>
-  <button class="hexbtn" id="party" aria-label="Go to the party"><svg viewBox="0 0 24 24"><path d="M7 21V4l11 4-11 4"/></svg></button>
-  <button class="hexbtn" id="whole" aria-label="See the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div></div>
+  </div>
 </div>
 
+<div id="tbar" class="mapcard">
+  <div id="tclock"></div>
+  <fieldset class="seg"><legend class="sr">Light</legend>
+    <label><input type="radio" name="tlight" id="tday" checked>Day</label>
+    <label><input type="radio" name="tlight" id="tnight">Night</label></fieldset>
+  <a class="hexbtn" id="tlink" target="_blank" rel="noopener">Original drawing</a>
+  <button class="hexbtn main" id="leave">Back to the map</button>
+</div>
+
+<button class="hexbtn" id="travel" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 19h7a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7h7"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/></svg><span>Travel</span></button>
 <dialog id="parties" class="mapcard" aria-labelledby="ptitle"></dialog>
 <dialog id="save" class="mapcard" aria-labelledby="stitle"></dialog>
 

@@ -11,7 +11,7 @@ export function banner(root: HTMLElement) {
   const ribbon = root.querySelector<HTMLElement>('#ribbon'), tails = root.querySelector<HTMLElement>('#tails'), h1 = ribbon.querySelector('h1');
   /** Names the banner, and says how much taller it has become than one line asks for. */
   return (name: string, small: boolean) => {
-    const S = small ? SMALL : LARGE, W = S.band + 48, width = W * S.scale, room = width - 2 * S.pad; h1.textContent = name;
+    const S = small ? SMALL : LARGE, W = S.band + 48, width = W * S.scale, room = width - 2 * S.pad; h1.textContent = name; ribbon.style.width = width + 'px'; // or the name would be measured on the band as it was, of a map that had another size
     const set = (n: number, size = S.size[n], line = S.line[n]) => Object.assign(h1.style, { left: h1.style.right = S.pad + 'px', fontSize: size + 'px', lineHeight: line + 'px', whiteSpace: n ? 'normal' : 'nowrap' });
     let n = 0; set(0); if (h1.scrollWidth > room + 1) {
       const lines = () => Math.round(h1.offsetHeight / parseFloat(h1.style.lineHeight)); set(1); n = 1;

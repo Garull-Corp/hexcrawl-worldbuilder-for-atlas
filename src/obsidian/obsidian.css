@@ -36,9 +36,8 @@
 .hexcrawl-stage .hexcrawl-flip{position:absolute;z-index:1;top:10px;left:50%;translate:-50% 0;display:flex;padding:3px;border:1px solid #36110d;border-radius:8px;background:#f7f4eb;box-shadow:0 2px 10px #00000040;pointer-events:auto}
 .hexcrawl-stage .hexcrawl:not(.phone) #note{top:calc(62px + var(--head,0px))}
 .hexcrawl-stage .hexcrawl:not(.phone) #keepland{top:calc(118px + var(--head,0px))}
-/* in a narrow tab, beside the sky dial and above the hex card */
+/* in a narrow tab, beside the sky dial */
 .hexcrawl-stage:not(:has(.phone)) .hexcrawl-flip.beside{left:388px;translate:none}
-.hexcrawl-stage:has(>.beside) .hexcrawl:not(.phone) #info{top:calc(62px + var(--head,0px));max-height:calc(100% - 138px - var(--head,0px))}
 .hexcrawl-flip button{min-width:48px;height:32px;padding:0 12px;border:0;border-radius:5px;background:none;box-shadow:none;color:#2b2d20;font:700 16px/1 "Alegreya Sans","Trebuchet MS",sans-serif;cursor:pointer}
 .hexcrawl-flip button:hover{background:#e6dcc4}
 .hexcrawl-flip button[aria-pressed=true]{background:#892b21;color:#f7f4eb}
