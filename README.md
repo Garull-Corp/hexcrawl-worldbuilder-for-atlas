@@ -9,7 +9,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 ## What it does
 
 - **Makes worlds.** 88 by 104 hexes with coasts, mountains, rivers, roads, realms, towns, villages and dungeons, all named. Not the one you wanted? Roll another.
-- **Pointy or flat tops.** You choose how the hexes stand when you make a world, and the same world can have either.
+- **Pointy or flat tops.** You choose how the hexes stand in step 2 of making a world, and it keeps them: to have the other kind, make a new world. Maps of your own can have either, but all maps of one world need the same.
 - **2D and 3D.** The world opens as a flat Atlas scene. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM.
 - **Weather on both maps.** Storms, rain, snow, dust, fog and firestorms travel over the land as the party's clock runs. In 2D their hexes are tinted in the same colors as in 3D, so your players see a storm cross the land they have explored, and a line tells you what is over the party or on its way.
 - **Travel by the rules.** Pace, terrain, roads, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. The party goes on foot, by ship or flying, or by [any means of travel you add](docs/GUIDE.md#means-of-travel), such as a giant turtle that covers 6 miles in 8 hours. Or free travel, without any of it.
