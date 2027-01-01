@@ -37,6 +37,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/index.ts` | `mountHexcrawl(element, { maps, name, rules, village, city })` puts the map in any page; `dispose()` takes it out again. Only `maps` is needed. With a last argument of `{ player: true }`, or `?player` in the address, the settings leave out what only the GM needs, and dungeons have no link to their map; that hides controls and guards nothing |
 | `src/generator/` | the land: hexes, sheets, terrain, canyons, trees and houses. No DOM and no three.js, so it also runs in a worker |
 | `src/generator/hex.ts` | the sums with hexes, for both kinds. See [Pointy and flat tops](#pointy-and-flat-tops) |
+| `src/generator/keeper.ts`, `src/generator/book.ts` | [kept land](#kept-land): finished sheets packed and brought back, and the database they lie in |
 | `src/generator/extract.ts` | reads a map from Watabou's two exports, for the plugin. It gives the same as `tools/extract.py`, which makes the maps the tests use: change both together, `npm test` compares them |
 | `src/start/` | the web page's start: the button, the worlds kept in this browser, and the steps a new one is built in |
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
@@ -113,6 +114,17 @@ Land is made a sheet of 22 by 26 hexes at a time, and shown a ring of hexes at a
 - The green channel of the fog texture says which hexes are on the map, and how far each has come up: 0 is not there, 1 to 255 is the second in which it rises and fades in from the color of the table (`rising`, `up` and `below`). The shaders leave out the ground, water and roads of hexes that are not there, and put away what stands on them. The sea does not rise, for one sheet of it lies under many hexes.
 - `complete` is set once all rings are up, or a sheet has failed. Until then `extra()` keeps fine detail, soft shadows, weather and automatic quality off, whatever `S` says. What is saved does not change. Where the weather is follows from the clock, so the rules and the dial ask it at any time.
 - A phone asks only for the sheets around the party, and for more as it travels.
+
+## Kept land
+
+Once somebody has agreed to it, finished sheets are kept in IndexedDB (`hexcrawl-land`), which in Obsidian is in the app's data folder and outside the vault. The seed stays the truth: whatever cannot be used is made again.
+
+- `src/generator/keeper.ts` stands between the worker and the workshop. `freeze` packs a sheet with the rims that later ones are matched to, `thaw` unpacks it. A kept sheet is not built again but still planned again (`take` in `workshop.ts`), because that is what takes names and carries on roads. If the plan comes to other hexes, the sheet is thrown away.
+- Sheets are matched to those before them, so they come back in the order they were made in, whatever the page asks for first. In a generated world that order depends on where the party stood. Where the log and the journey disagree on the order of grown sheets, the log is cut there, and so it is at a damaged sheet: what came after was matched to it.
+- `src/generator/book.ts` has the database. A journey's row (`trips`) says whether its land is kept and in what order; `sheets` has the land. Both are written in one transaction, and only if the row is still as the writer knows it, so a second window or a removal in the settings stops the writing and spoils nothing.
+- `LAND` from `virtual:land` is a fingerprint of the generator's source, made by `tools/land.mjs` at build time. With the maps and the seed it says what land was made from, and land of another mark is thrown away. Nobody has to raise a number, and even a changed comment in `src/generator/` has everybody's land made once more. A new file that decides how land looks and lies elsewhere must be added there.
+- The larger pictures stay packed until someone looks closely: open them with `opened()`.
+- A sheet takes the whole thread of the worker, so the next one waits until the last is written.
 
 ## Speed
 

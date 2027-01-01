@@ -47,6 +47,7 @@ The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-
 - **It looks through the whole vault** for notes with the number of a hex or a party among their properties, for the notes that can be members of a party, for tables of encounters, and for the PDF of a book an encounter names. Of the other notes it reads names and properties only, since any of these may lie in any folder.
 - **It writes** the notes of your parties (their properties only), the three properties `hex`, `marker` and `marker-shown` of notes you link to a hex, new notes when you ask for them, and its own scenes and pictures in Atlas. It never touches other scenes.
 - **It keeps** worlds, journeys and settings in its own `data.json`, inside your vault.
+- **It can keep the finished land** of the 3D map, so that it opens faster. It asks first. The land then lies in Obsidian's own storage on your computer, outside the vault, and the settings show how much it is and remove it.
 - **It steps into Atlas VTT and into how Obsidian opens a scene**, where neither has a call for it: to lay the 3D map over a scene, and to open scenes in the map tab that is there already. It undoes this when it is switched off.
 
 ## Network
