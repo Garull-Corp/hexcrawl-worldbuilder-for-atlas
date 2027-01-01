@@ -270,6 +270,10 @@ export class HexcrawlSettings extends PluginSettingTab {
     all.push(this.text('Characters and monsters', 'creature', 'The properties a note must have to be offered as a member, with commas between. Left empty, every note is.'));
     all.push(this.text('Shown of each', 'about', 'Properties in braces, in parts with commas between. A part is left out when the note has none of its properties. Left empty, only the name is shown.'));
 
+    all.push(row('Update character sheets', 'When the players\' party stops, a window offers to write its rests, and a level of Exhaustion for each failed save, to the sheets of its characters. Nothing is written until you say so there.', s => {
+      const { sheets } = plugin; s.settingEl.toggle(sheets.there); if (sheets.there) s.addToggle(t => t.setValue(sheets.on).onChange(v => { sheets.on = v; })); // looked up only when it is shown: the plugin that keeps the sheets may load later than this one
+    }));
+
     all = part('Notes on hexes');
     all.push(row('Show them', 'Any note with the number of a hex, such as hex: "0412", among its properties is on the card of that hex and can have a marker on the map. Players get none of its text, and see only the markers you show them. Off, the notes stay as they are.',
       s => s.addToggle(t => t.setValue(plugin.hexNotes).onChange(v => { plugin.hexNotes = v; this.changed = true; this.refresh(); }))));

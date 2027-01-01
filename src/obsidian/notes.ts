@@ -134,6 +134,8 @@ export class PartyNotes implements Roster {
   private stands(id: string) { const at = this.at(id); return at ? this.ways.grid.num(...at) : ''; }
   private one(id: string, file: TFile | null): Party { return { id, name: file?.basename ?? this.book.parties[id].path.replace(/^.*\/|\.md$/g, ''), side: sideOf(file && this.props(file).side) ?? 'players', at: this.at(id), members: file ? this.members(file) : [] }; }
   parties(): Party[] { return this.files.filter(f => sideOf(this.props(f).side) && this.book.parties[this.props(f).id as string]?.path === f.path).map(f => this.one(this.props(f).id as string, f)).sort((a, b) => a.side === b.side ? a.name.localeCompare(b.name) : a.side === 'players' ? -1 : 1); }
+  /** Who a players' party is, each with the path of its note, if there is one. Nobody for a band of monsters, or once its own note is gone. */
+  people(id: string) { const file = this.file(id), find = this.plugin.app.metadataCache; return !file || sideOf(this.props(file).side) !== 'players' ? null : { name: file.basename, people: this.members(file).map(({ name, link }) => ({ name, path: link && find.getFirstLinkpathDest(link, file.path)?.path || null })) }; }
   /** Its journey goes on even when its note is gone, and the note can be taken out of the trash again. */
   followed(): Party | null { const id = this.book.following; return this.travels(id) ? this.one(id, this.file(id)) : null; }
   follow(id: string | null, afresh?: State) {

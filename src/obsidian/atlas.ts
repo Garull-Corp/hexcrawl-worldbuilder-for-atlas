@@ -23,6 +23,7 @@ import type { MapSheet } from '../generator/types';
 import { shownAs, shownOn } from '../party/hexnotes';
 import type { HexNote } from '../party/hexnotes';
 import type { Encounters } from '../party/encounters';
+import type { CharacterSheets } from './sheets';
 import type { Journey, State } from '../party/journey';
 import type { Party, Side } from '../party/roster';
 import { ClockBar } from './clockbar';
@@ -61,8 +62,8 @@ export interface Kept extends Topped { path: string; pictures: string[]; drawn?:
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
-/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. plain: whether a world is played in 2D only. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. logging: whether there is a travel log. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean }
+/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. plain: whether a world is played in 2D only. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. logging: whether there is a travel log. sheets: those of the characters. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean; readonly sheets: CharacterSheets }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -250,7 +251,7 @@ export class AtlasScenes implements Host {
   /** A generated world needs no 3D map to be travelled: its flat one is alive by itself. */
   private lay() {
     const { chart } = this.tabs; if (!chart || this.live || this.mounted) return; const p = this.notes.followed();
-    const flat = flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules, this.tabs.encounters, () => this.soon(0), (S, t) => this.skies.at(S, t), this.tabs.logging); this.live = { map: flat, flat, home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
+    const flat = flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules, this.tabs.encounters, () => this.soon(0), (S, t) => this.skies.at(S, t), this.tabs.logging, p ? due => this.tabs.sheets.offer(p.id, due) : undefined); this.live = { map: flat, flat, home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
   }
   /** In a generated world the 3D map is there only while it is looked at: it knows no more than the sheets it has charted, and the flat one all of the land. A party that was on its way stands where the journey has it. */
   private rest() { if (!this.tabs.chart || !this.mounted) return; const was = this.walking; this.mounted.dispose(); this.mounted = null; this.live = null; this.lay(); if (was && this.met) this.set(); }

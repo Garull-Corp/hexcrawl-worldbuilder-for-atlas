@@ -32,6 +32,7 @@ import { oneMapTab } from './onetab';
 import { city, village } from './places';
 import { noticePage } from './plain';
 import { HexcrawlSettings } from './settings';
+import { CharacterSheets } from './sheets';
 import { startPage } from '../start/start';
 import type { Shelf } from '../start/start';
 import { joinUpdates } from './updates';
@@ -43,8 +44,8 @@ const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the pl
 const FORMER = '1122190369';
 const LICENCE = 'https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/LICENSE';
 
-/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its seed, the newest last. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. moving: whether Atlas shows its own weather over the party on the flat map. encounters: when something is met, and the tables for it. plain: the generated worlds that are played in 2D only, by their ids. logging: whether there is a travel log; logFolder: where new ones go; logs: the note of each journey, by its world and its party. dungeons: the scenes that Atlas's generator made for dungeons on the map. */
-interface Data extends Book { plain: string[]; scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; moving: boolean; encounters: Choice; journeys: Record<string, State>; logging: boolean; logFolder: string; logs: Shelved; dungeons: Delved }
+/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its seed, the newest last. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. moving: whether Atlas shows its own weather over the party on the flat map. encounters: when something is met, and the tables for it. plain: the generated worlds that are played in 2D only, by their ids. logging: whether there is a travel log; logFolder: where new ones go; logs: the note of each journey, by its world and its party. dungeons: the scenes that Atlas's generator made for dungeons on the map. sheets: whether rests and failed saves are offered to the character sheets, once the GM has chosen. */
+interface Data extends Book { plain: string[]; scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; moving: boolean; encounters: Choice; journeys: Record<string, State>; logging: boolean; logFolder: string; logs: Shelved; dungeons: Delved; sheets?: boolean }
 
 const landed = (w: World) => !!w.chart || !!w.maps.length;
 
@@ -84,6 +85,7 @@ export default class HexcrawlPlugin extends Plugin {
   encounters!: VaultEncounters;
   private dungeons!: AtlasDungeons;
   places!: AddedPlaces;
+  sheets!: CharacterSheets;
   private kept!: Data;
   /** Writes what is kept, a moment later. */
   save = () => {};
@@ -130,8 +132,9 @@ export default class HexcrawlPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
     const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
       open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, plain: world => this.flatOnly(world), get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; },
+      get blank() { return !landed(plugin.world); }, plain: world => this.flatOnly(world), get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; }, get sheets() { return plugin.sheets; },
     });
+    this.sheets = new CharacterSheets(this, { members: id => notes.people(id), get rules() { return plugin.rules; }, kept: data, save: () => this.save() });
     this.dungeons = new AtlasDungeons(this, data.dungeons, () => this.world.chart ? idOf(this.world.chart) : '', atlas, () => this.save());
     this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
     this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));
@@ -149,7 +152,7 @@ export default class HexcrawlPlugin extends Plugin {
   /** The map in an element, or while there is no world yet, the way to one. */
   mount(el: HTMLElement, bridge: Bridge): Hexcrawl {
     const { world, places } = this; if (this.plain) return noticePage(el, nameOf(world), async () => { if (await this.atlas.open()) for (const l of this.app.workspace.getLeavesOfType(VIEW)) if (l.view instanceof HexcrawlView && !l.view.making) l.detach(); });
-    if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, lies: this.lies, shards: this.shards, village: t => village(t) ?? places.village(t), city: t => city(t) ?? places.city(t), adds: t => village(t) || city(t) ? undefined : places.adds(t) }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters }, dungeons: this.dungeons, logs: this.logging }, own: this.own() });
+    if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, lies: this.lies, shards: this.shards, village: t => village(t) ?? places.village(t), city: t => city(t) ?? places.city(t), adds: t => village(t) || city(t) ? undefined : places.adds(t) }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters }, dungeons: this.dungeons, logs: this.logging, sheets: this.sheets }, own: this.own() });
     return this.begin(el);
   }
   /** The page where a world is generated, or an earlier one opened. */
