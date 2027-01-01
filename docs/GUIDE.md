@@ -6,7 +6,7 @@ Everything the plugin does, in detail. To begin, the [README](../README.md) is e
 
 "Generate a world" builds a continent from nothing but a random number, in [one of three sizes](#the-size-of-a-world). It goes in steps, and each waits to be agreed on:
 
-1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The size is chosen here too. The last six can be gone back to.
+1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The size is chosen here too, or a [shard](#a-world-that-grows-by-shards) to begin with. The last six can be gone back to.
 2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops). From here you can still go back to the world.
 3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
 
@@ -26,6 +26,21 @@ It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https
 - In a small or a medium world the numbers of the hexes begin at 0000 in the north-west corner. In a large one they begin further in, and those to the north and west of that are below zero.
 - A smaller world is there sooner in 3D: see [how the 3D map fills in](#how-the-3d-map-fills-in).
 - Maps of your own always make a large continent.
+- The fourth choice, **Shard**, is a large world that begins with one piece of it: see [a world that grows by shards](#a-world-that-grows-by-shards).
+
+### A world that grows by shards
+
+Choose **Shard** in step 1 to begin with one region and add the others as the campaign goes on. All of a large world is made at once, but only its first shard is on the map. The rest is blank paper in 2D and is not there at all in 3D.
+
+- A shard is a realm with the sea around it. The first is the one where the journey begins. If that has fewer than 200 hexes of land, no city or fewer than two dungeons, neighboring realms are joined to it until it has them.
+- **Add shard** opens one more. In 2D the button is in the bar with the party's clock, in 3D in the GM panel. Players do not have it.
+- Choose a direction, seen from the realm the party is in. Only those with a shard to open are shown. If two lie the same way, the one with the longer border opens first, and the other after it.
+- When every realm beside the party's own is open, the directions count from all the open land. That is also how land across the sea is reached, so in the end every shard can be opened. Then the button is gone.
+- The plugin asks once more before it adds a shard, for it cannot be taken away again.
+- Nothing that was there changes: land, hex numbers, notes, tokens, drawings, fog and the journey stay as they are. Rivers, roads and coasts run on across the join. In 2D the picture is drawn again, and in 3D the map fills in again from the party outward.
+- It is the same world in whatever order you open the shards. Only the coast beyond the edge of the continent can come out a little differently in 3D, as it does in any world.
+- The party cannot go to land that is not open, and neither its name nor its towns are shown anywhere. The start page tells only of the first shard too.
+- A world that was made whole stays whole, and a world of shards cannot grow past a large one.
 
 ## Pointy and flat tops
 

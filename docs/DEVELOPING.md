@@ -95,6 +95,9 @@ A continent is 2, 3 or 4 sheets each way. Its size is part of its `Lattice`, bes
 - `latticeOf(chart or map)` gives the right one. `L.frame` has its first and last sheet, `L.onContinent` and `L.limit` tell which sheets there are, and `L.offshore` how far out a place lies. Never take a number of sheets or hexes for granted: ask `L`.
 - The large frame lies round the sheet 0,0, for the first drawn map lies there. The smaller ones begin at it.
 - Textures with a texel for every hex are `SPAN` wide, and `cornerOf(L)` in `src/map/rings.ts` says where the hex 0,0 lies in them, in the shaders too.
+- A world of shards is a large chart with two more fields: `realms`, one letter for each hex, and `open`, the letters of the realms that are open. `src/generator/shards.ts` holds all its rules. Charts without them are open everywhere, and nothing saved before changes.
+  - The chart is always whole, and so are the sheets made from it: what is not open is left out only where hexes are shown. Ask `openIn(chart)`, or `lies` in the 3D map's `Land`, the plugin and `Ways`, before you show, count or enter a hex. Leave closed hexes in whatever makes land, or what is there would change when a shard is added.
+  - `sheetsOpen` in `src/map/rings.ts` says which sheets to make. It takes the land beside an open coast too, for a coast is matched to what was made before it.
 - The size is saved as `size: 'small'` or `'medium'` with the chart. Where there is none it is large, so nothing saved before changes. `endingOf` puts it into the id of a world and of its kept land.
 - Azgaar is asked for 10,000 points in every size. With fewer, his shapes of land fill the whole map and there is hardly any sea. Towns, realms, cities and the limit of dungeons follow the area (`shareOf`). Weather does so by itself, for every square of the sky has the same chance.
 - `test/sizes.test.ts` holds what a large world was before there was a choice.
