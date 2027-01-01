@@ -102,7 +102,7 @@ describe('the plugin that keeps the sheets', () => {
   });
   it('writes nothing until the GM agrees, and names who is left out', async () => {
     const { api, calls } = keeper(), d = desk(api, { answer: null, people: [{ name: 'Gibbs', path: GIBBS }, { name: 'Wolf', path: WOLF }, { name: 'Nobody', path: null }] }); expect(await d.sheets.offer('p', [long()])).toBeNull(); expect(calls).toEqual([]);
-    expect(d.talk.ask.mock.calls[0][0]).toMatchObject({ party: 'The Five', who: [{ name: 'Gibbs', exhaustion: 1 }], out: ['Wolf: Not a character.', 'Nobody: its note could not be found.'] });
+    expect(d.talk.ask.mock.calls[0][0]).toMatchObject({ party: 'The Five', who: [{ name: 'Gibbs', exhaustion: 1 }], out: ['Wolf has no character sheet.', 'Nobody: its note could not be found.'] });
   });
   it('writes it in order, and takes it back in the other', async () => {
     const { api, level, calls } = keeper(), d = desk(api, { answer: new Map([[0, new Set([ADA])]]) }), back = await d.sheets.offer('p', [save(11), long()]); expect(calls).toEqual([['more', [ADA], 1], ['rest', [GIBBS, ADA], 'long']]); expect(level).toEqual({ [GIBBS]: 0, [ADA]: 0 }); expect(d.talk.tell).toHaveBeenLastCalledWith('Updated on the character sheets: Ada and Gibbs.');

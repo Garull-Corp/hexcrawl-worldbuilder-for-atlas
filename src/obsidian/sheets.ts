@@ -54,7 +54,7 @@ export class CharacterSheets {
   private async propose(party: string, due: Due[]): Promise<Back | null> {
     const api = this.on ? sheetApi(this.plugin.app) : null, whole = api && this.ties.members(party); if (!whole) return null; const { rules } = this.ties;
     const answers = await api.look([...new Set(whole.people.flatMap(p => p.path ? [p.path] : []))]), who = answers.filter(a => a.status === 'done');
-    const out = [...leftOut(answers), ...whole.people.filter(p => !p.path).map(p => `${p.name}: its note could not be found.`)];
+    const out = [...answers.filter(a => a.status === 'skipped').map(a => `${a.name} has no character sheet.`), ...leftOut(answers.filter(a => a.status === 'failed')), ...whole.people.filter(p => !p.path).map(p => `${p.name}: its note could not be found.`)];
     if (!who.length) { const broken = leftOut(answers.filter(a => a.status === 'failed')); if (broken.length) this.talk.tell(['The character sheets were not updated.', ...broken].join('\n'), true); return null; } // a party without characters is not asked about
     const failed = await this.talk.ask({ party: whole.name, due, who, out, rules }); return failed && !this.off ? this.write(api, who, ordersOf(due, failed)) : null;
   }
