@@ -17,7 +17,7 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   const by = meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water').id, other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list
   if (!S.seen?.length) look(S.q, S.r); if (!state || other) write();
   return {
-    party, at: () => [S.q, S.r], state: () => structuredClone(S), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
+    party, at: () => [S.q, S.r], state: () => structuredClone({ ...view, ...S }), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     where(q, r) { const h = hexes.get(key(q, r)); return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (!h ? '' : h.t === 'water' ? 'Open water' : 'Wild lands'); },
     go(q, r) {
       const h = hexes.get(key(q, r)); if (!h) return 'There is no land there.'; if (q === S.q && r === S.r) return null;

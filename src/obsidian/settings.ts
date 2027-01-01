@@ -197,6 +197,8 @@ export class HexcrawlSettings extends PluginSettingTab {
 
     all = part('Weather');
     all.push(this.toggle('Rules on the sky dial', 'effects', 'What the weather over the party does. Without it, the dial only names the weather.')); if (rules.effects) all.push(row('Weather texts', '', s => this.skies(s)));
+    all.push(row('Moving weather in 2D', 'While the party stands in rain, snow, dust, fog or fire, Atlas lets its own weather move over the whole scene, for the players too. Weather you have set there yourself is left alone. Without it, the hexes are still tinted.',
+      s => s.addToggle(t => t.setValue(plugin.moving).onChange(v => { plugin.moving = v; this.changed = true; }))));
 
     if (!rules.free) {
       all = part('Worn out');

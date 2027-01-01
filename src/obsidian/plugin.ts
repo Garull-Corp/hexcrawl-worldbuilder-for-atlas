@@ -32,8 +32,8 @@ const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the pl
 const FORMER = '1122190369';
 const LICENCE = 'https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/LICENSE';
 
-/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its seed, the newest last. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. encounters: when something is met, and the tables for it. */
-interface Data extends Book { scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; encounters: Choice; journeys: Record<string, State> }
+/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its seed, the newest last. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. moving: whether Atlas shows its own weather over the party on the flat map. encounters: when something is met, and the tables for it. */
+interface Data extends Book { scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; moving: boolean; encounters: Choice; journeys: Record<string, State> }
 
 const landed = (w: World) => !!w.chart || !!w.maps.length;
 
@@ -85,11 +85,13 @@ export default class HexcrawlPlugin extends Plugin {
   keepIn(path: string) { this.folder = path; this.notes.moved(); }
   get hexNotes() { return this.kept.hexNotes; }
   set hexNotes(on: boolean) { this.kept.hexNotes = on; this.save(); }
+  get moving() { return this.kept.moving; }
+  set moving(on: boolean) { this.kept.moving = on; this.save(); }
   get hexFolder() { return this.kept.hexFolder; }
   set hexFolder(path: string) { this.kept.hexFolder = path; this.save(); }
 
   async onload() {
-    const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, encounters: choiceOf(saved?.encounters) };
+    const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, encounters: choiceOf(saved?.encounters) };
     this.world = this.generated(data.world) ?? this.drawn;
     sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one
     // A walk changes a lot at once: it is written when a moment has passed, and at the latest when the plugin is switched off.
@@ -97,7 +99,7 @@ export default class HexcrawlPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
     const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
       open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
+      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, land: () => landOf(plugin.world), get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
     });
     this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
     this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));

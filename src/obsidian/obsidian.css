@@ -41,6 +41,10 @@
 .hexcrawl-flip button{min-width:48px;height:32px;padding:0 12px;border:0;border-radius:5px;background:none;box-shadow:none;color:#2b2d20;font:700 16px/1 "Alegreya Sans","Trebuchet MS",sans-serif;cursor:pointer}
 .hexcrawl-flip button:hover{background:#e6dcc4}
 .hexcrawl-flip button[aria-pressed=true]{background:#892b21;color:#f7f4eb}
+.hexcrawl-stage .hexcrawl-flip .hexcrawl-omen{position:absolute;top:calc(100% + 6px);left:50%;translate:-50% 0;width:max-content;max-width:min(440px,70vw);height:auto;padding:4px 10px;border-radius:6px;background:#f7f4ebe6;font-weight:500;line-height:1.25;white-space:normal;text-align:center;cursor:default}
+.hexcrawl-stage .hexcrawl-flip.beside .hexcrawl-omen{left:0;translate:none}
+.hexcrawl-stage .hexcrawl-flip .hexcrawl-omen.is-there{cursor:pointer}
+.hexcrawl-flip .hexcrawl-omen.is-there:hover{background:#e6dcc4}
 .hexcrawl-flip button:focus-visible{outline:3px solid #1d4f86;outline-offset:1px}
 
 /* The page where a world is generated, on the web page's own paper; and the window in which one is made of drawn maps, in Obsidian's colours. */

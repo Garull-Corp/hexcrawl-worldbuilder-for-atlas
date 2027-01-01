@@ -11,14 +11,16 @@ import type { Bridge, LiveMap } from '../map/bridge';
 import { pictureOf } from '../map/flat';
 import { gridOf, penOf } from '../map/pen';
 import type { AtlasGrid } from '../map/pen';
+import type { Omen } from '../map/omen';
 import { inUnit } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
 import { slices } from '../map/slices';
 import { charted } from '../generator/chart';
 import type { Chart } from '../generator/chart';
+import type { MapSheet } from '../generator/types';
 import { shownAs, shownOn } from '../party/hexnotes';
 import type { HexNote } from '../party/hexnotes';
-import type { Journey } from '../party/journey';
+import type { Journey, State } from '../party/journey';
 import type { Party, Side } from '../party/roster';
 import { flatMap } from './flat';
 import { fogFor, fogOver } from './fog';
@@ -26,6 +28,8 @@ import type { Fog } from './fog';
 import type { PartyNotes } from './notes';
 import { pluginsOf } from './inside';
 import type { AtlasEvents, AtlasView, SceneFile } from './inside';
+import { Skies } from './skies';
+import type { Aired, SkyStore } from './skies';
 
 /* ---------- the parts of Atlas used here, in our own words ---------- */
 interface Token { id: string; x: number; y: number }
@@ -38,20 +42,20 @@ interface Atlas {
 }
 // Not in Atlas's API: which scene is in front, changing its picture, and where the GM looks at it. All of it is asked for with care, for they may change.
 interface Looks { name?: string; notePath?: string; isHidden?: boolean; vision?: { enabled: boolean } }
-interface Store { temporal?: { getState(): { untracked?(job: () => void): void } }; subscribe(listener: () => void): () => void; getState(): {
+interface Store extends SkyStore { subscribe(listener: () => void): () => void; getState(): ReturnType<SkyStore['getState']> & {
   grid?: AtlasGrid; setGrid?(grid: AtlasGrid): void;
-  mapPath?: string | null; background?: string | null; mapLoaded?: boolean; isMapLoading?: boolean; setBackground?(path: string): void; objects?: { tokens: Record<string, Token & Looks & { assetId?: string }> };
+  mapPath?: string | null; background?: string | null; mapLoaded?: boolean; isMapLoading?: boolean; setBackground?(path: string): void; objects?: { tokens: Record<string, Token & Looks & { assetId?: string }>; drawings?: Record<string, unknown> };
   addTokens?(tokens: (Token & Looks & { kind: 'character'; imagePath: string; assetId: string; size: number })[]): void; updateToken?(id: string, looks: Looks): void; removeObjects?(ids: string[]): void; addFogOperations?(fog: Fog[]): void;
 } }
 
 const ATLAS = 'atlas-vtt', TOKEN = 'hexcrawl-3d-party'; // the plugin was once called 3D Hexcrawl, and the tokens in scenes are known by this
-/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. */
-export interface Kept { path: string; pictures: string[]; explored: string; at: [number, number]; flat?: boolean; bared?: string; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
+/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. */
+export interface Kept { path: string; pictures: string[]; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
-/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. own: the journey of no party. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; own(): Journey; hexNotes(): HexNote[]; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
+/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -71,14 +75,14 @@ const flag = (color = COLOR.party) => {
 export class AtlasScenes {
   private live: { map: LiveMap; home: Home } | null = null;
   /** solid (below): the 3D map covers the scene. */
-  private stage: { el: HTMLElement; map: HTMLElement; tell(solid: boolean): void; cover(on: boolean): void; unwatch(): void } | null = null;
+  private stage: { el: HTMLElement; map: HTMLElement; tell(solid: boolean): void; omen(o: Omen | null): void; cover(on: boolean): void; unwatch(): void } | null = null;
   private mounted: Hexcrawl | null = null;
   /** away: the map went over to a tab of its own. */
   private away = false; private staging = false; private solid = false; private walking = false; private stepped = 0; private wanted = false; private opening = false; private centred = '';
-  private inFront = ''; private timer = 0; private work: Promise<unknown> = Promise.resolve(); private unwatch: (() => void) | null = null;
+  private inFront = ''; private timer = 0; private brewing = 0; private skies: Skies; private work: Promise<unknown> = Promise.resolve(); private unwatch: (() => void) | null = null;
 
   constructor(private plugin: Plugin, private notes: PartyNotes, private scenes: Scenes, private save: () => void, private tabs: Rest) {
-    const { app } = plugin, { workspace, vault } = app;
+    const { app } = plugin, { workspace, vault } = app; this.skies = new Skies(tabs);
     workspace.onLayoutReady(() => this.watch()); // Atlas may be on already, or come later
     plugin.registerEvent((workspace as unknown as AtlasEvents).on('atlas-vtt:api-ready', () => this.watch()));
     plugin.registerEvent((workspace as unknown as AtlasEvents).on('atlas-vtt:api-unload', () => { this.unwatch?.(); this.unwatch = null; }));
@@ -86,7 +90,7 @@ export class AtlasScenes {
     plugin.registerEvent(vault.on('rename', (file, old) => { for (const k of Object.values(scenes)) { if (k.path === old) k.path = file.path; k.pictures = k.pictures.map(p => p === old ? file.path : p); } save(); }));
     plugin.registerEvent(vault.on('delete', file => { for (const key in scenes) if (scenes[key].path === file.path) { delete scenes[key]; save(); } }));
     notes.oncarry = (from, to) => { const a = this.key(from), b = this.key(to); if (scenes[a] && !scenes[b]) { scenes[b] = scenes[a]; delete scenes[a]; save(); } }; plugin.register(notes.watch(() => this.soon(200)));
-    plugin.register(() => { window.clearTimeout(this.timer); this.unwatch?.(); this.strike(); });
+    plugin.register(() => { window.clearTimeout(this.timer); window.clearTimeout(this.brewing); this.unwatch?.(); this.strike(); });
   }
 
   /* ---------- Atlas ---------- */
@@ -122,9 +126,10 @@ export class AtlasScenes {
       gone: () => { if (this.live?.home === home) { this.live = null; this.notes.live = null; } this.walking = false; },
       placed: (x, z, walking) => {
         if (this.live?.home !== home) return; const was = this.walking; this.walking = walking;
-        if (walking) { if (performance.now() - this.stepped > 50 && this.met) { this.stepped = performance.now(); const [a, b] = FLAT.to(x, z); this.api?.tokens.place([{ id: TOKEN, x: a, y: b }], { moving: true }); } }
+        if (walking) { if (performance.now() - this.stepped > 50 && this.met) { this.stepped = performance.now(); const [a, b] = FLAT.to(x, z); this.api?.tokens.place([{ id: TOKEN, x: a, y: b }], { moving: true }); } this.brew(1000, true); }
         else { if (was && this.met) this.set(); this.soon(0); }
       },
+      wrote: () => this.brew(200), // also while its land is still unrolling, and there is no map to ask yet
       near: home === 'scene' && !!this.tabs.chart,
       ...home === 'scene' ? { pen: change => { const s = this.store?.getState(); if (s?.grid && this.keptAt(this.front())) s.setGrid?.({ ...s.grid, ...gridOf(change) }); } } : { button: { text: 'Open as Atlas scene', press: () => void this.open() } },
     };
@@ -146,7 +151,7 @@ export class AtlasScenes {
   }
   /** Brings party and token together again: whichever left the hex they last shared is followed, the token before the party. */
   private meet() {
-    this.muster();
+    this.muster(); this.brew(0);
     if (!this.live) this.wake(); if (!this.live || this.walking || !this.met) return; const k = this.kept, { map } = this.live, token = this.api?.tokens.list().find(t => t.id === TOKEN);
     if (token) {
       const hex = hexAt(...FLAT.from(token.x, token.y));
@@ -155,6 +160,21 @@ export class AtlasScenes {
     }
     this.lift(); if (k.explored !== this.sight()) void this.queue(() => this.repaint());
   }
+
+  /* ---------- the weather ---------- */
+  /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */
+  private brew(ms: number, onWay = false) { if (onWay && this.brewing) return; window.clearTimeout(this.brewing); this.brewing = window.setTimeout(() => { this.brewing = 0; this.weather(); }, ms); }
+  private weather() {
+    const path = this.front(), k = this.keptAt(path), S = this.told(path), { store } = this; if (!k || !S || !store) { if (!k) this.stage?.omen(null); return; }
+    const was = k.sky; this.stage?.omen(this.skies.show(S, store, k)); if (k.sky !== was) this.save();
+  }
+  /** The journey in this scene, be there a map alive to tell of it or not. Nothing while the map goes over to another party or world. */
+  private told(path: string): State | null {
+    const key = this.keyAt(path), now = this.notes.followed()?.id ?? ''; if (key == null || worldIn(key) !== this.world || partyIn(key) !== now || this.tabs.blank) return null;
+    if (this.live && (this.live.map.party?.id ?? '') === now) return this.live.map.state(); const { state, view } = (now ? this.notes.journey() : this.tabs.own()).read(); return state && { ...view, ...state };
+  }
+  /** Goes to the weather that the line under the buttons speaks of. */
+  private look(x: number, z: number) { try { this.renderer.getViewportInstance().moveCenter(...FLAT.to(x, z)); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be moved', e); } }
 
   /* ---------- the other parties, and what a token is to the players ---------- */
   /** Each of the others has a token in the scene in front. A token that was dragged takes its party along, and one whose party was moved follows it. */
@@ -287,7 +307,9 @@ export class AtlasScenes {
   /** Under the map nothing of Atlas takes the mouse or a key, except its scene tabs: they lie above it, for they are the way to another scene, and what the map has at its top makes room. An Atlas without them is covered whole. */
   private build(host: NonNullable<Awaited<ReturnType<Atlas['views']['overlayHost']>>>, view: HTMLElement) {
     const el = host.el.createDiv({ cls: 'hexcrawl-stage' }), map = el.createDiv({ cls: 'hexcrawl-tab' }), flip = el.createDiv({ cls: 'hexcrawl-flip', attr: { role: 'group', 'aria-label': 'Show the map in' } }), store = this.store; let grid = store?.getState().grid;
-    const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === solid))); below(); };
+    const words = flip.createEl('button', { cls: 'hexcrawl-omen', attr: { type: 'button', 'aria-live': 'polite' } }); words.hide(); // in 3D the sky dial says it
+    const omen = (o: Omen | null) => { const f = o?.front; words.setText(o?.words ?? ''); words.title = [o?.effect, f && 'Show it on the map'].filter(Boolean).join('\n'); words.toggleClass('is-there', !!f); words.onclick = f ? () => this.look(f.x, f.z) : null; words.toggle(!!o && !this.solid); };
+    const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === solid))); words.toggle(!solid && !!words.textContent); below(); };
     const unwatch = store?.subscribe(() => { const now = store.getState().grid; if (now !== grid) { grid = now; this.rule(); } }) ?? (() => {});
     const hush = createDiv({ attr: { inert: '', hidden: '' } }); let bar: HTMLElement | null = null; // Atlas runs no key of its own while something inert lies right in its leaf
     const room = () => { if (bar) el.style.setProperty('--head', `${Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`); }, sized = new ResizeObserver(room);
@@ -296,7 +318,7 @@ export class AtlasScenes {
       sized.disconnect(); bar = on ? view.querySelector<HTMLElement>('.atlas-scene-tab-bar') : null; view.toggleClass('hexcrawl-under', !!bar); host.setModal(on && !bar);
       if (bar) { host.el.after(hush); sized.observe(bar); room(); } else { hush.remove(); el.style.removeProperty('--head'); }
     };
-    this.stage = { el, map, tell, cover, unwatch: () => { seen.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
+    this.stage = { el, map, tell, omen, cover, unwatch: () => { seen.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
   }
   private strike() { const s = this.stage; this.stage = null; this.solid = false; this.inFront = ''; this.mounted?.dispose(); this.mounted = null; s?.unwatch(); s?.cover(false); s?.el.remove(); }
   private async show(solid: boolean) {
@@ -317,7 +339,7 @@ export class AtlasScenes {
   }
   /** The maps or the rules have changed: what is on screen begins again with them. */
   again() {
-    this.fold(); if (this.mounted) { this.mounted.dispose(); this.mounted = null; } const key = this.keyAt(this.front()); if (!this.stage || key == null) return;
+    this.skies.forget(); this.fold(); if (this.mounted) { this.mounted.dispose(); this.mounted = null; } const key = this.keyAt(this.front()); if (!this.stage || key == null) return;
     if (worldIn(key) !== this.world) { this.inFront = ''; if (this.solid) void this.show(false); } else if (this.solid) this.raise(); else this.soon(0); // the scene of another world: it is gone over to when the GM comes back to it
   }
   /** The map moves to a tab of its own: only one is alive at a time, for both would write the same journey. */

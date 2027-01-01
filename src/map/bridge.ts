@@ -39,6 +39,8 @@ export interface Bridge {
   ready(map: LiveMap): void;
   /** Where the party's flag stands, in the world, on every step of its way and when it comes to rest. */
   placed(x: number, z: number, walking: boolean): void;
+  /** The journey was written down: the hour, what is explored or how the map is seen may have changed. */
+  wrote?(): void;
   gone(): void;
   /** The GM changed the pen of the hex grid. */
   pen?(change: Partial<Pen>): void;
