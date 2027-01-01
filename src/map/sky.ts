@@ -181,6 +181,8 @@ void main(){ if(uOnly>.5&&hot<.5) discard; float s=0., hi=roof(1.,b)-${BASE.toFi
     set fronts(list: Front[]) { all = list; },
     /** What the last stroke of lightning still gives off, 0 to 1. */
     glow: 0,
+    /** Whether rain, snow, dust or ash is seen falling close by. */
+    falling: false,
     light(s: Light) {
       light.uSun.value.copy(s.sun).multiplyScalar(.19 * s.power); light.uAmb.value.copy(s.sky).multiplyScalar(.31 * s.fill * (1 + .5 * s.night)); light.uBack.value.copy(s.back); light.uDir.value.copy(s.dir); veil.uLean.value.set(s.dir.x, s.dir.z).multiplyScalar(Math.min(1.6, 1 / Math.max(.2, s.dir.y)) * (BASE + 30)); rain.uniforms.uInk.value.copy(inkOf(s, ink));
     },
@@ -195,13 +197,14 @@ void main(){ if(uOnly>.5&&hot<.5) discard; float s=0., hi=roof(1.,b)-${BASE.toFi
       box.fill(seen.sort((a, b) => away(b) - away(a)), turn, lit, whirl); // the farthest first
       lid.fill(all.filter(f => f.kind !== 'fog' && f.power > .02 && Math.abs(f.x - x) < wide / 2 + f.r * 1.4 && Math.abs(f.z - z) < wide / 2 + f.r * 1.4), turn, lit, whirl); onto(mask, above, eye); const hot = all.some(f => f.kind === 'ash' && f.power > .02); veil.uHot.value = +hot; if (hot) { plan.uniforms.uOnly.value = 1; onto(coals, above, eye); plan.uniforms.uOnly.value = 0; }
       const r = rain.uniforms, near = 1 - THREE.MathUtils.smoothstep(d, 650, 1250); r.uMid.value.set(x, y, z); r.uBox.value = Math.min(1500, Math.max(260, d * 1.15)); r.uShow.value = near; rain.mesh.visible = near > .01;
+      this.falling = near > .01 && all.some(f => f.kind !== 'fog' && f.kind !== 'cloud' && f.power > .02 && Math.hypot(f.x - x, f.z - z) < f.r * 1.4 + r.uBox.value / 2);
     },
     /** The clouds as a picture to lay over the map, given how deep the map is at every point; null when there are none in view. */
     draw(camera: THREE.PerspectiveCamera, depth: THREE.Texture, haze: THREE.Fog) {
       if (!box.g.instanceCount) return null; renderer.getDrawingBufferSize(V); const k = Math.max(1.5, Math.sqrt(V.x * V.y / (small ? 180_000 : 520_000))), w = Math.ceil(V.x / k), h = Math.ceil(V.y / k); if (picture.width !== w || picture.height !== h) picture.setSize(w, h);
       from.tDepth.value = depth; from.uNF.value.set(camera.near, camera.far); from.uSize.value.set(w, h); from.uHaze.value.set(haze.near, haze.far); onto(picture, stage, camera); return picture.texture;
     },
-    off() { veil.uVeilAt.value.w = veil.uBolt.value.w = 0; veil.uHot.value = 0; rain.mesh.visible = bolt.visible = fire.mesh.visible = false; this.glow = 0; },
+    off() { veil.uVeilAt.value.w = veil.uBolt.value.w = 0; veil.uHot.value = 0; rain.mesh.visible = bolt.visible = fire.mesh.visible = false; this.glow = 0; this.falling = false; },
     /** After the graphics card has lost everything. */
     again() { cube.draw(); },
     free() { cube.free(); picture.dispose(); mask.dispose(); coals.dispose(); fire.free(); scene.remove(rain.mesh, fire.mesh, bolt); box.g.dispose(); lid.g.dispose(); march.dispose(); plan.dispose(); boltG.dispose(); bolt.material.dispose(); rain.free(); },
