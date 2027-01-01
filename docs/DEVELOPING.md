@@ -83,6 +83,7 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 | `src/party/roster.ts`, `src/obsidian/notes.ts`, `src/party/roster-panel.ts` | parties as notes: what the map needs to know of them, how they are kept, and their window |
 | `src/party/hexnotes.ts`, `src/obsidian/hexes.ts`, `src/party/hexnotes-panel.ts` | notes on hexes. The first holds the two functions that give anything out to players: `shownOn` for markers and `halves` for text |
 | `src/party/encounters.ts`, `src/obsidian/encounters.ts`, `src/party/encounters-panel.ts` | random encounters: the checks and the tables, where they lie in the vault, and the card |
+| `src/party/log.ts`, `src/obsidian/logs.ts` | the travel log. What happens is kept in `State.log`, which only grows, so a step of Undo holds no more than its length. `update` brings a note in line with it: every box ends in a comment with its day, until when it goes (the computer's clock) and a sum of its text, by which a box the GM has changed is told apart. The second file finds and writes the notes |
 | `src/obsidian/vault.ts` | the only file that lists the whole vault, which the directory remarks on |
 
 ## Making a world

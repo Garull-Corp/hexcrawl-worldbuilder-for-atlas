@@ -68,4 +68,6 @@ export interface Bridge {
   hexNotes?: HexNotes;
   /** The GM's tables of random encounters. */
   encounters?: Encounters;
+  /** What the party does is written down with its journey, for a travel log. */
+  logs?: boolean;
 }

@@ -101,6 +101,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - Rests: the name and length of the short and the long one, and the hours between two long ones.
 - Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
 - Notes on hexes: whether [they](#notes-on-hexes) are shown, and the folder for new ones. No part of the game system.
+- Travel log: whether [it](#the-travel-log) is written, and the folder for new ones. No part of the game system.
 - Encounters: whether [the party meets something](#random-encounters), how often that is rolled, and the tables for it. No part of the game system.
 - Land on this device: the [finished land](#keeping-the-land-on-this-device) that is kept for each journey, and how much room it takes. No part of the game system.
 
@@ -277,6 +278,30 @@ The stones are a lich's.
 - Write the number as it stands on the map. In a generated world many have a minus in the middle: `"14-20"` and `"1420"` are two different hexes.
 - `hex` counts for the world as it is now. With another first map, a note stays on the number it has.
 - "Show them" in the settings switches all of it off, and leaves the notes as they are.
+
+## The travel log
+
+What a party does is written into a note, a heading for each day. It is made once the party first travels or rests, in the folder `travel-log/`, or another that is chosen in the settings. Each party has one in each world, and so does a journey without a party.
+
+```
+## Day 3
+
+> [!travel] 24 miles, 4 hexes. Clear, rain
+> - 08:00 [[Saltmarsh]] (1203) to Mirewood (1604) through 1303, 1403, 1504. 24 miles, on foot, normal pace, until 16:00. Rain.
+> - 16:00 Encounter: 2d6 (7) wolves
+> - 16:00 Long rest until 08:00 on day 4, at Mirewood (1604).
+
+What you write here is yours.
+```
+
+- **It has** the way with its places and hexes, the miles, the weather, rests and waits, the checks a worn out party has made, and encounters. It is the same in 2D and 3D, and follows a moment after each journey or rest, so you can write in it while you play.
+- **It is the GM's.** It names encounters, so do not share it with players as it is.
+- **The plugin changes only its own box under each day.** Your text around it stays, also a longer heading such as `## Day 3: The marsh`. Once you change a box, it is yours and is never changed again: what happens later that day goes into a new box below it. A box or a day that you delete stays away. Only where a link leads does not count as a change, because Obsidian changes links itself when a note is renamed.
+- **Undo** takes back what it undoes in the log too. A day that is undone goes, unless you wrote something under it: then the heading and your text stay.
+- **Links.** A place is a link if a [note on its hex](#notes-on-hexes) or a note of its name exists. A link comes as soon as there is such a note and the map writes again.
+- A move that takes no time is a line of its own, such as "Moved to Mirewood (1604), time not counted", once the log has begun.
+- The note can have any name and lie anywhere: it is known by its property `travel-log`. If you delete it, it comes back whole when the journey goes on. To be rid of it, switch the log off.
+- Days from before version 0.3, and those while the log was off, are not in it.
 
 ## Random encounters
 
