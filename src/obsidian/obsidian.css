@@ -39,6 +39,8 @@
 /* in a narrow tab, beside the sky dial */
 .hexcrawl-stage:not(:has(.phone)) .hexcrawl-flip.beside{left:388px;translate:none}
 .hexcrawl-flip button{min-width:48px;height:32px;padding:0 12px;border:0;border-radius:5px;background:none;box-shadow:none;color:#2b2d20;font:700 16px/1 "Alegreya Sans","Trebuchet MS",sans-serif;cursor:pointer}
+.hexcrawl-stage .hexcrawl-flip.alone{padding:0;border:0;background:none;box-shadow:none} /* no 3D in this world: only the line on the weather is left */
+.hexcrawl-plain{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;padding:24px;overflow:auto;text-align:center}.hexcrawl-plain h2,.hexcrawl-plain p{margin:0;max-width:52ch;text-wrap:balance}
 .hexcrawl-flip button:hover{background:#e6dcc4}
 .hexcrawl-flip button[aria-pressed=true]{background:#892b21;color:#f7f4eb}
 .hexcrawl-stage .hexcrawl-flip .hexcrawl-omen{position:absolute;top:calc(100% + 6px + var(--under,0px));left:50%;translate:-50% 0;width:max-content;max-width:min(440px,70vw);height:auto;padding:4px 10px;border-radius:6px;background:#f7f4ebe6;font-weight:500;line-height:1.25;white-space:normal;text-align:center;cursor:default}
