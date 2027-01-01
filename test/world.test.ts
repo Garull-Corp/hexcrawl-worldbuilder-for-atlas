@@ -1,13 +1,13 @@
 // A world somebody else puts together: the maps in their squares, and land that grows around whatever maps they bring.
 import { describe, expect, it } from 'vitest';
-import { FLATTOP, FRAME, LIMIT, POINTY } from '../src/generator/hex';
+import { FLATTOP, POINTY } from '../src/generator/hex';
 import type { DrawnMap } from '../src/generator/types';
 import { workshop } from '../src/generator/workshop';
 import { growSheet, newWorld } from '../src/generator/world';
 import { ATLAS } from '../src/maps';
 import { freeSeat, inOrder, seatsOf, square } from '../src/obsidian/seats';
 
-const [galadran, strand] = ATLAS, put = (m: DrawnMap, ...at: [number, number]): DrawnMap => ({ ...m, at }), third = put(galadran, 1, -3);
+const { frame: FRAME, limit: LIMIT } = POINTY, [galadran, strand] = ATLAS, put = (m: DrawnMap, ...at: [number, number]): DrawnMap => ({ ...m, at }), third = put(galadran, 1, -3);
 /** The same map with nobody on it, no roads and no rivers. */
 const bare = (m: DrawnMap): DrawnMap => ({ ...m, hexes: m.hexes.map(({ town, danger, ...h }) => h), regions: [], roadHexes: [], roads: [], rivers: [], riverEdges: [], icons: [], dunes: [], peaks: [] });
 

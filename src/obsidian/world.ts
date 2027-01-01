@@ -2,7 +2,7 @@
 import { ButtonComponent, Modal, Setting } from 'obsidian';
 import type { App } from 'obsidian';
 import { DRAW, readMap } from '../generator/extract';
-import { latticeOf } from '../generator/hex';
+import { endingOf, latticeOf } from '../generator/hex';
 import { sheetsOf, type Chart } from '../generator/chart';
 import type { DrawnMap, MapSheet } from '../generator/types';
 import { freeSeat, inOrder, same, seat, seatsOf, square } from './seats';
@@ -15,8 +15,8 @@ export const DRAWN = 'drawn';
 export const nameOf = (w: World) => w.chart?.name || w.name || w.maps[0]?.name || 'Hexcrawl';
 /** What says of a world how its hexes stand. */
 export const firstOf = (w: World) => w.chart ?? w.maps[0];
-/** What a generated world or a map goes by. The same seed with the other hexes is another world. */
-export const idOf = (of: Chart | DrawnMap) => String(of.seed ?? '') + (of.tops ? '-flat' : '');
+/** What a generated world or a map goes by. The same seed in another size, or with the other hexes, is another world. */
+export const idOf = (of: Chart | DrawnMap) => String(of.seed ?? '') + endingOf(of);
 /** Which world a journey belongs to: that of its first map. */
 export const markOf = (w: World) => { const of = firstOf(w); return of ? idOf(of) : ''; };
 /** The land it is made of. */

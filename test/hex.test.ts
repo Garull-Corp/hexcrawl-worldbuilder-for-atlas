@@ -1,9 +1,10 @@
 // The sums over hexes, for both ways they can stand. What Atlas and Perilous Shores do with theirs is written out here in their own terms, so that the two cannot drift apart.
 import { describe, expect, it } from 'vitest';
-import { COLS, FLATTOP, FRAME, HW, POINTY, ROWS, key, latticeOf, sheetOf } from '../src/generator/hex';
+import { COLS, FLATTOP, HW, POINTY, ROWS, key, latticeOf, sheetOf } from '../src/generator/hex';
 import { SCALE, WIDE, flatOf } from '../src/map/bridge';
 import type { Spot } from '../src/generator/types';
 
+const FRAME = POINTY.frame;
 const some: Spot[] = []; for (let q = -25; q < 25; q += 3) for (let r = -60; r < 30; r++) some.push([q, r]);
 
 describe.each([POINTY, FLATTOP])('hexes with $tops tops', L => {

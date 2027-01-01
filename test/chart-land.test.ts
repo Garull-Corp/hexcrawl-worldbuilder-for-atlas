@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { makeWorld } from '../src/azgaar/make';
 import { sheetsOf, type Chart } from '../src/generator/chart';
-import { LIMIT } from '../src/generator/hex';
+import { POINTY } from '../src/generator/hex';
 import type { Spot } from '../src/generator/types';
 import { workshop } from '../src/generator/workshop';
 import { growSheet, newWorld } from '../src/generator/world';
@@ -17,7 +17,7 @@ describe('the land of a generated world', () => {
   });
   it('is closed off by sea where the world ends in sea', async () => {
     const { chart: C } = await world, W = newWorld(sheetsOf(C), 7); let beside = 0, wet = 0;
-    for (const at of [[-3, -1], [2, -1], [-1, 1]] as Spot[]) { expect(LIMIT(...at)).toBe(true); const s = growSheet(...at, W); for (const h of s.hexes) if (W.shore(h.q, h.r)) { beside++; if (h.t === 'water') wet++; } W.learn(s); }
+    for (const at of [[-3, -1], [2, -1], [-1, 1]] as Spot[]) { expect(POINTY.limit(...at)).toBe(true); const s = growSheet(...at, W); for (const h of s.hexes) if (W.shore(h.q, h.r)) { beside++; if (h.t === 'water') wet++; } W.learn(s); }
     if (beside) expect(wet / beside).toBeGreaterThan(.7);
   });
 });

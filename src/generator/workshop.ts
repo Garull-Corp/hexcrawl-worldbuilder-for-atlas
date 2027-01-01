@@ -1,5 +1,5 @@
 // The workshop builds sheets of land one after another, each matched to those before it.
-import { LIMIT, clamp, key } from './hex';
+import { clamp, key } from './hex';
 import { growSheet, newWorld } from './world';
 import { buildTerrain } from './terrain';
 import { furnish } from './objects';
@@ -19,7 +19,7 @@ export function shop(maps: MapSheet[], wild: number, made?: (t: Ground, out: Pac
   const slim = ({ sx, sy, ox, oz, N, sites, roads, outflow, peaks, dunes, hexes, H, sdf, col }: Ground, low: Int16Array) => standing({ sx, sy, ox, oz, sites, roads, outflow, peaks, dunes, hexes, low, H: rimOf(H, N), sdf: rimOf(sdf, N), col: rimOf(col, N, 4) });
   const W = newWorld(maps, wild); let last = '', done = true, undo = () => {};
   // Keep only what later sheets match themselves to, and not even the ground once nothing is left to build beside a sheet.
-  const tidy = () => { for (const o of W.sheets) { let open = false; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) open ||= LIMIT(o.sx + x, o.sy + y) && !W.sheets.some(v => v.sx === o.sx + x && v.sy === o.sy + y); if (!open) o.H = o.sdf = o.col = o.low = null; } };
+  const tidy = () => { for (const o of W.sheets) { let open = false; for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) open ||= W.hex.limit(o.sx + x, o.sy + y) && !W.sheets.some(v => v.sx === o.sx + x && v.sy === o.sy + y); if (!open) o.H = o.sdf = o.col = o.low = null; } };
   // A sheet that failed has already taken names and roads, and would come out as other land the next time. So the world goes back to before it first,
   // also when the sheet was finished here but asked for again, because it never reached the page.
   const ready = (k: string) => { if (!done || k === last) undo(); else tidy(); undo = W.mark(); last = k; done = false; };

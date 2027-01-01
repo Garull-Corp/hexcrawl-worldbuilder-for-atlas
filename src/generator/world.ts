@@ -1,7 +1,7 @@
 // Invents the land beyond the exported map, one sheet of 22 x 26 hexes at a time.
 // growSheet(sx, sy, W) reads what is already known next to the new sheet, so terrain, rivers and roads carry on across the join.
 // It runs in the page or in a worker, so it touches no DOM. Same seed and same order of sheets, same world.
-import { latticeOf, offshore, fold, HW, OX, OY, COLS, ROWS, key, sheetOf, rng, hash, clamp, mix, step, noiseField, LIMIT, FRAME, onContinent, curve } from './hex';
+import { latticeOf, fold, HW, OX, OY, COLS, ROWS, key, sheetOf, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
 import { layCanyons } from './canyons';
 import DRESS from '../data/styles.json';
 import type { Lattice } from './hex';
@@ -39,8 +39,8 @@ export const kindOf = (h: Hex) => h.molten ? 'lava' : h.t === 'plains' && REALMS
    and hot ones to the south. Around the drawn maps it fades into their own country, "home". Returns [name, share] pairs. */
 /** One patch of the wild: its middle, and its kind of country. */
 interface Patch { x: number; z: number; n: string }
-function countries(seed: number, drawn: number[][]) {
-  const F = noiseField(seed ^ 0x51ab3c7), SIZE = 1250, TOP = FRAME.y0 * ROWS * 75 - 975, DEEP = (FRAME.y1 - FRAME.y0 + 1) * ROWS * 75, cells = new Map<number, Patch>(), names = Object.keys(REALMS);
+function countries(seed: number, drawn: number[][], { frame }: Lattice) {
+  const F = noiseField(seed ^ 0x51ab3c7), SIZE = 1250, TOP = frame.y0 * ROWS * 75 - 975, DEEP = (frame.y1 - frame.y0 + 1) * ROWS * 75, cells = new Map<number, Patch>(), names = Object.keys(REALMS);
   const cell = (i: number, j: number) => {
     const k = i * 1000 + j; let c = cells.get(k); if (c) return c; const R = rng(seed ^ Math.imul(i + 500, 73856093) ^ Math.imul(j + 500, 19349663)); R();
     const x = (i + .5 + (R() - .5) * .8) * SIZE, z = (j + .5 + (R() - .5) * .8) * SIZE, south = clamp((z - TOP) / DEEP) + (R() - .5) * .24, w = names.map(n => (REALMS[n].rare || 1) * Math.exp(-(((south - REALMS[n].at) / .15) ** 2)) + 1e-6);
@@ -120,7 +120,7 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
     const pull: Record<string, number> = {}; for (const k of known) { const d = apart([k.q, k.r], [q, r]); if (d < 9) pull[fold(k.t)] = Math.max(pull[fold(k.t)] || 0, 1.7 * Math.exp(-(d - 1) / (2 + 1.6 * hash(k.q, k.r, 3)))); }
     for (const t in pull) score[t] += pull[t];
     if (W.shore) score.water += W.shore(q, r) ? 2.4 : -.6; // round a world that is planned in whole: sea beside its sea, land beside its land
-    const out = offshore(x, z); if (out > 0) { // outside the four by four: a coast 60 to 1130 units out, a few islands, then open sea
+    const out = W.hex.offshore(x, z); if (out > 0) { // outside the continent: a coast 60 to 1130 units out, a few islands, then open sea
       const coast = clamp(480 + 1500 * F.fbm(x / 1000 + 600, z / 1000, 3) + 150 * F.n(x / 230 + 610, z / 230), 60, 1130);
       if (out > 1300) score.water = 99; else if (out > coast + 160 && F.n(x / 170 + 620, z / 170) > .6) score.water = -9; else score.water += 8 * step(coast - 130, coast + 130, out);
     }
@@ -238,8 +238,8 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
 // The first map sits at the middle. Any others are fixed too, each at its own place, and the land between is grown to join them.
 // wild: the seed of everything the drawn maps leave open. Journeys begun before there were kinds of country have none, and keep the land they had.
 export const newWorld = (maps: MapSheet[], wild?: number): World => {
-  const hex = latticeOf(maps[0]), { hexCentre, hexAt, neighbours } = hex;
-  const W = { hex, seed: maps[0].seed, tide: wild ? (hash(wild % 9973, 5, 81) - .5) * .2 : 0, wild: wild || maps[0].seed, kinds: !!wild, countryAt: wild ? countries(wild, maps.map(m => [(m.at?.[0] || 0) * COLS * HW, (m.at?.[1] || 0) * ROWS * 75])) : (home => () => home)([['home', 1]] as [string, number][]), hexes: new Map(), sheets: [], names: new Set(), regionOf: new Map(), roadPairs: new Set(), roadHexes: new Set(), roadEnds: [], gulfs: [] } as World;
+  const hex = latticeOf(maps[0]), { hexCentre, hexAt, neighbours, frame } = hex;
+  const W = { hex, seed: maps[0].seed, tide: wild ? (hash(wild % 9973, 5, 81) - .5) * .2 : 0, wild: wild || maps[0].seed, kinds: !!wild, countryAt: wild ? countries(wild, maps.map(m => [(m.at?.[0] || 0) * COLS * HW, (m.at?.[1] || 0) * ROWS * 75]), hex) : (home => () => home)([['home', 1]] as [string, number][]), hexes: new Map(), sheets: [], names: new Set(), regionOf: new Map(), roadPairs: new Set(), roadHexes: new Set(), roadEnds: [], gulfs: [] } as World;
   W.learn = (s: Plan) => { for (const h of s.hexes) { W.hexes.set(key(h.q, h.r), h); const n = (h.town || h.danger)?.name; if (n) W.names.add(n); } for (const g of s.regions) { W.names.add(g.name); for (const h of g.hexes) W.regionOf.set(key(...h), g.name); } };
   // Remembers all that a new sheet changes, down to the names it takes and the roads it carries on. What comes back puts the world as it was, once.
   W.mark = () => {
@@ -274,7 +274,7 @@ export const newWorld = (maps: MapSheet[], wild?: number): World => {
   if (W.kinds) for (const s of fixed) { for (const h of s.hexes) { const n = (h.town || h.danger)?.name; if (n) W.names.add(n); } for (const g of s.regions) W.names.add(g.name); } // names on the drawn maps are taken, whichever land is charted first
   if (maps.some(M => 'plan' in M)) {
     // Its hexes say which country they are, and where two kinds meet they mix. Past its edge the last ones go on.
-    const N = noiseField(W.seed ^ 0x51ab3c7), x0 = FRAME.x0 * COLS, y0 = FRAME.y0 * ROWS, x1 = (FRAME.x1 + 1) * COLS - 1, y1 = (FRAME.y1 + 1) * ROWS - 1, within = (q: number, r: number) => W.hexes.get(key(clamp(q, x0, x1), clamp(r, y0, y1)));
+    const N = noiseField(W.seed ^ 0x51ab3c7), x0 = frame.x0 * COLS, y0 = frame.y0 * ROWS, x1 = (frame.x1 + 1) * COLS - 1, y1 = (frame.y1 + 1) * ROWS - 1, within = (q: number, r: number) => W.hexes.get(key(clamp(q, x0, x1), clamp(r, y0, y1)));
     const h0 = (m: Map<string, number>) => m.keys().next().value as string;
     W.countryAt = (x, z) => {
       const X = x + 46 * N.fbm(x / 120, z / 120, 3), Z = z + 46 * N.fbm(x / 120 + 40, z / 120, 3), h = hexAt(X, Z), sum = new Map<string, number>(); let all = 0;

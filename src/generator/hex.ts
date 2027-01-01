@@ -11,9 +11,20 @@ const HW = Math.sqrt(3) * 50, OX = -930.977, OY = -937.5, COLS = 22, ROWS = 26;
 /** How the hexes of a world stand. What was made before there was a choice says nothing of it, and is pointy. */
 export type Tops = 'pointy' | 'flat';
 export interface Topped { tops?: 'flat' }
-/** Every sum over hexes, for one way they stand. q, r, x and z are the land's own. */
+/** How large a generated world is, chosen before it is made. What was made before there was a choice says nothing of it, and is large. So are the worlds of drawn maps. */
+export type Size = 'small' | 'medium' | 'large';
+export interface Sized { size?: 'small' | 'medium' }
+/** The first and the last sheet of a continent, both ways. */
+export interface Frame { x0: number; y0: number; x1: number; y1: number }
+/** Every sum over hexes, for one way they stand, and how far the continent they make up reaches. q, r, x and z are the land's own. */
 export interface Lattice {
-  tops: Tops; flat: boolean;
+  tops: Tops; flat: boolean; size: Size;
+  /** The sheets of the continent. Round it lies one ring of sheets where the land closes: past a ragged coast, all is sea. */
+  frame: Frame; onContinent: (sx: number, sy: number) => boolean;
+  /** Whether there can be a sheet at all: the continent's, or one of that ring. */
+  limit: (sx: number, sy: number) => boolean;
+  /** How far a spot lies outside the continent, in world units; 0 anywhere inside. */
+  offshore: (x: number, z: number) => number;
   /** 1 for a row that lies half a hex further on, 0 for the others. */
   odd: (r: number) => number;
   hexCentre: (q: number, r: number) => [number, number]; hexAt: (x: number, z: number) => Spot; neighbours: (q: number, r: number) => Spot[];
@@ -30,8 +41,12 @@ export interface Lattice {
   /** The sheet on which the numbers begin at 0000. */
   first: [number, number];
 }
-function lattice(flat: boolean): Lattice {
-  const e = +flat, odd = (r: number) => r + e & 1, shift = (r: number) => (r + e - odd(r)) / 2, X = OX + e * HW / 2, first: [number, number] = flat ? [0, -2] : [0, 0], last = (first[1] + 1) * ROWS - 1;
+// The large continent is four sheets by four. Its numbers begin at 0000 inside of it, where the first drawn map lies. In the smaller ones they begin at the north-west corner, so that none is below zero.
+const FRAMES: Record<Size, Frame> = { small: { x0: 0, y0: 0, x1: 1, y1: 1 }, medium: { x0: 0, y0: 0, x1: 2, y1: 2 }, large: { x0: -2, y0: -3, x1: 1, y1: 0 } };
+function lattice(flat: boolean, size: Size): Lattice {
+  const frame = FRAMES[size], { x0, y0, x1, y1 } = frame, onContinent = (sx: number, sy: number) => sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1, limit = (sx: number, sy: number) => sx >= x0 - 1 && sx <= x1 + 1 && sy >= y0 - 1 && sy <= y1 + 1;
+  const offshore = (x: number, z: number) => Math.hypot(Math.max(OX + x0 * COLS * HW - x, x - OX - (x1 + 1) * COLS * HW, 0), Math.max(OY + y0 * ROWS * 75 - z, z - OY - (y1 + 1) * ROWS * 75, 0));
+  const e = +flat, odd = (r: number) => r + e & 1, shift = (r: number) => (r + e - odd(r)) / 2, X = OX + e * HW / 2, first: [number, number] = !flat ? [0, 0] : size === 'large' ? [0, -2] : [x0, y1], last = (first[1] + 1) * ROWS - 1;
   const hexCentre = (q: number, r: number): [number, number] => [HW * (q + .5 * odd(r)) + OX, 75 * r + OY];
   const hexAt = (x: number, z: number): Spot => {
     const a = x - X, b = z - OY, q = (a / Math.sqrt(3) - b / 3) / 50, r = b / 75, s = -q - r;
@@ -46,9 +61,9 @@ function lattice(flat: boolean): Lattice {
   const printed = (q: number, r: number): [number, number] => flat ? [last - r, q] : [q, r], named = (a: number, b: number): Spot => flat ? [b, last - a] : [a, b];
   const hexOf = (t: unknown): Spot | null => {
     const m = /^(-?\d\d)(-?\d{2,3})$/.exec(typeof t === 'number' ? (t < 0 ? '-' : '') + String(Math.abs(t)).padStart(4, '0') : String(t ?? '').trim()), h = m && named(+m[1] + 0, +m[2] + 0); // + 0: there is no hex -0
-    return h && LIMIT(...sheetOf(...h)) ? h : null;
+    return h && limit(...sheetOf(...h)) ? h : null;
   };
-  return { tops: flat ? 'flat' : 'pointy', flat, odd, hexCentre, hexAt, neighbours, apart, clusterOf, hexOf, first, num: (q, r) => printed(q, r).map(two).join(''), toMap: (x, z) => flat ? [-z, x] : [x, z], fromMap: (x, y) => flat ? [y, -x] : [x, y] };
+  return { tops: flat ? 'flat' : 'pointy', flat, size, frame, onContinent, limit, offshore, odd, hexCentre, hexAt, neighbours, apart, clusterOf, hexOf, first, num: (q, r) => printed(q, r).map(two).join(''), toMap: (x, z) => flat ? [-z, x] : [x, z], fromMap: (x, y) => flat ? [y, -x] : [x, y] };
 }
 const key = (q: number, r: number) => q + ',' + r, sheetOf = (q: number, r: number): [number, number] => [Math.floor(q / COLS), Math.floor(r / ROWS)];
 const two = (v: number) => (v < 0 ? '-' : '') + String(Math.abs(v)).padStart(2, '0');
@@ -56,14 +71,15 @@ const clamp = (v: number, a = 0, b = 1): number => v < a ? a : v > b ? b : v, mi
 const step = (a: number, b: number, v: number): number => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const rng = (seed: number) => (): number => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const hash = (a: number, b: number, c = 0): number => rng(Math.imul(Math.round(a * 8) + 7919, 374761393) ^ Math.imul(Math.round(b * 8) + 104729, 668265263) ^ Math.imul(c + 1, 1274126177))();
-// The continent is four sheets by four. Round it lies one ring of sheets where the land closes: past a ragged coast, all is sea.
-const FRAME = { x0: -2, y0: -3, x1: 1, y1: 0 }, onContinent = (sx: number, sy: number) => sx >= FRAME.x0 && sx <= FRAME.x1 && sy >= FRAME.y0 && sy <= FRAME.y1;
-const LIMIT = (sx: number, sy: number) => sx >= FRAME.x0 - 1 && sx <= FRAME.x1 + 1 && sy >= FRAME.y0 - 1 && sy <= FRAME.y1 + 1;
-// How far a spot lies outside those four by four, in world units; 0 anywhere inside.
-const offshore = (x: number, z: number) => Math.hypot(Math.max(OX + FRAME.x0 * COLS * HW - x, x - OX - (FRAME.x1 + 1) * COLS * HW, 0), Math.max(OY + FRAME.y0 * ROWS * 75 - z, z - OY - (FRAME.y1 + 1) * ROWS * 75, 0));
-const POINTY = lattice(false), FLATTOP = lattice(true);
-/** That of a world, a map or whatever else says how its hexes stand. */
-const latticeOf = (of?: { tops?: Tops } | null) => of?.tops === 'flat' ? FLATTOP : POINTY;
+const SIZES = ['small', 'medium', 'large'] as const, ALL = Object.fromEntries(SIZES.map(s => [s, { pointy: lattice(false, s), flat: lattice(true, s) }])) as Record<Size, Record<Tops, Lattice>>;
+/** Those of the large continent, which is also that of drawn maps. */
+const POINTY = ALL.large.pointy, FLATTOP = ALL.large.flat;
+/** That of a world, a map or whatever else says how its hexes stand and how large it is. There is one of each, so two worlds are alike in both when they have the same. */
+const latticeOf = (of?: { tops?: Tops; size?: Size } | null) => (ALL[of?.size ?? 'large'] ?? ALL.large)[of?.tops === 'flat' ? 'flat' : 'pointy'];
+/** How much there is of a continent, against the large one: 1, or less. */
+const shareOf = ({ frame: { x0, y0, x1, y1 } }: Lattice) => (x1 - x0 + 1) * (y1 - y0 + 1) / 16;
+/** What the id of a world ends in, after its seed: the same seed in another size, or with the other hexes, is another world. */
+const endingOf = (of: Topped & Sized) => (of.size ? '-' + of.size : '') + (of.tops ? '-flat' : '');
 
 function noiseField(seed: number): Noise {
   const R = rng(seed), P = new Uint8Array(512), GX = new Float32Array(256), GY = new Float32Array(256);
@@ -88,4 +104,4 @@ const fold = (t: Terrain): Terrain => t === 'forest-light' ? 'forest-dark' : t;
 // A smooth line through the given points, sampled every few units.
 const curve = (P: number[][], gap: number): number[][] => { const out: number[][] = []; for (let i = 0; i < P.length - 1; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / gap)); for (let k = 0; k < n; k++) { const t = k / n; out.push([0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t))); } } out.push(P[P.length - 1].slice(0, 2)); return out; };
 
-export { offshore, fold, HW, OX, OY, COLS, ROWS, POINTY, FLATTOP, latticeOf, key, sheetOf, rng, hash, clamp, mix, step, noiseField, LIMIT, FRAME, onContinent, curve };
+export { fold, HW, OX, OY, COLS, ROWS, POINTY, FLATTOP, latticeOf, key, sheetOf, rng, hash, clamp, mix, step, noiseField, SIZES, shareOf, endingOf, curve };

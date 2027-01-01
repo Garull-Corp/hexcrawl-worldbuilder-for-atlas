@@ -1,7 +1,8 @@
 // Where kept land lies: in the browser's own database, which in Obsidian is in the app's data folder, outside the vault, so nothing of it is synced. The worker writes the land, and the pages with the settings list it.
 import type { Log, Stored } from './keeper';
 import type { MapSheet } from './types';
-import type { Tops } from './hex';
+import { endingOf } from './hex';
+import type { Sized, Topped } from './hex';
 
 /** The land of one journey. land: what it was made from, see markOf. order: its sheets as they were made. opened: when, in milliseconds. */
 export interface Trip { id: string; name: string; land: string; keep: boolean; order: string[]; bytes: number; opened: number }
@@ -9,8 +10,8 @@ export interface Trip { id: string; name: string; land: string; keep: boolean; o
 export interface Title { world: string; party: string; name: string; land: string }
 type Row = Stored & { id: string; n: number };
 
-/** A world by its seed and the kind of its hexes, whatever is later changed about it. */
-export const worldKey = ({ seed, tops }: { seed: number; tops?: Tops }) => seed + (tops === 'flat' ? '-flat' : '');
+/** A world by its seed, its size and the kind of its hexes, whatever is later changed about it. */
+export const worldKey = (of: { seed: number } & Topped & Sized) => of.seed + endingOf(of);
 /** Two numbers of 53 bits that come out otherwise as soon as one letter does. Not for secrets. */
 export function digest(text: string): string {
   const half = (seed: number) => { let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909); b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909); return (4294967296 * (b & 2097151) + (a >>> 0)).toString(36); };

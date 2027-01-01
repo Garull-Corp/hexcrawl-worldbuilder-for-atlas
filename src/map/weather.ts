@@ -1,7 +1,7 @@
 // The weather: fronts of every size and outline that form somewhere, wander or travel over the land and die out again, all by chance. Nothing here knows where the party is.
 // Everything follows from the party's seed and its clock. So nobody knows what comes, yet it is the same on every device, it is still
 // there after a reload, and taking a move back takes the weather back too. That is why nothing is worked out step by step: where a front is, and how it looks, is a sum over its age. No DOM and no three.js.
-import { COLS, FRAME, HW, OX, OY, ROWS, clamp, mix, key, offshore, rng, step } from '../generator/hex';
+import { COLS, HW, OX, OY, POINTY, ROWS, clamp, mix, key, rng, step } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
 import { RULES, type Rules, type Sky } from './rules';
 
@@ -17,7 +17,7 @@ export interface Front { id: string; kin: string; kind: Kind; x: number; z: numb
 
 export const HEX = HW; // from one hex to the next, 6 miles
 const SLOT = 3, CELL = 1100, LONGEST = 192; // every so many hours each square of the world may bring forth a front; none lives longer
-const X0 = OX + (FRAME.x0 - 1) * COLS * HW, Z0 = OY + (FRAME.y0 - 1) * ROWS * 75, NX = Math.ceil((FRAME.x1 - FRAME.x0 + 3) * COLS * HW / CELL), NZ = Math.ceil((FRAME.y1 - FRAME.y0 + 3) * ROWS * 75 / CELL), TAU = Math.PI * 2;
+const TAU = Math.PI * 2;
 
 /* ---------- outlines ---------- */
 export const ROUND: Shape = { cs: 1, sn: 0, long: 1, wide: 1, waves: [0, 0, 0, 0, 0, 0] };
@@ -47,7 +47,7 @@ export const climateOf = (lands: [string, number][]): Climate => lands.reduce((c
 // now over its heart and now along its rim, but never leaves it.
 interface Volcano { x: number; z: number; far: number[]; mean: number }
 const SIDES = 24, GRAIN = 130;
-function volcanoes(climate: (x: number, z: number) => Climate): Volcano[] {
+function volcanoes(climate: (x: number, z: number) => Climate, { frame: FRAME }: Lattice): Volcano[] {
   const x0 = OX + FRAME.x0 * COLS * HW, z0 = OY + FRAME.y0 * ROWS * 75, nx = Math.floor((FRAME.x1 - FRAME.x0 + 1) * COLS * HW / GRAIN), nz = Math.floor((FRAME.y1 - FRAME.y0 + 1) * ROWS * 75 / GRAIN), left = new Set<number>(), out: Volcano[] = [];
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (climate(x0 + i * GRAIN, z0 + j * GRAIN).fire > .5) left.add(j * nx + i);
   for (const first of left) {
@@ -78,8 +78,10 @@ const cutOf = (R: () => number): Cut => ({ stretch: 1.15 + 1.5 * R() ** 2, lean:
 /** The radius of a front that covers so many hexes from side to side. Its rim is too thin to be felt. */
 const across = (hexes: number) => hexes * HEX / 1.76;
 
-export function weather(seed: number, climate: (x: number, z: number) => Climate, ground: (x: number, z: number) => Ground = () => ({ sea: .5, high: 0 })) {
-  const slots = new Map<number, Birth[]>(), hot = volcanoes(climate), W = rng(Math.imul(seed + 3, 1103515245)); W();
+/** L: that of the world, for how far its weather reaches. Every square of the sky has the same chance, so there is as much weather over a hex in a small world as in a large one. */
+export function weather(seed: number, climate: (x: number, z: number) => Climate, ground: (x: number, z: number) => Ground = () => ({ sea: .5, high: 0 }), L: Lattice = POINTY) {
+  const { frame: FRAME, offshore } = L, X0 = OX + (FRAME.x0 - 1) * COLS * HW, Z0 = OY + (FRAME.y0 - 1) * ROWS * 75, NX = Math.ceil((FRAME.x1 - FRAME.x0 + 3) * COLS * HW / CELL), NZ = Math.ceil((FRAME.y1 - FRAME.y0 + 3) * ROWS * 75 / CELL);
+  const slots = new Map<number, Birth[]>(), hot = volcanoes(climate, L), W = rng(Math.imul(seed + 3, 1103515245)); W();
   const wind = W() * TAU, upX = -Math.cos(wind), upZ = -Math.sin(wind); // most weather goes the way of this wind, all journey long
   /** How far a spot lies behind mountains, for weather that comes with the wind. */
   const lee = (x: number, z: number, high: number) => { let most = 0; for (let i = 1; i < 6; i++) most = Math.max(most, ground(x + upX * i * 110, z + upZ * i * 110).high * (1.1 - i * .12)); return clamp(most - high); };

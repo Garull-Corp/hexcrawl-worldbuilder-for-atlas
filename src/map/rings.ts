@@ -1,12 +1,16 @@
 // The map appears in rings of hexes round the party, though its land is made a sheet at a time. Here: in what order the sheets are made, and how many rings they are enough for. No DOM and no three.js.
-import { COLS, FRAME, ROWS, onContinent } from '../generator/hex';
+import { COLS, ROWS } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
 import type { Spot } from '../generator/types';
 
 const spot = (k: string) => k.split(',').map(Number) as Spot, touch = (a: Spot, b: Spot) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
 /** Every sheet there can be: the continent's, and the coasts and sea round it. */
-export const SHEETS: string[] = []; for (let y = FRAME.y0 - 1; y <= FRAME.y1 + 1; y++) for (let x = FRAME.x0 - 1; x <= FRAME.x1 + 1; x++) SHEETS.push(x + ',' + y);
-export const isCoast = (k: string) => !onContinent(...spot(k));
+export const sheetsIn = ({ frame: { x0, y0, x1, y1 } }: Lattice) => { const all: string[] = []; for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) all.push(x + ',' + y); return all; };
+/** The pictures that hold something for every hex of a world, such as the fog, are so many hexes wide and high. */
+export const SPAN = 200;
+/** How far the hex 0, 0 lies in them from their corner, so that every sheet there can be has its place, with some room about it. */
+export const cornerOf = ({ frame: { x0, y0 } }: Lattice): Spot => [34 - (x0 - 1) * COLS, 36 - (y0 - 1) * ROWS];
+export const isCoast = (L: Lattice, k: string) => !L.onContinent(...spot(k));
 
 /** How many hexes it is from here to the nearest hex of each sheet, which is the first ring that needs it. */
 export function ringsTo(L: Lattice, at: Spot): (k: string) => number {
@@ -15,17 +19,17 @@ export function ringsTo(L: Lattice, at: Spot): (k: string) => number {
 }
 
 /** The coasts that must be there before this one. Each is matched to those already made, so the saved ones come in the order they were saved in. */
-export const coastsBefore = (k: string, saved: string[]) => { const all = saved.filter(isCoast), i = all.indexOf(k); return i < 0 ? isCoast(k) ? all : [] : all.slice(0, i); };
+export const coastsBefore = (L: Lattice, k: string, saved: string[]) => { const all = saved.filter(o => isCoast(L, o)), i = all.indexOf(k); return i < 0 ? isCoast(L, k) ? all : [] : all.slice(0, i); };
 
 /**
  * The order in which to make the wanted sheets, those first that the next ring needs.
  * A coast is matched to the land beside it, so it waits for the sheets of the continent it touches. Saved land must be made as it was saved, or it would be other land:
  * of a planned world that is only its coasts, for its chart says what every hex of the continent is; of any other, all that is saved.
  */
-export function inOrder(wanted: string[], saved: string[], planned: boolean, rings: (k: string) => number): string[] {
-  const near = (list: string[]) => list.map((k): [number, string] => [rings(k), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k), want = new Set(wanted), out = new Set<string>(planned ? [] : saved);
-  const put = (k: string) => { if (out.has(k)) return; if (isCoast(k)) near(SHEETS.filter(o => want.has(o) && !isCoast(o) && touch(spot(o), spot(k)))).forEach(o => out.add(o)); out.add(k); };
-  for (const k of near(wanted)) { if (planned && !out.has(k)) coastsBefore(k, saved).forEach(put); put(k); } return [...out];
+export function inOrder(L: Lattice, wanted: string[], saved: string[], planned: boolean, rings: (k: string) => number): string[] {
+  const near = (list: string[]) => list.map((k): [number, string] => [rings(k), k]).sort((a, b) => a[0] - b[0]).map(([, k]) => k), want = new Set(wanted), all = sheetsIn(L), out = new Set<string>(planned ? [] : saved);
+  const put = (k: string) => { if (out.has(k)) return; if (isCoast(L, k)) near(all.filter(o => want.has(o) && !isCoast(L, o) && touch(spot(o), spot(k)))).forEach(o => out.add(o)); out.add(k); };
+  for (const k of near(wanted)) { if (planned && !out.has(k)) coastsBefore(L, k, saved).forEach(put); put(k); } return [...out];
 }
 
 /** The last ring that can be shown whole, while these sheets are still to come. -1 if not even the first hex can. */

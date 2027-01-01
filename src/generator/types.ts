@@ -1,6 +1,6 @@
 // What the generator hands round, and what the page gets from it.
 
-import type { Lattice, Topped } from './hex';
+import type { Lattice, Sized, Topped } from './hex';
 
 /** A hex by column and row, as the land counts them: see hex.ts. */
 export type Spot = [q: number, r: number];
@@ -17,7 +17,7 @@ export interface DrawnMap extends Topped {
   coast: number[][]; forest: number[][]; leafy?: number[][]; rivers: number[][]; roads: number[][]; peaks: number[][]; dunes: number[]; icons: number[][];
 }
 /** One sheet of a world that was generated whole, planned already. See chart.ts. */
-export interface PlannedMap extends Topped { name: string; seed: number; at: [number, number]; plan: Plan }
+export interface PlannedMap extends Topped, Sized { name: string; seed: number; at: [number, number]; plan: Plan }
 export type MapSheet = DrawnMap | PlannedMap;
 /** p: its four corners. door: where the drawing marks one. lit: whether a light burns in it after dark. */
 export interface VillageHouse { p: number[]; roof: string; lit?: boolean | number; door?: number[] }

@@ -1,9 +1,10 @@
 // Where the maps of a world lie: the continent is four squares by four, and a map fills one.
-import { FRAME } from '../generator/hex';
+import { POINTY } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
 import type { DrawnMap } from '../generator/types';
 
 export type Seat = [x: number, y: number];
+const FRAME = POINTY.frame; // drawn maps always make a large world
 const ALL: Seat[] = []; for (let y = FRAME.y0; y <= FRAME.y1; y++) for (let x = FRAME.x0; x <= FRAME.x1; x++) ALL.push([x, y]);
 /** How many squares one lies from the west and from the north, on a map with north at the top. */
 const lies = (L: Lattice, [x, y]: Seat): Seat => L.flat ? [FRAME.y1 - y, x - FRAME.x0] : [x - FRAME.x0, y - FRAME.y0];

@@ -10,7 +10,7 @@ import BuilderWorker from '../generator/worker?worker';
 import { buildCity } from './city';
 import { buildVillage } from './village';
 import { Charting } from './charting';
-import { SHEETS as WHOLE, coastsBefore, inOrder, isCoast, ringsReady, ringsTo } from './rings';
+import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sheetsIn } from './rings';
 import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { dot } from './dots';
@@ -89,7 +89,7 @@ const on = { signal: end }, gone = () => end.aborted;
 // The map may stand in a second window of Obsidian's, whose frames count time from another start: every frame is told the one clock.
 const win = root.ownerDocument.defaultView, onFrame = (f: (now: number) => void) => win.requestAnimationFrame(() => f(performance.now()));
 let vw = root.clientWidth, vh = root.clientHeight; // the map fills its element, not the window
-const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi' } = land, L = HEX.latticeOf(ATLAS[0]), { hexCentre, hexAt, neighbours, num } = L, { key, sheetOf, clamp, mix, COLS, ROWS, HW, LIMIT, FRAME, onContinent } = HEX;
+const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi' } = land, L = HEX.latticeOf(ATLAS[0]), { hexCentre, hexAt, neighbours, num, frame: FRAME, onContinent, limit: LIMIT } = L, { key, sheetOf, clamp, mix, COLS, ROWS, HW } = HEX;
 // Everything here counts in the land's own directions. Where north is at the top, or seems to be, it is turned to those of the map: with flat tops, north lies a quarter to the left of the land's own.
 const NORTH = L.flat ? Math.PI / 2 : 0, EVEN = L.flat ? '1.' : '0.';
 const shape = () => root.classList.toggle('phone', vw <= 640 || vh <= 480), phone = () => root.classList.contains('phone'); shape(); // a small map: narrow, or very low
@@ -107,7 +107,7 @@ const groundOf = (t: Sheet, x: number, z: number) => bilinear(t.H, x, z, t) / 64
 const T = { heightAt: (x: number, z: number) => { const t = sheetAt(x, z); return t ? groundOf(t, x, z) : 0; }, sdAt: (x: number, z: number) => { const t = sheetAt(x, z); return t ? bilinear(t.shore, x, z, t) / 4 : 1; } };
 
 /* ---------- the saved journey, and where the map begins to unroll ---------- */
-// A generated world is planned in whole, sixteen sheets of it, but charted like wild land: as the party needs it, and kept with the journey.
+// A generated world is planned in whole, every sheet of it, but charted like wild land: as the party needs it, and kept with the journey.
 const seat = (m: MapSheet): Spot => m.at || [0, 0], planned = 'plan' in ATLAS[0], DRAWN = planned ? [] : ATLAS, drawn = (k: string) => DRAWN.some(m => seat(m).join() === k);
 const HOME = seat(ATLAS[0]), charts = newWorld(ATLAS), home = (all => { for (const t of ['city', 'town', 'village']) { const h = all.find(h => h.town?.type === t); if (h) return h; } return all.find(h => h.t === 'plains') || all.find(h => h.t !== 'water'); })(charts.plan(...HOME).hexes); // some maps have no city, or nobody at all
 const S: Saved = { q: home.q, r: home.r, t: 8, walked: 0, rested: 8, pushed: 0, still: 8, met: undefined, miles: 0, pace: 1, mode: 'foot', skis: undefined, crew: undefined, fog: true, grid: true, nums: true, markers: true, fine: !SMALL, soft: true, weather: !SMALL, auto: true, seen: [], sheets: [], v: 3, wild: 1 + Math.floor(Math.random() * 1e6), sky: 1 + Math.floor(Math.random() * 1e6) };
@@ -159,7 +159,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 5, 
 const haze = scene.fog = new THREE.Fog(0x8ba0b3, 3200, 7600);
 
 // One texel a hex: how hidden it is, and whether it has been drawn at all.
-const SPAN = 200, fogData = new Uint8Array(SPAN * SPAN * 2), fogTex = new THREE.DataTexture(fogData, SPAN, SPAN, THREE.RGFormat), slot = (q: number, r: number) => ((r + 140) * SPAN + q + 100) * 2;
+const [PAD, SILL] = cornerOf(L), CORNER = `vec2(${PAD}.5,${SILL}.5)`, LAST = SPAN - 1, fogData = new Uint8Array(SPAN * SPAN * 2), fogTex = new THREE.DataTexture(fogData, SPAN, SPAN, THREE.RGFormat), slot = (q: number, r: number) => ((r + SILL) * SPAN + q + PAD) * 2;
 fogTex.unpackAlignment = 1; fogTex.needsUpdate = true;
 // And what colour its water is: mostly the sea's own, but every kind of country has a cast of its own. Full strength means molten rock.
 const tintData = new Uint8Array(SPAN * SPAN * 4), tintTex = new THREE.DataTexture(tintData, SPAN, SPAN, THREE.RGBAFormat); tintTex.magFilter = tintTex.minFilter = THREE.LinearFilter; tintTex.needsUpdate = true;
@@ -176,7 +176,7 @@ uniform sampler2D uFog;
 vec2 hexOf(vec2 p){ vec2 a=p-vec2(-930.977+${EVEN}*43.30127,-937.5); float q=(.57735027*a.x-a.y/3.)/50., r=a.y/75.; vec3 c=vec3(q,-q-r,r), n=floor(c+.5), d=abs(n-c);
   if(d.x>d.y&&d.x>d.z) n.x=-n.y-n.z; else if(d.z>=d.y) n.z=-n.x-n.y; return vec2(n.x+(n.z+${EVEN}-mod(n.z+${EVEN},2.))*.5,n.z); }
 vec2 hexC(vec2 h){ return vec2(86.60254*(h.x+.5*mod(h.y+${EVEN},2.))-930.977,75.*h.y-937.5); }
-vec2 cell(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec2(0.):texelFetch(uFog,i,0).rg; }
+vec2 cell(vec2 h){ ivec2 i=ivec2(floor(h+${CORNER})); return i.x<0||i.y<0||i.x>${LAST}||i.y>${LAST}?vec2(0.):texelFetch(uFog,i,0).rg; }
 bool inMap(vec2 h){ return cell(h).g>.002; }
 float up(float g){ return g*g*(3.-2.*g); } // how far a hex has come up since it was put on the map, where green goes from just over 0 to 1
 float below(float g){ return ${DEEP}.*(1.-up(g)); }
@@ -233,7 +233,7 @@ const material = (opts: THREE.MeshStandardMaterialParameters, low: number, frag?
   const m = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, ...opts });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, frag?.uniforms); bend(low, only)(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + '\nvarying vec3 vW; varying float vF,vUp; uniform vec3 uTable; uniform sampler2D uIce; float iceAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?0.:texelFetch(uIce,i,0).r; }' + WEATHERED.head + (frag?.head || ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + `\nvarying vec3 vW; varying float vF,vUp; uniform vec3 uTable; uniform sampler2D uIce; float iceAt(vec2 h){ ivec2 i=ivec2(floor(h+${CORNER})); return i.x<0||i.y<0||i.x>${LAST}||i.y>${LAST}?0.:texelFetch(uIce,i,0).r; }` + WEATHERED.head + (frag?.head || ''))
       .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rime=iceAt(hexOf(vW.xz))*(1.-vF); if(rime>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.88,.95),rime*(.34+.3*smoothstep(.35,.75,vn(vW.xz*.07)*.6+vn(vW.xz*.31)*.4)));\n` + WEATHERED.white).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + WEATHERED.shade);
     for (const [a, b] of frag?.put || []) sh.fragmentShader = sh.fragmentShader.replace(`#include <${a}>`, `#include <${a}>\n${b}`);
     // New land fades in from the color of the table it comes up from. Just before the light falls on it, so that both are lit alike.
@@ -300,7 +300,7 @@ function cutEdge() {
 const waterFrag = (s: Sheet): Paint => ({ id: 'sea', uniforms: { uSdf: s.uSdf, uSheet: { value: new THREE.Vector2(s.sx * COLS, s.sy * ROWS) }, uAt: { value: new THREE.Vector2(s.ox, s.oz) } }, head: 'uniform sampler2D uSdf,uTint; uniform vec2 uAt;' + OWN, put: [
   ['map_fragment', `vec2 sh=hexOf(vW.xz); vec2 sc=cell(sh); if(!own(sh)||sc.g<.002||sc.g<1.&&sc.r>.5) discard; vec2 sz=vec2(textureSize(uSdf,0)); float dd=-texture2D(uSdf,((vW.xz-uAt+1000.)/2000.*(sz-1.)+.5)/sz).r; if(dd<-14.) discard;
    vec3 wc=mix(vec3(.42,.55,.62),vec3(.105,.185,.32),smoothstep(0.,120.,dd)); wc*=.93+.14*vn(vW.xz*.012+uTime*.01);
-   vec2 tr=vec2(0.,(vW.z+937.5)/75.); tr.x=(vW.x+930.977)/86.60254-.25; vec4 tint=texture2D(uTint,(tr+vec2(100.5,140.5))/200.); float melt=smoothstep(.62,.86,texelFetch(uTint,ivec2(floor(sh+vec2(100.5,140.5))),0).a);
+   vec2 tr=vec2(0.,(vW.z+937.5)/75.); tr.x=(vW.x+930.977)/86.60254-.25; vec4 tint=texture2D(uTint,(tr+${CORNER})/${SPAN}.); float melt=smoothstep(.62,.86,texelFetch(uTint,ivec2(floor(sh+${CORNER})),0).a);
    wc=mix(wc,pow(tint.rgb,vec3(2.2))*mix(1.25,.62,smoothstep(0.,120.,dd)),min(tint.a,.45)*(1.-melt)*(1.-smoothstep(25.,150.,dd)));
    float wob=vn(vW.xz*.05)*9.+vn(vW.xz*.16+uTime*.12)*3.; float ph=(dd+wob)/13.-uTime*.09, ln=abs(fract(ph)-.5)*13., fw=max(fwidth(dd)*1.1,.35);
    wc=mix(wc,vec3(.86,.91,.93),(1.-smoothstep(.45,.45+fw,ln))*smoothstep(58.,4.,dd)*.6); wc=mix(wc,vec3(.9,.94,.95),smoothstep(3.2,.6,dd+vn(vW.xz*.4+uTime*.3)*2.4)*.75);
@@ -511,7 +511,7 @@ let frosty = false; const iced = iceOver(L, t => S.weather ? t === driftedTo ? f
 /** Whether there is ice in a hex that bears the party. */
 const icy = (q: number, r: number, t = S.t) => !!S.weather && water(q, r) && iced.holds(q, r, t);
 const MARKS = { uniforms: { uFog: U.uFog, uMark: { value: markTex } }, head: GL + `
-uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec4(0.):texelFetch(uMark,i,0); }
+uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+${CORNER})); return i.x<0||i.y<0||i.x>${LAST}||i.y>${LAST}?vec4(0.):texelFetch(uMark,i,0); }
 vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k.a<.5||p.y<-4.) return c; vec2 l=p.xz-hexC(h), m=hexC(h); float rim=1e3;
   for(int i=0;i<6;i++){ float g=float(i)*1.0471976; vec2 a=vec2(cos(g),sin(g)); vec4 n=markAt(hexOf(m+a*86.6)); if(n.a<.5||distance(n.rgb,k.rgb)>.01) rim=min(rim,43.30127-dot(l,a)); }
   float w=max(1.3,px*1.5); c=mix(c,k.rgb,.13+.2*exp(-max(rim,0.)/9.)); return mix(c,k.rgb,.8*(1.-smoothstep(w,w+px*1.2,rim))); }` };
@@ -590,8 +590,8 @@ if (!there(S.q, S.r)) Object.assign(S, { q: home.q, r: home.r });
 { const at = key(S.q, S.r); ashore([...LAND.values()]); if (at !== key(S.q, S.r)) look(S.q, S.r); }
 // All of the map is made, the sheets first that the next ring needs. A phone, which has less room, is given what lies around the party, and more when it gets near the edge.
 CENTRE = [S.q, S.r]; ringsOf = ringsTo(L, CENTRE); if (planned && !S.sheets.includes(START.join())) S.sheets.unshift(START.join());
-const charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b), saved = [...S.sheets], wanted = !SMALL ? WHOLE : planned ? ATLAS.map(seat).filter(at => Math.hypot(at[0] - START[0], at[1] - START[1]) < 1.5).map(at => at.join()) : DRAWN.map(m => seat(m).join());
-let jobs = inOrder(wanted, saved, planned, ringsOf).filter(k => !charted(...unkey(k))); pending = () => jobs.filter(k => !charted(...unkey(k)));
+const charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b), saved = [...S.sheets], wanted = !SMALL ? sheetsIn(L) : planned ? ATLAS.map(seat).filter(at => Math.hypot(at[0] - START[0], at[1] - START[1]) < 1.5).map(at => at.join()) : DRAWN.map(m => seat(m).join());
+let jobs = inOrder(L, wanted, saved, planned, ringsOf).filter(k => !charted(...unkey(k))); pending = () => jobs.filter(k => !charted(...unkey(k)));
 sortOut(LAND.values()); spread(true);
 // A drawn map goes down before any land that touches it, so that the new land is the one to give way.
 async function grown(k: string, tell: Tell) {
@@ -748,7 +748,7 @@ const charting = new Charting(jobs, {
 }); ({ jobs } = charting);
 arrived = () => { gather(); label(); listPlaces(); whereabouts(); muster(); if (!moving) drawInfo(); }; // the rings have come as far as they can for now
 function retry() { void charting.retry(); if (!moving) drawInfo(); }
-function ask(k: string) { if (LIMIT(...unkey(k))) for (const o of [...planned ? coastsBefore(k, saved) : [], k]) charting.ask(o); }
+function ask(k: string) { if (LIMIT(...unkey(k))) for (const o of [...planned ? coastsBefore(L, k, saved) : [], k]) charting.ask(o); }
 // Six hexes from an unmapped edge is a day and a half on foot: time enough to have the next land ready.
 const scout = () => { for (const [a, b] of [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]]) ask(sheetOf(S.q + a, S.r + b).join()); };
 $('reroll').hidden = planned; // there is no wild land in a generated world
@@ -1064,7 +1064,7 @@ if (!open) {
 const WEIGHS = [8e6, 5e6], card = $('keepland'), put = (markup: string) => { fill(card, markup); card.hidden = false; };
 lost = full => { put(`<p>${full ? 'This device has no room to keep more of this land.' : 'No more of this land could be kept on this device.'} What is kept stays, and the rest is made again each time.</p><div><button class="btn" id="kept-ok">OK</button></div>`); $('kept-ok').onclick = () => { card.hidden = true; }; };
 asks = () => {
-  if (gone() || root.classList.contains('player')) return; const all = new Set([...SHEETS.map(s => s.sx + ',' + s.sy), ...jobs]), size = [...all].reduce((n, k) => n + WEIGHS[+isCoast(k)], 0);
+  if (gone() || root.classList.contains('player')) return; const all = new Set([...SHEETS.map(s => s.sx + ',' + s.sy), ...jobs]), size = [...all].reduce((n, k) => n + WEIGHS[+isCoast(L, k)], 0);
   put(`<h2>Keep this land on this device?</h2><p>It opens much faster next time. It takes about ${sizeOf(Math.ceil(size / 1e7) * 1e7).replace(' ', '\u00a0')}, and you can remove it ${bridge ? 'in the plugin settings' : 'on the page with your worlds'}.</p><div><button class="btn main" id="kept-yes">Keep</button><button class="btn" id="kept-no">Not now</button></div>`);
   for (const [id, yes] of [['kept-yes', true], ['kept-no', false]] as const) $(id).onclick = () => { card.hidden = true; logOf(whose, ATLAS, S.wild).then(l => l?.decide(yes)).catch(e => console.error(e)); decide(yes); /* written here, for the worker only hears of it after the sheet it is at */ view.focus({ preventScroll: true }); };
 }; if (unsaid) asks();
