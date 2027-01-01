@@ -51,6 +51,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/charting.ts` | the order in which land is charted: what was saved first, then what is asked for. A sheet that fails keeps its place and holds up the rest until it is tried again |
 | `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
 | `src/map/weather.ts` | the weather: where fronts form, how they travel and when they die, and what the party sees and feels of them. No DOM and no three.js |
+| `src/map/omen.ts` | the weather of one journey, and the words for it. The 3D map and the flat one both ask here, so that they always agree |
 | `src/map/sky.ts` | its looks: clouds with depth, rain, snow, dust, fog, lightning, and the shade they cast. `smoke.ts` does chimneys and molten rock |
 | `src/data/` | made by the scripts in `tools/` from the exports in `sources/`; not edited by hand |
 | `src/map/markup.ts` | the only place that puts markup into the page. It lets through a fixed list of elements, and `esc` is for every name that comes from a map or a note |
@@ -63,7 +64,7 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 
 ## How the plugin is tied to Atlas
 
-`src/map/bridge.ts` is what the map offers to whoever mounts it, and `src/obsidian/atlas.ts` ties it to Atlas. `src/obsidian/flat.ts` answers in place of the 3D map while a generated world is in 2D, and `src/obsidian/fog.ts` makes its fog. Where Atlas's plugin API has no call for something (which scene is in front, changing its picture, its camera), that file reaches into Atlas itself, so check it after a large Atlas update. `src/obsidian/onetab.ts` steps into Obsidian's own way of opening a file, so check it after a large Obsidian update.
+`src/map/bridge.ts` is what the map offers to whoever mounts it, and `src/obsidian/atlas.ts` ties it to Atlas. `src/obsidian/flat.ts` answers in place of the 3D map while a generated world is in 2D, and `src/obsidian/fog.ts` makes its fog. `src/obsidian/skies.ts` puts the weather into the scene, as drawings that `src/obsidian/tint.ts` makes of the hexes: what lies on unexplored land is drawn apart and hidden, because Atlas sends online players the whole of a drawing that is only partly under fog. Where Atlas's plugin API has no call for something (which scene is in front, changing its picture, its camera), that file reaches into Atlas itself, so check it after a large Atlas update. `src/obsidian/onetab.ts` steps into Obsidian's own way of opening a file, so check it after a large Obsidian update.
 
 | Files | What |
 | --- | --- |

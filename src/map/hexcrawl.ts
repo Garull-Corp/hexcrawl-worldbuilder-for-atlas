@@ -21,7 +21,8 @@ import { handOver } from './water';
 import { readout } from './readout';
 import { LANDS, LINES as TOLD, aboard, bestPace, brief as short, canGo, distance, height, hoursInto, inUnit, UNIT, many, meansOf, mid, miles, one, overland, type Best, type LandKind, type Means, type Rules, type Unit } from './rules';
 import { even, layRoads, noRoads, round, type Point } from './roads';
-import { climateOf, clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, sighted, weather, type Front } from './weather';
+import { frontsOver, omenOf } from './omen';
+import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, type Front } from './weather';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
 import { stepOf, type Journey, type State } from '../party/journey';
 import { FLAT, SCALE } from './bridge';
@@ -436,7 +437,7 @@ const routeM = new THREE.InstancedMesh(new THREE.SphereGeometry(2.6, 10, 7), new
 
 /* ---------- weather and smoke ---------- */
 // The fronts move with the party's clock and stand still when it does: what is seen coming leaves time to decide.
-const fronted = (at => weather(S.sky, (x, z) => climateOf(at(x, z))))(newWorld(ATLAS, S.wild).countryAt);
+const fronted = frontsOver(ATLAS, S);
 let fronts: Front[] = [], driftedTo = NaN, above: ReturnType<typeof skyOver> = null, halted = '';
 function drift(time: number) { if (time === driftedTo) return; if (!above) return; driftedTo = time; above.fronts = fronts = fronted(time); mark(); if (!moving) omen(); else if (performance.now() - toldAt > 120) { toldAt = performance.now(); omen(pawn.position.x, pawn.position.z); } }
 let toldAt = 0;
@@ -452,9 +453,9 @@ const harshHere = () => { if (!S.weather) return ''; drift(S.t); const f = feltA
 // The dial shows what lies over the party. Its words, for whoever points at it, also tell what can be seen coming, and a press goes there.
 let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
-  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), over = S.weather && feltAt(fronts, x, z), s = !S.weather || over ? null : sighted(fronts, x, z), f = over ? over.front : s?.front; sign = f;
-  dial.weather(over ? nameOf(f) : S.weather && clouded(fronts, x, z) ? 'Clouds' : 'Clear', phone());
-  const text = over ? `${nameOf(f)} over the party. ${effectOf(f, BOOK)}`.trim() : s ? `${nameOf(f)} ${s.hexes} hex${s.hexes > 1 ? 'es' : ''} ${s.from}. ${s.eta != null ? `Coming this way, about ${Math.max(1, Math.round(s.eta))} h off` : f.kind === 'ash' ? 'Circling the burning lands' : `Heading ${s.to}, passing by`}.` : S.weather ? 'No bad weather in sight.' : '';
+  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(fronts, x, z, BOOK) : null, f = o?.front ?? null; sign = f;
+  dial.weather(o?.over ? nameOf(f) : S.weather && clouded(fronts, x, z) ? 'Clouds' : 'Clear', phone());
+  const text = o ? `${o.words} ${o.effect}`.trim() : '';
   if (el.title !== text) { el.title = text; $('omen').textContent = text; } el.setAttribute('aria-disabled', String(!f));
 }
 $('dial').onclick = () => { if (sign) { fly(sign.x, sign.z, clamp(sign.r * 6, 1300, 2400)); hold(); } };
@@ -506,7 +507,7 @@ addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 const kindOf = (h: Hex): LandKind => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t, bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
 const PACE = ['Slow', 'Normal', 'Fast']; root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
-const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); };
+const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
 const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) seen.add(key(...n)); };
 if (!seen.size) look(S.q, S.r);
 if (!exists(S.q, S.r)) { await unroll(f => say('Unrolling the map', f)); open = true; }
