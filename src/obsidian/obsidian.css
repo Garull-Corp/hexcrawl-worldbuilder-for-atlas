@@ -16,7 +16,7 @@
 .hexcrawl :is(input,input:focus){height:auto;box-shadow:none;transition:none}
 .hexcrawl input:is([type=checkbox],[type=radio]){appearance:auto;width:auto;height:auto;margin:3px;border:0;background:none;accent-color:auto}
 .hexcrawl input:is([type=checkbox],[type=radio])::after{content:none}
-.hexcrawl :is(#mode,#pen select){appearance:auto;background-image:none;box-shadow:none}
+.hexcrawl #pen select{appearance:auto;background-image:none;box-shadow:none}
 .hexcrawl #pen [type=range]{appearance:auto;background:none}
 
 /* What a note holds is drawn by Obsidian, in the colors of its theme. On the map's paper it takes those of the map. */

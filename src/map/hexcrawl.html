@@ -12,14 +12,12 @@
 <section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section>
 
 <div id="bar" class="mapcard">
-  <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><span>Stamina</span><i class="gauge"></i></div>
-  <select id="mode" aria-label="Travel by" title="Travel by"></select>
-  <fieldset class="seg" id="pace"><legend class="sr">Pace</legend>
-    <label><input type="radio" name="pace" id="pace-0" value="0">Slow</label>
-    <label><input type="radio" name="pace" id="pace-1" value="1" checked>Normal</label>
-    <label><input type="radio" name="pace" id="pace-2" value="2">Fast</label></fieldset>
-  <div id="rests"><button class="btn" id="short">Short rest</button><button class="btn" id="long">Long rest</button></div>
-  <button class="btn" id="undo">Undo</button>
+  <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" data-tip="Stamina"><span>Stamina</span><i class="gauge"></i></div>
+  <div class="pick" id="by"><button class="btn" id="mode" aria-expanded="false" aria-controls="ways"><span></span><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
+    <div id="ways" class="mapcard menu" role="group" aria-label="Travel by" hidden></div></div>
+  <div class="pick" data-tip="Rest"><button class="btn" id="rest" aria-label="Rest" aria-expanded="false" aria-controls="rests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20L14 3M21 20L10 3M15.500 20L12 14.500 8.500 20M2 20h20"/></svg><b>Rest</b><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
+    <div id="rests" class="mapcard menu" role="group" aria-label="Rest" hidden><button id="short">Short rest</button><button id="long">Long rest</button></div></div>
+  <div class="pick" data-tip="Undo"><button class="btn" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button></div>
 </div>
 
 <div id="tbar" class="mapcard">

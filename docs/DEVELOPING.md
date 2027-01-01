@@ -49,6 +49,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/slices.ts` | long work done [a little at a time](#speed), and waiting for the graphics card without stopping the page. No three.js |
 | `src/map/dial.ts` | the sky dial: sun, moon, the number of the day and the weather over the party, coloured from the same light as the land. `clock.ts` does its sums, and those of travel and rest |
 | `src/map/rules.ts` | the rules of travel, the list of what a party can travel by, and what the map says of them, what each may be, and the [game systems](GUIDE.md#game-systems). The 2024 ones count where nobody sets any. Also miles and kilometres |
+| `src/map/travelbar.ts` | what the travel bar shows of how the party travels: its button, the rows of its menu, and where the arrow keys lead in one. No three.js |
 | `src/map/charting.ts` | the order in which land is charted: what was saved first, then what is asked for. A sheet that fails keeps its place and holds up the rest until it is tried again |
 | `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
 | `src/map/weather.ts` | the weather: where fronts form, how they travel and when they die, and what the party sees and feels of them. No DOM and no three.js |
