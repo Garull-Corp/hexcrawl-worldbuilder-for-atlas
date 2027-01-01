@@ -11,6 +11,7 @@ import { flatMap } from '../src/obsidian/flat';
 import { fogFor, fogOver, strips } from '../src/obsidian/fog';
 import type { Fog } from '../src/obsidian/fog';
 import { RULES } from '../src/map/rules';
+import { ROUND, type Front } from '../src/map/weather';
 import type { Checks } from '../src/party/encounters';
 import { setOut } from '../src/party/journey';
 import type { State } from '../src/party/journey';
@@ -53,6 +54,11 @@ describe.each(both)('the party on the flat map, with tops that are %s', async (_
   it('keeps its way of travelling where there are no rules', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, { ...RULES, free: true }); map.go(sea.q, sea.r); expect(box.state!.mode).toBe('foot'); });
   it('goes on by the first that can, when its means of travel is off the list, and that is written down', () => {
     for (const [at, mode] of [[land, 'foot'], [sea, 'ship']] as const) { const { box, journey } = kept({ ...setOut([at.q, at.r]), mode: 'gone' }); flatMap(chart, journey, null, RULES); expect(box.state!.mode).toBe(mode); }
+  });
+  it('walks onto ice, and stays on foot there when the map is opened again and when the ice is gone', async () => {
+    const { box, journey } = kept(null), [x, z] = L.hexCentre(sea.q, sea.r), frost: Front = { id: 'f', kin: 'f', kind: 'frost', x, z, r: 300, shape: ROUND, power: 1, vx: 0, vz: 0, wanders: false, seed: 0, cold: 0, dry: 0 }, roll = vi.fn(async () => ({ text: 'Wolves' })), open = () => flatMap(chart, journey, null, RULES, { checks: { on: true, by: 'watch', every: 4, chance: 100 } as any, roll } as any, undefined, (_, t) => t < 14 ? [frost] : []);
+    open().go(sea.q, sea.r); expect(box.state).toMatchObject({ mode: 'foot', ice: true }); const map = open(); expect(map.state().mode).toBe('foot'); await map.rest(4); expect(roll).toHaveBeenLastCalledWith('arctic', expect.anything()); await map.rest(8); expect(box.state!.t).toBeGreaterThan(14); expect(open().state()).toMatchObject({ mode: 'foot', ice: true });
+    const wet = hexes.find(h => h.t === 'water' && !h.molten && h !== sea)!; map.go(wet.q, wet.r); expect(box.state!.mode).toBe('ship'); expect(box.state!.ice).toBeUndefined(); expect(map.water(sea.q, sea.r)).toBe(true); expect(map.water(land.q, land.r)).toBe(false);
   });
   it('knows the towns by name', () => { const h = hexes[chart.towns[0][0]], map = flatMap(chart, kept(null).journey, null, RULES); expect(map.where(h.q, h.r)).toBe(h.town!.name); });
 });
