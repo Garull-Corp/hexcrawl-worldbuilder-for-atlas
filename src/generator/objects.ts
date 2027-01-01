@@ -2,8 +2,9 @@
 // Takes a whole sheet, or only the hexes given. Every spot draws its own luck, so the outcome is the same either way.
 import { REALMS, STYLES } from './world';
 import type { Ground, Spot, Things, World } from './types';
-import { hexAt, hexCentre, sheetOf, key, clamp, mix } from './hex';
+import { sheetOf, key, clamp, mix } from './hex';
 export const furnish = (T: Ground, W: World, hexes = T.hexes): Things => {
+const { hexAt, hexCentre } = W.hex;
 const kinds: Record<string, number[]> = {}, put = (k: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, rot: number, col: string, tilt = 0) => (kinds[k] ||= []).push(x, y, z, sx, sy, sz, rot, tilt, parseInt(col.slice(1), 16));
 // Trees, bushes and houses take the colours of the country they stand in.
 const shaded = (c: string, t: number) => '#' + [1, 3, 5].map(i => Math.round(clamp(parseInt(c.slice(i, i + 2), 16) * t, 0, 255)).toString(16).padStart(2, '0')).join('');

@@ -2,7 +2,8 @@
 // sorted into clusters of 61 hexes. Only the smallest pictures are handed over as such. The sharper two are Blobs, which the
 // browser may keep on disk, and the page opens them only while someone is looking closely.
 
-import { hexAt, hexCentre, clusterOf, clamp } from './hex';
+import { clamp } from './hex';
+import type { Lattice } from './hex';
 import type { Ground, Numbers, Packed, Rim, Spot, Things } from './types';
 const F = new Float32Array(1), I = new Uint32Array(F.buffer), half = (v: number): number => { F[0] = v; const b = I[0], e = (b >>> 23 & 255) - 112; return b >>> 16 & 0x8000 | (e > 0 ? e << 10 | b >>> 13 & 1023 : 0); };
 // Half the size, each cell averaged with those around it. Cells keep their places, so every sharpness lines up with the ground.
@@ -15,7 +16,7 @@ const halve = (A: Uint8ClampedArray | Uint8Array, N: number) => {
   return o;
 };
 const every = <A extends Uint16Array<ArrayBuffer> | Int16Array<ArrayBuffer> | Int8Array<ArrayBuffer>>(N: number, n: number, make: new (length: number) => A, f: (k: number) => number): A => { const M = (N - 1) / n + 1, o = new make(M * M); for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) o[y * M + x] = f((y * N + x) * n); return o; };
-export const pack = (t: Ground, kinds: Things): Packed => {
+export const pack = ({ hexAt, hexCentre, clusterOf }: Lattice, t: Ground, kinds: Things): Packed => {
   const { N } = t, sd = (n: number) => every(N, n, Uint16Array, k => half(t.sdf[k]));
   const col1 = halve(t.col, N), nrm1 = halve(t.nrm, N), low = { col: halve(col1, (N + 1) / 2), nrm: halve(nrm1, (N + 1) / 2), sdf: sd(4) };
   const H = every(N, 2, Int16Array, k => Math.round(clamp(t.H[k], -500, 500) * 64)), shore = every(N, 2, Int8Array, k => { const v = clamp(t.sdf[k] * 4, -127, 127); return v > 0 ? Math.ceil(v) : Math.floor(v); });
