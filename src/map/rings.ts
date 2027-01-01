@@ -6,6 +6,11 @@ import type { Spot } from '../generator/types';
 const spot = (k: string) => k.split(',').map(Number) as Spot, touch = (a: Spot, b: Spot) => Math.abs(a[0] - b[0]) < 2 && Math.abs(a[1] - b[1]) < 2;
 /** Every sheet there can be: the continent's, and the coasts and sea round it. */
 export const sheetsIn = ({ frame: { x0, y0, x1, y1 } }: Lattice) => { const all: string[] = []; for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) all.push(x + ',' + y); return all; };
+/** The sheets to make for a world of which only some hexes are open: all that hold one, and the land beside an open coast, which that coast is matched to. So a coast comes out the same whether that land is open by then or not. */
+export function sheetsOpen(L: Lattice, lies: (q: number, r: number) => boolean): string[] {
+  const all = sheetsIn(L), open = all.filter(k => { const [x, y] = spot(k); for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) if (lies(x * COLS + q, y * ROWS + r)) return true; return false; });
+  const coasts = open.filter(k => isCoast(L, k)).map(spot), want = new Set(open); return all.filter(k => want.has(k) || !isCoast(L, k) && coasts.some(c => touch(c, spot(k))));
+}
 /** The pictures that hold something for every hex of a world, such as the fog, are so many hexes wide and high. */
 export const SPAN = 200;
 /** How far the hex 0, 0 lies in them from their corner, so that every sheet there can be has its place, with some room about it. */

@@ -6,6 +6,7 @@ import { COLS, HW, OX, OY, ROWS, clamp, curve, hash, key, latticeOf, mix, noiseF
 import type { Lattice, Size, Sized, Topped, Tops } from './hex';
 import { ADJ, DUNGEON, LIVING, OF, REALMS, REGION, WORD, drawnAt, dungeonAt, relief, seaward } from './world';
 import { layCanyons } from './canyons';
+import { firstShard, openIn, realmsOf } from './shards';
 import type { Hex, Place, PlannedMap, Spot, Stream, Terrain, Town } from './types';
 
 /** What the hexcrawl reads of a world of Azgaar's, as tools/azgaar/entry.ts hands it over. h: 20 and up is land. */
@@ -26,6 +27,8 @@ interface Course { p: number[][]; from: number; to: number; base: number; join?:
 export interface Chart extends Topped, Sized {
   v: 1; name: string; seed: number; home: number; ground: string; country: string; countries: string[];
   towns: [number, Town][]; dangers: [number, Place][]; regions: [string, number[]][]; rivers: Course[]; roads: number[][];
+  /** Only in a world of shards: which realm each hex belongs to, one letter for each, and the letters of those that are open, in the order they were opened. */
+  realms?: string; open?: string;
 }
 
 /** How many of the land's own units one point of Azgaar's map is. */
@@ -88,8 +91,9 @@ function way<T>(from: T, goal: (v: T) => boolean, steps: (v: T) => Iterable<[T, 
 const along = (P: number[][], gap: number) => P.flatMap((a, i) => { const b = P[i + 1]; if (!b) return [a]; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / gap)); return Array.from({ length: n }, (_, k) => [mix(a[0], b[0], k / n), mix(a[1], b[1], k / n)]); });
 interface Corner { x: number; z: number; hex: number[]; to: Corner[]; wet: boolean; rim: boolean; gone: boolean }
 
-/** tops: how its hexes are to stand. size: how large it is, which is how large a map Azgaar was asked for. Either way it is the same world: its chance comes from the places on Azgaar's map, and not from the hexes that lie there. */
-export function chartOf(A: AzgaarWorld, tops: Tops = 'pointy', size: Size = 'large'): Chart {
+/** tops: how its hexes are to stand. size: how large it is, which is how large a map Azgaar was asked for. Either way it is the same world: its chance comes from the places on Azgaar's map, and not from the hexes that lie there.
+    shard: only part of it is open at first. What that is comes from the world itself, or is said here, so that it is the same in both kinds of hexes. */
+export function chartOf(A: AzgaarWorld, tops: Tops = 'pointy', size: Size = 'large', shard: boolean | string = false): Chart {
   const hex = latticeOf({ tops, size }), { apart, hexAt, hexCentre, neighbours } = hex, { WIDE, HIGH, X0, Z0, spotOf, indexOf, world, turned, back, beside, inland } = laidOut(hex), share = shareOf(hex); if (hex.flat) A = turned(A);
   const seed = 1 + Math.floor(hash(...[0, 1].map(i => [...A.seed].reduce((s, c, n) => s + c.charCodeAt(0) * (n + 3 + i * 7), 0)) as [number, number], A.seed.length) * 2147483000), R = rng(seed), pick = <T>(a: T[]): T => a[R() * a.length | 0], F = noiseField(seed ^ 0x2f6e2b1);
   const N = WIDE * HIGH, ALL = Array.from({ length: N }, (_, i) => i), at = ALL.map(i => hexCentre(...spotOf(i))), spot = hex.flat ? at.map(p => back(...p)) : at, next = ALL.map(i => beside(i)), C = A.cells, cellAt = finder(C.p), cell = (x: number, z: number) => cellAt((x - X0) / SCALE, (z - Z0) / SCALE);
@@ -188,9 +192,11 @@ export function chartOf(A: AzgaarWorld, tops: Tops = 'pointy', size: Size = 'lar
   }
 
   /* the journey begins in a city of a mild country, not far from the middle of the land */
-  const mid = [0, 1].map(k => land.reduce((s, i) => s + at[i][k], 0) / (land.length || 1)), begin = towns.map(([i, h]) => [Math.hypot(at[i][0] - mid[0], at[i][1] - mid[1]) + (HARSH.has(country[i]) ? 4000 : 0) + (h.type === 'city' ? 0 : 9000), i]).sort((a, b) => a[0] - b[0])[0];
+  const realms = shard ? realmsOf(state, i => t[i] !== 'water', next) : '', may = typeof shard === 'string' ? towns.filter(([i]) => shard.includes(realms[i])) : towns;
+  const mid = [0, 1].map(k => land.reduce((s, i) => s + at[i][k], 0) / (land.length || 1)), begin = may.map(([i, h]) => [Math.hypot(at[i][0] - mid[0], at[i][1] - mid[1]) + (HARSH.has(country[i]) ? 4000 : 0) + (h.type === 'city' ? 0 : 9000), i]).sort((a, b) => a[0] - b[0])[0], home = begin ? begin[1] : land[0] ?? 0;
+  const open = shard === true ? firstShard(realms, home, i => t[i] !== 'water', next, towns.filter(([, h]) => h.type === 'city').map(([i]) => i), dangers.map(([i]) => i)) : shard;
   const countries = [...new Set(country)], letter = (i: number) => LETTERS.find(l => l[1] === t[i] && l[2] === (leaf[i] || 0))?.[0] ?? LETTERS.find(l => l[1] === t[i])[0];
-  return { v: 1, ...(hex.flat && { tops: 'flat' }), ...(size !== 'large' && { size }), name: A.name || 'Nameless land', seed, home: begin ? begin[1] : land[0] ?? 0, ground: ALL.map(letter).join(''), country: country.map(c => String.fromCharCode(97 + countries.indexOf(c))).join(''), countries, towns, dangers, regions, rivers, roads };
+  return { v: 1, ...(hex.flat && { tops: 'flat' }), ...(size !== 'large' && { size }), name: A.name || 'Nameless land', seed, home, ground: ALL.map(letter).join(''), country: country.map(c => String.fromCharCode(97 + countries.indexOf(c))).join(''), countries, towns, dangers, regions, rivers, roads, ...(open && { realms, open }) };
 }
 /** "the Kingdom of Whitland", but "Braitshore" */
 const the = (name: string) => / /.test(name) ? 'the ' + name.replace(/^The /, '') : name;
@@ -199,6 +205,8 @@ const RISE = .012, TOP = 13;
 
 /** The hex where the journeys on it begin. */
 export const homeOf = (C: Chart): Spot => laidOut(latticeOf(C)).spotOf(C.home);
+/** The hex at a point of Azgaar's map, in a world with pointy tops. */
+export const hexOn = (C: Chart) => { const L = latticeOf(C), { world } = laidOut(L); return (x: number, y: number) => L.hexAt(...world([x, y])); };
 /** How much of a chart is land, 0 to 1. */
 export const dryness = (C: Pick<Chart, 'ground'>) => 1 - C.ground.split('w').length / C.ground.length;
 
@@ -206,6 +214,11 @@ export const dryness = (C: Pick<Chart, 'ground'>) => 1 - C.ground.split('w').len
 export function charted(C: Chart): Hex[] {
   const { spotOf } = laidOut(latticeOf(C)), hexes: Hex[] = [...C.ground].map((c, i) => { const [q, r] = spotOf(i), [, t, leaf] = LETTERS.find(l => l[0] === c), land = C.countries[C.country.charCodeAt(i) - 97]; return { q, r, t, ...(land !== 'home' && { land }), ...(leaf && { leaf }) }; });
   for (const [i, town] of C.towns) hexes[i].town = town; for (const [i, danger] of C.dangers) hexes[i].danger = danger; return hexes;
+}
+
+/** How much there is to find in what is open of a chart. */
+export function chartedOpen(C: Chart): { towns: number; rivers: number; dangers: number } {
+  const { spotOf } = laidOut(latticeOf(C)), lies = openIn(C), on = (i: number) => lies(...spotOf(i)); return { towns: C.towns.filter(([i]) => on(i)).length, rivers: C.rivers.filter(r => r.hexes.some(on)).length, dangers: C.dangers.filter(([i]) => on(i)).length };
 }
 
 /** The sheets of a chart, the one where the journey begins first. */

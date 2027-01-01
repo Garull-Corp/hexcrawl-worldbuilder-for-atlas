@@ -57,11 +57,12 @@
 .hexcrawl.hexcrawl-over .tire{width:84px;color:var(--soft);font-size:13px;line-height:1}
 .hexcrawl.hexcrawl-over .tire .gauge{height:10px;margin-top:2px;border-width:1.5px}
 .hexcrawl.hexcrawl-over.worn .tire{color:var(--red);font-weight:700}
-.hexcrawl.hexcrawl-over .hexcrawl-clock>.back,.hexcrawl.hexcrawl-over .camp{gap:6px;height:32px;min-height:0;padding:0 10px;border:0}
+.hexcrawl.hexcrawl-over .hexcrawl-clock>.back,.hexcrawl.hexcrawl-over :is(.camp,.shard){gap:6px;height:32px;min-height:0;padding:0 10px;border:0}
 .hexcrawl.hexcrawl-over .hexcrawl-clock>.back{width:36px;margin-left:-8px;padding:0}
 .hexcrawl.hexcrawl-over .btn{font-size:16px} /* Atlas has a class of that name too */
-.hexcrawl.hexcrawl-over .camp[aria-expanded=true]{background:var(--field)}
+.hexcrawl.hexcrawl-over :is(.camp,.shard)[aria-expanded=true]{background:var(--field)}
 .hexcrawl.hexcrawl-over .hexcrawl-clock .menu{left:auto;right:-40px;top:calc(100% + 10px);bottom:auto;min-width:210px;max-height:none}
+.hexcrawl.hexcrawl-over .hexcrawl-clock .asks{right:-3px;width:236px;padding:2px 10px 10px;white-space:normal}
 .hexcrawl.hexcrawl-over .menu>button{font-weight:700}
 .hexcrawl.hexcrawl-over .menu>.long{border-top:1px solid var(--line)}
 .hexcrawl.hexcrawl-over .menu form{display:flex;align-items:center;gap:8px;padding:8px;border-top:1px solid var(--line)}
