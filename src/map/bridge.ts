@@ -6,6 +6,7 @@ import type { Pen } from './pen';
 import type { Roster } from '../party/roster';
 import type { HexNotes } from '../party/hexnotes';
 import type { Encounters } from '../party/encounters';
+import type { Dungeons } from './dungeons';
 
 /** The flat map: all the sheets of the continent from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
     Its first hex lies flush in the corner, and a hex is WIDE pixels from side to side. */
@@ -68,6 +69,8 @@ export interface Bridge {
   hexNotes?: HexNotes;
   /** The GM's tables of random encounters. */
   encounters?: Encounters;
+  /** Atlas's generator for dungeons, offered to the GM beside Watabou's map. */
+  dungeons?: Dungeons;
   /** What the party does is written down with its journey, for a travel log. */
   logs?: boolean;
 }

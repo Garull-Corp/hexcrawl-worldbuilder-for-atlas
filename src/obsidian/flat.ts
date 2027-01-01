@@ -24,8 +24,8 @@ import { recorder } from '../party/log';
 export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; place: string; way: Way | null }
 /** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
 export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string } } | { saves: string } | { note: string };
-/** A place the party knows: its name, its kind, and where its middle lies in the world. */
-export interface Known { name: string; kind: string; x: number; z: number }
+/** A place the party knows: its name, its kind, and where its middle lies in the world. link: to Watabou's drawing of it. */
+export interface Known { name: string; kind: string; x: number; z: number; link?: string }
 export interface FlatMap extends LiveMap {
   told(): Told;
   /** The places the party has explored, settlements and dungeons by name and then regions. */
@@ -95,7 +95,7 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
 
   const byName = (a: Known, b: Known) => a.name < b.name ? -1 : 1;
   const places = (): Known[] => {
-    const seen = new Set(S.seen), sites = [...hexes].flatMap(([k, h]): Known[] => { const place = h.town ?? h.danger; if (!place || !seen.has(k)) return []; const [x, z] = L.hexCentre(h.q, h.r), kind = h.town?.type ?? 'dungeon'; return [{ name: place.name, kind: kind[0].toUpperCase() + kind.slice(1), x, z }]; });
+    const seen = new Set(S.seen), sites = [...hexes].flatMap(([k, h]): Known[] => { const place = h.town ?? h.danger; if (!place || !seen.has(k)) return []; const [x, z] = L.hexCentre(h.q, h.r), kind = h.town?.type ?? 'dungeon'; return [{ name: place.name, kind: kind[0].toUpperCase() + kind.slice(1), x, z, ...place.link && { link: place.link } }]; });
     const lands = new Map<string, Spot[]>(); for (const k of seen) { const name = region.get(k), h = hexes.get(k); if (name && h) lands.set(name, [...lands.get(name) ?? [], [h.q, h.r]]); }
     return [...sites.sort(byName), ...[...lands].filter(([, of]) => of.length > 2).map(([name, of]): Known => { const [x, z] = middle(L, of); return { name, kind: 'Region', x, z }; }).sort(byName)]; // a region shows once three of its hexes do, as on the 3D map
   };
