@@ -7,6 +7,7 @@ import { BOUNDS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS,
 import type { Best, LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
 import type { Ground } from '../party/encounters';
+import { LISTED, spaceOf } from './added';
 import type { Offer, VaultEncounters } from './encounters';
 import { HEXES } from './hexes';
 import { FOLDER, folderOf } from './notes';
@@ -167,6 +168,19 @@ export class HexcrawlSettings extends PluginSettingTab {
     }; void draw();
   }
 
+  /** The places that were added to open in 3D. */
+  private added(s: Setting) {
+    s.settingEl.querySelector('.hexcrawl-stored')?.remove(); const table = s.settingEl.createDiv({ cls: 'hexcrawl-stored' }), { places } = this.plugin; s.settingEl.addClass('hexcrawl-table');
+    const drop = (...ids: string[]) => { this.changed = true; void places.remove(...ids).catch((e: Error) => { new Notice(`It could not be removed: ${e.message}`); }).then(draw); }, draw = () => {
+      const all = places.list(), { worlds } = this.plugin; table.empty(); if (!all.length) table.createDiv({ text: 'None yet. In the 3D map, choose a village, town or city and press “Add 3D map”.', cls: 'hexcrawl-care' });
+      for (const p of all) {
+        const line = table.createDiv({ cls: 'hexcrawl-by' }), about = line.createDiv({ cls: 'hexcrawl-whose' }); about.createDiv({ text: p.name }); about.createDiv({ text: [worlds.find(w => w.id === p.world)?.name, spaceOf(p.bytes)].filter(Boolean).join(', '), cls: 'hexcrawl-care' });
+        const b = line.createEl('button', { text: 'Remove' }); b.ariaLabel = `Remove the 3D map of ${p.name}`; b.onclick = () => drop(p.id);
+      }
+      if (all.length > 1) table.createEl('button', { text: `Remove all, ${spaceOf(all.reduce((n, p) => n + p.bytes, 0))}` }).onclick = () => drop(...all.map(p => p.id));
+    }; draw();
+  }
+
   /** Obsidian before 1.13 only. */
   display() { this.draw(); }
   private draw() {
@@ -245,6 +259,8 @@ export class HexcrawlSettings extends PluginSettingTab {
 
     all = part('Land on this device');
     all.push(row('Kept land', 'Finished land of the 3D map, kept in Obsidian\'s own storage and not in the vault, so it is not synced. It makes a map open much faster. Without it the land is made again, and worlds and journeys stay as they are.', s => this.stored(s)));
+    all = part('Villages, towns and cities');
+    all.push(row(LISTED, 'Villages, towns and cities you added files for. They are kept in the plugin\'s folder in this vault. Without its 3D map a place has its link again.', s => this.added(s)));
 
     all = part('Advanced');
     all.push(row('Rules of the book', 'Puts everything the game system fills in back to D&D 2024, and forgets your own rules.',

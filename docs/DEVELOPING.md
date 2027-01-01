@@ -39,6 +39,8 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/generator/hex.ts` | the sums with hexes, for both kinds. See [Pointy and flat tops](#pointy-and-flat-tops) |
 | `src/generator/keeper.ts`, `src/generator/book.ts` | [kept land](#kept-land): finished sheets packed and brought back, and the database they lie in |
 | `src/generator/extract.ts` | reads a map from Watabou's two exports, for the plugin. It gives the same as `tools/extract.py`, which makes the maps the tests use: change both together, `npm test` compares them |
+| `src/generator/settle.ts`, `src/generator/settle-worker.ts` | read a village or city from Watabou's two exports, for the plugin, off the page's thread. They give the same as `tools/village.py` and `tools/city.py`: change both together, `npm test` compares them |
+| `src/obsidian/added.ts` | the places a GM added to open in 3D: their files in the vault, and the window that adds one |
 | `src/start/` | the web page's start: the button, the worlds kept in this browser, and the steps a new one is built in |
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
 | `src/maps.ts` | two drawn maps, Galadran Shore and Strand Of Illusions. No page shows them: the tests grow land around them |
@@ -181,6 +183,9 @@ After changing a map, run `tools/extract.py` for it, then `--prune` and `--all`.
   where a city's wall stands, where its towers and gates are, and which buildings are the castle and the churches.
 - Heights, windows, trees, boats and market stalls are ours, grown from the name, so a place looks the same each time.
 - Dungeons have no 3D view.
+- In the plugin a GM adds places without any of these tools: `adds` of `Land` puts "Add 3D map" on the card of a hex, and `added.ts` has the rest. A place is known by its world and its link, and lies in `places/` in the plugin's folder, with `list.json` beside it. It is not in `data.json`, which is written whole at every step of a party.
+- `settle.ts` refuses a `.json` and `.svg` that do not belong together: too few roofs are found in a village's drawing, or too few corners of houses in a city's. In those tried, 87% of a city's houses are found in its own drawing and under 9% in another's.
+- A change to `settle.ts` does not have kept land made again: `tools/land.mjs` leaves it out.
 
 The Village Generator can only export from its menu, so the command reaches into its script. Should a new version of it stop that from working, export by
 hand: `raven_road.json`, `raven_road.svg` and, in the night style, `raven_road (night).svg` into `sources/`, then

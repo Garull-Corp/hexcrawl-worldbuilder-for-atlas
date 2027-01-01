@@ -6,7 +6,7 @@ import type { State } from '../src/party/journey';
 
 const screen = vi.hoisted(() => ({ options: null as any }));
 vi.mock('obsidian', () => {
-  class Plugin { constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
+  class Plugin { manifest = { id: 'hexcrawl', dir: 'hexcrawl' }; constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
   class Part {} return { Plugin, WorkspaceLeaf: Part, ItemView: Part, Modal: Part, PluginSettingTab: Part, AbstractInputSuggest: Part, TFolder: Part, Setting: Part, ButtonComponent: Part, Notice: Part, TFile: class { extension = 'md'; basename: string; constructor(public path: string) { this.basename = path.replace(/^.*\/|\.md$/g, ''); } }, normalizePath: (p: string) => p };
 });
 vi.mock('../src/obsidian/obsidian.css', () => ({}));
@@ -19,7 +19,7 @@ const walked = (q: number, r: number, wild = 77): State => ({ q, r, t: 30, miles
 async function vaultOf(notes: Record<string, Record<string, any>>, saved: any) {
   const { TFile } = await import('obsidian'), files = Object.keys(notes).map(n => new (TFile as any)(`parties/${n}.md`)); let on: Record<string, ((f?: any) => void)[]> = {};
   const hear = (what: string, f: () => void) => { (on[what] ??= []).push(f); }, app = {
-    vault: { on: hear, getMarkdownFiles: () => files, getFileByPath: (p: string) => files.find(f => f.path === p) ?? null }, workspace: { on: hear, onLayoutReady: (f: () => void) => f(), getLeavesOfType: (): unknown[] => [] }, plugins: { plugins: {} },
+    vault: { configDir: '.obsidian', adapter: { exists: async () => false }, on: hear, getMarkdownFiles: () => files, getFileByPath: (p: string) => files.find(f => f.path === p) ?? null }, workspace: { on: hear, onLayoutReady: (f: () => void) => f(), getLeavesOfType: (): unknown[] => [] }, plugins: { plugins: {} },
     metadataCache: { on: hear, getFileCache: (f: any) => ({ frontmatter: notes[f.basename] }) }, fileManager: { processFrontMatter: async (f: any, change: (p: any) => void) => { change(notes[f.basename]); on.changed.forEach(h => h(f)); } },
   };
   let plugin: any, map: any;

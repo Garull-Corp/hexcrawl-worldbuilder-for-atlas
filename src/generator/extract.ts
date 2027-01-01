@@ -4,15 +4,15 @@ import { COLS, ROWS, latticeOf } from './hex';
 import type { Tops } from './hex';
 import type { DrawnMap, Hex, Terrain, Town } from './types';
 
-type P = [x: number, y: number];
-interface Tag { name: string; at: Record<string, string>; in: Tag[] }
+export type P = [x: number, y: number];
+export interface Tag { name: string; at: Record<string, string>; in: Tag[] }
 
 /** Where such a map is drawn, with either kind of hex: at any other size Perilous Shores lays out another number of them. */
 export const DRAW: Record<Tops, string> = { pointy: 'https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=1', flat: 'https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=2' };
 const TERRAIN: Terrain[] = ['water', 'mountain', 'forest-dark', 'forest-light', 'forest-dead', 'desert', 'plains', 'swamp'];
 
 /** The drawing as a tree of tags. The file is written by a machine, so it needs no more than this. */
-function tags(svg: string): Tag {
+export function tags(svg: string): Tag {
   const top: Tag = { name: '', at: {}, in: [] }, stack = [top];
   for (const [, end, name, rest, single] of svg.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g, '').matchAll(/<(\/?)([\w:-]+)((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g)) {
     if (end) { if (stack.length > 1) stack.pop(); continue; }
@@ -21,13 +21,13 @@ function tags(svg: string): Tag {
   }
   return top;
 }
-const all = (t: Tag): Tag[] => [t, ...t.in.flatMap(all)];
+export const all = (t: Tag): Tag[] => [t, ...t.in.flatMap(all)];
 
 const numbers = (s: string) => (s.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g) || []).map(Number), far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** To so many places, and a tie to the even one, as Python does it. */
-const rounded = (v: number, places = 0) => { const m = 10 ** places, n = v * m, low = Math.floor(n); return (Number.isInteger(v * 4) && n - low === .5 ? low + (low & 1 ? 1 : 0) : Math.round(Math.abs(+v.toFixed(places)) * m) * Math.sign(v)) / m + 0; };
+export const rounded = (v: number, places = 0) => { const m = 10 ** places, n = v * m, low = Math.floor(n); return (Number.isInteger(v * 4) && n - low === .5 ? low + (low & 1 ? 1 : 0) : Math.round(Math.abs(+v.toFixed(places)) * m) * Math.sign(v)) / m + 0; };
 /** The middle of some points. The sum carries along what rounding loses, as Python's does, or a road would lie a hair elsewhere now and then. */
-const mean = (p: P[]) => [0, 1].map(i => { let s = 0, lost = 0; for (const v of p) { const t = s + v[i]; lost += Math.abs(s) >= Math.abs(v[i]) ? s - t + v[i] : v[i] - t + s; s = t; } return (s + lost) / p.length; });
+export const mean = (p: P[]) => [0, 1].map(i => { let s = 0, lost = 0; for (const v of p) { const t = s + v[i]; lost += Math.abs(s) >= Math.abs(v[i]) ? s - t + v[i] : v[i] - t + s; s = t; } return (s + lost) / p.length; });
 const flat = (p: number[][]) => p.flatMap(v => v.map(n => rounded(n, 1)));
 const area = (p: P[]) => p.reduce((s, b, i) => { const a = p.at(i - 1); return s + a[0] * b[1] - b[0] * a[1]; }, 0) / 2;
 
@@ -36,7 +36,7 @@ function outlines(d: string): P[][] {
   const out: P[][] = []; for (const [, cmd, args] of d.matchAll(/([MLQCZz])([^MLQCZz]*)/g)) { const n = numbers(args); if (cmd === 'M') out.push([]); if (n.length > 1 && out.length) out[out.length - 1].push([n[n.length - 2], n[n.length - 1]]); }
   return out.filter(s => s.length > 1);
 }
-function simplify(p: P[], gap: number): P[] {
+export function simplify(p: P[], gap: number): P[] {
   if (p.length < 3) return p; const keep = p.map((_, i) => !i || i === p.length - 1), todo = [[0, p.length - 1]];
   while (todo.length) {
     const [a, b] = todo.pop(), [ax, ay] = p[a], [bx, by] = p[b], L = Math.hypot(bx - ax, by - ay); let most = 0, at = -1;

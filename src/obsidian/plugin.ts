@@ -16,6 +16,7 @@ import { choiceOf } from '../party/encounters';
 import type { Choice } from '../party/encounters';
 import { local, partyOf, views } from '../party/journey';
 import type { Journey, State } from '../party/journey';
+import { AddedPlaces } from './added';
 import { AtlasScenes, worldIn } from './atlas';
 import type { Scenes } from './atlas';
 import { VaultEncounters } from './encounters';
@@ -73,6 +74,7 @@ export default class HexcrawlPlugin extends Plugin {
   private notes!: PartyNotes;
   private hexes!: VaultHexes;
   encounters!: VaultEncounters;
+  places!: AddedPlaces;
   private kept!: Data;
   /** Writes what is kept, a moment later. */
   save = () => {};
@@ -101,7 +103,7 @@ export default class HexcrawlPlugin extends Plugin {
 
   async onload() {
     const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, encounters: choiceOf(saved?.encounters) };
-    this.world = this.generated(data.world) ?? this.drawn;
+    this.world = this.generated(data.world) ?? this.drawn; this.places = new AddedPlaces(this, () => this.world.chart ? markOf(this.world) : DRAWN); await this.places.load();
     sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one
     // A walk changes a lot at once: it is written when a moment has passed, and at the latest when the plugin is switched off.
     let due = 0; const write = () => { window.clearTimeout(due); due = 0; void this.saveData(data); }; this.save = () => { due ||= window.setTimeout(write, 300); }; this.register(() => { if (due) write(); });
@@ -124,7 +126,7 @@ export default class HexcrawlPlugin extends Plugin {
 
   /** The map in an element, or while there is no world yet, the way to one. */
   mount(el: HTMLElement, bridge: Bridge): Hexcrawl {
-    const { world } = this, nowhere = (): undefined => undefined; if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, lies: this.lies, shards: this.shards, ...world.chart ? { village: nowhere, city: nowhere } : { village, city } }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters } }, own: this.own() });
+    const { world, places } = this; if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, lies: this.lies, shards: this.shards, village: t => village(t) ?? places.village(t), city: t => city(t) ?? places.city(t), adds: t => village(t) || city(t) ? undefined : places.adds(t) }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters } }, own: this.own() });
     return this.begin(el);
   }
   /** The page where a world is generated, or an earlier one opened. */
@@ -141,7 +143,7 @@ export default class HexcrawlPlugin extends Plugin {
   get worlds() { const { charts } = this.kept, { drawn } = this; return [...Object.keys(charts).map(id => ({ id, name: this.generated(id).chart.name, made: 0 })).reverse(), ...drawn.maps.length ? [{ id: DRAWN, name: nameOf(drawn), made: 0, stays: true }] : []]; }
   private shelf: Shelf = {
     list: () => this.worlds, keep: (_, chart) => { const id = idOf(chart); delete this.kept.charts[id]; this.kept.charts[id] = JSON.stringify(chart); this.save(); return true; },
-    forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties } = this.kept; delete charts[id]; delete journeys[id]; dropWorld(id).catch(e => console.error(e)); for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
+    forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties } = this.kept; delete charts[id]; delete journeys[id]; dropWorld(id).catch(e => console.error(e)); this.places.forget(id).catch(e => console.error(e)); for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
   };
   private generated(id: string): World | null { const c = this.kept.charts[id]; return c ? { name: '', maps: [], chart: JSON.parse(c) as Chart } : null; }
   /** The world of drawn maps, also while a generated one is on. */
