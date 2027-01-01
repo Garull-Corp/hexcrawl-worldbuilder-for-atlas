@@ -51,6 +51,7 @@ import type { HexDesk } from '../party/hexnotes-panel';
 import { rest as rested, stay } from '../party/encounters';
 import type { Met, Onward } from '../party/encounters';
 import type { MeetDesk } from '../party/encounters-panel';
+import { recorder } from '../party/log';
 
 /** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
 export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
@@ -567,7 +568,8 @@ function shade(force?: boolean) {
 if (!await entire()) addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 
 /* ---------- travel (the sums and the journey itself are in travel.ts; here it is drawn) ---------- */
-const { LONG, wet, groundIn, bestOn, means, byRoad, tiring, findRoute, noWay, tripOf, journey: onward } = travels({ S, rules: BOOK, L, hex: k => HEXES.get(k), pairs: roadPairs, icy, fronts: () => { if (!S.weather) return []; drift(S.t); return fronts; } });
+const log = bridge?.logs ? recorder(S, (q, r) => { const site = SITES.find(s => s.q === q && s.r === r); return site ? [q, r, site.name, 1] : [q, r, placeOf(q, r)]; }, () => S.weather ? skyHere() : '') : undefined;
+const { LONG, wet, groundIn, bestOn, means, byRoad, skyHere, tiring, findRoute, noWay, tripOf, journey: onward } = travels({ log, S, rules: BOOK, L, hex: k => HEXES.get(k), pairs: roadPairs, icy, fronts: () => { if (!S.weather) return []; drift(S.t); return fronts; } });
 root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
@@ -763,22 +765,22 @@ const rollSaves = (n = 1) => new Promise<'on' | 'rest' | ''>(done => {
   fill(saving, `<h2 id="stitle">The party is worn out</h2>${savesTold(S, n, BOOK)}<div class="act"><button class="hexbtn main" value="on">Everyone rolled, go on</button><button class="hexbtn" value="rest">${esc(BOOK.longName)}</button></div>`);
   saving.returnValue = ''; saving.onclose = () => done(saving.returnValue as 'on' | 'rest' | ''); saving.onclick = e => { const b = (e.target as Element).closest('button'); if (b) saving.close(b.value); }; saving.showModal();
 });
-// The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; on: what there is then still to do, given the hours that are left.
-const make = async (camp: Walk, on: (left: number) => Onward | null) => {
+// The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; name: what kind of rest it is, or nothing for a wait; on: what there is then still to do, given the hours that are left.
+const make = async (camp: Walk, name: string, on: (left: number) => Onward | null) => {
   const { to, met, left } = stay(S, camp, wary() ? meets.checks : null, BOOK), from = S.t, tired = S.walked, long = to.rested !== S.rested;
-  await pass(from, to.t, k => long && drain(tired * (1 - k))); Object.assign(S, to); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
+  await pass(from, to.t, k => long && drain(tired * (1 - k))); Object.assign(S, to); log?.rest(from, S.t, name, met); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
 };
 
 /* ---------- encounters ---------- */
 // In free travel no time goes by, and nothing is met.
 const wary = () => !!meets?.checks.on && !BOOK.free;
 const rolled = async () => { const kind = groundIn(HEXES.get(key(S.q, S.r))), night = !dayTime(S.t); return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t: S.t } as Met; };
-async function meet(on: Onward | null) { const met = await rolled(); if (gone()) return; S.met = on ? { ...met, on } : met; halted = MET; }
+async function meet(on: Onward | null) { const met = await rolled(); if (gone()) return; S.met = on ? { ...met, on } : met; log?.met(met); halted = MET; }
 /** The GM is done with an encounter. It stays in the journey, so that Undo finds it again. */
 const parted = () => { if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; tellMet(); }, tellMet = () => meets?.tell(S.met && !S.met.gone && wary() ? S.met : null);
 if (meets) Object.assign(meets, {
   onclose() { parted(); save(); view.focus({ preventScroll: true }); },
-  async onagain() { const was = S.met; if (moving || !was) return; const now = await rolled(); if (gone() || moving || S.met !== was) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; tellMet(); save(); },
+  async onagain() { const was = S.met; if (moving || !was) return; const now = await rolled(); if (gone() || moving || S.met !== was) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); tellMet(); save(); },
   ongo() {
     const on: Onward = S.met?.on; if (moving || !on) return;
     if ('to' in on) { if (town) leave(); sel = on.to; halted = ''; drawInfo(); if (route) void travel(on.rests); else { parted(); save(); } } else if ('long' in on) $('long').click(); else void rest(idled(S, on.hours, BOOK));
@@ -788,7 +790,7 @@ async function travel(rests: boolean) {
   if (!route || moving) return; const path = route, way = legsOf(path); if (halted) { halted = ''; drawInfo(); } moving = true;
   delay = 0; keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $(phone() ? 'more' : 'close').click(); // the map shows again
   const end = await onward(path, rests, {
-    gone, checks: () => wary() ? meets.checks : null, camp: make, meet,
+    gone, checks: () => wary() ? meets.checks : null, camp: (goal, on) => make(goal, BOOK.longName, on), meet,
     leg(i, to, h) {
       const line = way[i - 1], tired = S.walked, slept = to.rested !== S.rested;
       return pass(S.t, to.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
@@ -805,8 +807,8 @@ function place(x: number, z: number, turn?: number) {
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
 $('undo').onclick = () => { const o = past.pop(); if (!o) return; halted = ''; delay = 0; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; };
-async function rest(to: Walk, long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; drawBar(); await make(to, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); }
-$('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK)); $('long').onclick = () => rest(camped(S, BOOK), true);
+async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); }
+$('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK), BOOK.shortName); $('long').onclick = () => rest(camped(S, BOOK), BOOK.longName, true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
 $('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = BOOK.means[Number(b.dataset.way)]; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
@@ -984,7 +986,7 @@ async function picture() {
 function go(q: number, r: number) {
   if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h && lies(h.q, h.r))); arrived(); } // it does not wait for its ring
   if (!lies(q, r)) return SHUT; if (!exists(q, r)) return 'Nobody has charted that land yet.';
-  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; delay = 0; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
+  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; delay = 0; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); log?.moved([q, r]); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'hexbtn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
 // A world of shards: the GM opens one more beside the party, and the map begins again with it.

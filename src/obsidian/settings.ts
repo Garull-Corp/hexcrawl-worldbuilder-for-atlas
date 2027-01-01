@@ -10,6 +10,7 @@ import type { Ground } from '../party/encounters';
 import { LISTED, spaceOf } from './added';
 import type { Offer, VaultEncounters } from './encounters';
 import { HEXES } from './hexes';
+import { LOGS } from './logs';
 import { FOLDER, folderOf } from './notes';
 import type HexcrawlPlugin from './plugin';
 import { DRAWN, idOf, nameOf } from './world';
@@ -273,6 +274,11 @@ export class HexcrawlSettings extends PluginSettingTab {
     all.push(row('Show them', 'Any note with the number of a hex, such as hex: "0412", among its properties is on the card of that hex and can have a marker on the map. Players get none of its text, and see only the markers you show them. Off, the notes stay as they are.',
       s => s.addToggle(t => t.setValue(plugin.hexNotes).onChange(v => { plugin.hexNotes = v; this.changed = true; this.refresh(); }))));
     if (plugin.hexNotes) all.push(this.place('Folder for new ones', 'For notes that are made on the map. A note can be linked wherever it is.', HEXES, () => plugin.hexFolder, to => { plugin.hexFolder = to; }));
+
+    all = part('Travel log');
+    all.push(row('Write a travel log', 'A note for each journey, with what happened on each day: the way, the weather, rests, checks and encounters. It is for you, not for the players. The plugin changes only its own box under each day, and what you write around it stays. Off, nothing is written down, and the notes stay as they are.',
+      s => s.addToggle(t => t.setValue(plugin.logging).onChange(v => { plugin.logging = v; this.changed = true; this.refresh(); }))));
+    if (plugin.logging) all.push(this.place('Folder for the log', 'For new logs. One that is there already can lie anywhere, under any name.', LOGS, () => plugin.logFolder, to => { plugin.logFolder = to; }));
 
     all = part('Encounters'); all.push(...this.encounters());
 

@@ -18,8 +18,8 @@ import { notesOf } from './vault';
 import type { Creature, Member, Party, Roster, Side } from '../party/roster';
 
 export const FOLDER = 'parties';
-/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, and what distances are written in. grid: how the hexes of the world stand, and so what their numbers are. lies: which of them are on the map. */
-export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit }
+/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, what distances are written in, and whether there is a travel log. grid: how the hexes of the world stand, and so what their numbers are. lies: which of them are on the map. */
+export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit; readonly logging?: boolean }
 /** A folder as it can be written in the settings, or nothing when it is none. */
 export const folderOf = (v: unknown) => typeof v !== 'string' ? '' : v.split(/[\\/]+/).map(s => s.trim()).filter(Boolean).join('/');
 /** A name as a file can have it. */
@@ -47,6 +47,8 @@ export class PartyNotes implements Roster {
   live: LiveMap | null = null;
   /** The journey on screen was handed to a party: what belongs to it goes along. */
   oncarry = (_from: string, _to: string) => {};
+  /** A journey was written down: that of this party, in this world. */
+  onwrote = (_world: string, _id: string, _state: State) => {};
   private heard = new Set<() => void>(); private due = new Map<string, number>(); private ring = 0; private writing = new Set<string>(); private begun = false; private unnamed = new Set<string>(); private asked = new Map<string, string>();
 
   /** mark: which world it is now. */
@@ -139,8 +141,8 @@ export class PartyNotes implements Roster {
     this.book.following = id ?? ''; this.save(); if (id) this.mirror(id); this.tell();
   }
   journey(): Journey {
-    const id = this.book.following, here = this.here(id); // of this world, also when a map that is closing writes after the world has changed
-    return { read: () => { const at = this.on(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
+    const id = this.book.following, world = this.mark(), here = this.here(id); // of this world, also when a map that is closing writes after the world has changed
+    return { read: () => { const at = this.on(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); this.onwrote(world, id, here.state); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
   }
 
   async add(name: string, side: Side, at: Spot, state: State | null, carries?: string) {
@@ -155,7 +157,7 @@ export class PartyNotes implements Roster {
   /** Sets it down, and leaves the note to whoever calls. */
   private put(id: string, at: Spot): string | null {
     if (!this.ways.lies(...at)) return SHUT; if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state, { grid } = this.ways;
-    if (s) { s.q = at[0]; s.r = at[1]; s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
+    if (s) { s.q = at[0]; s.r = at[1]; if (this.ways.logging && s.log?.length) { s.log = [...s.log, { w: Date.now(), k: 'moved', t: s.t, to: [...at, ''] }]; this.onwrote(this.mark(), id, s); } s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
   }
   move(id: string, at: Spot) { const no = this.put(id, at); if (!no) this.tell(); return no; }
 

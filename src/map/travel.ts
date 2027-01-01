@@ -8,6 +8,8 @@ import { metOnWay } from '../party/encounters';
 import type { Checks, Onward } from '../party/encounters';
 import { meetStorm } from '../party/journey';
 import type { State } from '../party/journey';
+import { savesLine } from '../party/log';
+import type { Recorder } from '../party/log';
 import { camped, clock, owed, sailed, saveDC, spell, walk, worn } from './clock';
 import type { Walk } from './clock';
 import { esc } from './markup';
@@ -16,8 +18,8 @@ import type { Best, LandKind, Means, Rules } from './rules';
 import { feltAt, harsh, nameOf, speedIn } from './weather';
 import type { Front } from './weather';
 
-/** The land a journey leads over, and the party on it. S: the journey itself, which is changed as the party goes. hex: nothing where the map has none. pairs: the steps that go by road (pairsOf). icy: whether there is ice in a hex that bears the party, now or at some hour. fronts: the weather as it lies now, none while it is switched off. */
-export interface Country { S: State; rules: Rules; L: Lattice; hex: (k: string) => Hex | undefined; pairs: ReadonlySet<string>; icy: (q: number, r: number, t?: number) => boolean; fronts: () => Front[] }
+/** The land a journey leads over, and the party on it. S: the journey itself, which is changed as the party goes. hex: nothing where the map has none. pairs: the steps that go by road (pairsOf). icy: whether there is ice in a hex that bears the party, now or at some hour. fronts: the weather as it lies now, none while it is switched off. log: writes down what the party does. */
+export interface Country { S: State; rules: Rules; L: Lattice; hex: (k: string) => Hex | undefined; pairs: ReadonlySet<string>; icy: (q: number, r: number, t?: number) => boolean; fronts: () => Front[]; log?: Recorder }
 /** What the map does while the party is on its way. gone: the map is closed, and nothing more is to happen. */
 export interface Guide {
   gone(): boolean;
@@ -38,6 +40,7 @@ export interface End { halted: string; delay: number }
 /** What is told of a way before the party takes it. far: more than it can do today without a save or a rest. soon: in a few words, when it arrives. more: the same at length. */
 export interface Trip { hexes: number; hours: number; far: boolean; soon: string; more: string }
 
+const PACE = ['Slow', 'Normal', 'Fast'];
 export const MET = 'The party has met something, and has stopped.';
 /** The steps from hex to hex that go by road, both ways round, as 'q,r|q,r'. */
 export function pairsOf(paths: Iterable<Spot[]>, into = new Set<string>()) { for (const p of paths) for (let i = 1; i < p.length; i++) { const a = key(...p[i - 1]), b = key(...p[i]); into.add(a + '|' + b); into.add(b + '|' + a); } return into; }
@@ -46,7 +49,7 @@ export const savesTold = (S: Pick<State, 'pushed'>, n: number, r: Rules) => `<p>
 /** What the weather did cost, where that is worth a word. */
 export const lateTold = (delay: number) => delay * 60 >= 1 ? `The weather cost the party ${spell(delay)}.` : '';
 
-export function travels({ S, rules, L, hex, pairs, icy, fronts }: Country) {
+export function travels({ S, rules, L, hex, pairs, icy, fronts, log }: Country) {
   const LONG = mid(rules.longName), at = (q: number, r: number) => hex(key(q, r));
   /** Open water, which a party on foot cannot enter. Ice is as good as land. */
   const wet = (q: number, r: number, t = S.t) => at(q, r).t === 'water' && !icy(q, r, t), groundIn = (h: Hex): LandKind => icy(h.q, h.r) ? 'arctic' : kindOf(h);
@@ -63,6 +66,8 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts }: Country) {
   const legHours = (a: Spot, b: Spot) => fairHours(a, b) / speedInto(b);
   /** The storm the party is in. */
   const harshHere = () => { const f = felt([S.q, S.r]); return f && harsh(f.front) ? f.front : null; };
+  /** The weather over the party, in a word. */
+  const skyHere = () => { const f = felt([S.q, S.r]); return f ? nameOf(f.front) : 'Clear'; };
   /** What keeps the party from the next hex of its way, though it was open when it set out: ice comes and goes. Ice must still hold when it gets there. */
   const barred = (a: Spot, b: Spot) => { if (rules.free || means().where === 'air') return ''; const h = legHours(a, b); return h === Infinity ? icy(...b) ? 'The water ahead has frozen over, and the party has stopped.' : 'The ice ahead has broken up, and the party has stopped.' : means().where === 'land' && icy(...b) && wet(...b, S.t + h) ? 'The ice ahead is cracking, and the party has stopped.' : ''; };
   const tiring = () => means().where !== 'water' && !rules.free && rules.tired !== 'never'; // a ship carries the party
@@ -105,16 +110,17 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts }: Country) {
         else if (due) {
           const said = await guide.saves(due); if (guide.gone()) return null;
           if (said !== 'on') { if (said && await guide.camp(camped(S, rules), left => left > .01 ? { long: true } : null)) halted = MET; if (guide.gone()) return null; break; }
+          log?.saves(savesLine(due, rules.check, rules.target, saveDC(S, rules), saveDC({ pushed: S.pushed + due - 1 }, rules)));
         }
       }
       const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
       const h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), set = S.t, st = tiring() ? walk(S, [h], false, rules) : sailed(S, h, means().where === 'water' && S.crew !== false, rules); // where nobody tires, those on land count as a crew at work
-      await guide.leg?.(i, st, h);
-      delay += h - fair; Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered();
+      const { name, paces } = means(); await guide.leg?.(i, st, h);
+      delay += h - fair; Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, name, paces && !rules.free ? PACE[S.pace] : undefined, rules.hex);
       const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && rules.storms && !rules.free && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '', checks = guide.checks();
       if (checks && metOnWay(checks, set, S.t)) { await guide.meet(left ? on : null); if (guide.gone()) return null; halted = storm ? `${storm} ${MET}` : MET; break; } if (storm) { halted = storm; break; }
     }
     return { halted, delay };
   }
-  return { LONG, wet, groundIn, bestOn, means, byRoad, harshHere, tiring, findRoute, noWay, tripOf, journey };
+  return { LONG, wet, groundIn, bestOn, means, byRoad, harshHere, skyHere, tiring, findRoute, noWay, tripOf, journey };
 }
