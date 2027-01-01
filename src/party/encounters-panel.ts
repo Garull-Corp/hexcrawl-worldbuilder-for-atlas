@@ -22,12 +22,12 @@ export function meetPanel(root: HTMLElement, L: Lattice, all: Encounters, end: A
     const say = (text: string) => { const p = doc.createElement('p'); p.className = 'err'; p.textContent = text; body.append(p); };
     if (met.text) try { ends = await all.render(met, body); } catch (e) { console.error(e); say(`The encounter could not be shown. ${(e as Error).message}`); }
     if (met.fault) say(met.fault); if (mine !== round || end.aborted) { ends(); return; }
-    const { day, time } = clock(met.t), focus = (doc.activeElement as HTMLElement)?.closest?.('#met .btn')?.className;
-    fill(el, `<button class="shut" aria-label="Close">×</button><h2>An encounter</h2><p class="where">Hex ${L.num(...met.at)}, ${LANDS[met.kind].toLowerCase()}, by ${met.night ? 'night' : 'day'}. Day ${day}, ${time}</p><div class="act">${met.on ? '<button class="btn main on">Go on</button>' : ''}<button class="btn again">Roll again</button>${all.shows(met) ? '<button class="btn atlas">Show in Atlas</button>' : ''}</div>`);
+    const { day, time } = clock(met.t), focus = (doc.activeElement as HTMLElement)?.closest?.('#met .hexbtn')?.className;
+    fill(el, `<button class="shut" aria-label="Close">×</button><h2>An encounter</h2><p class="where">Hex ${L.num(...met.at)}, ${LANDS[met.kind].toLowerCase()}, by ${met.night ? 'night' : 'day'}. Day ${day}, ${time}</p><div class="act">${met.on ? '<button class="hexbtn main on">Go on</button>' : ''}<button class="hexbtn again">Roll again</button>${all.shows(met) ? '<button class="hexbtn atlas">Show in Atlas</button>' : ''}</div>`);
     clear(); clear = ends; el.querySelector('.act').before(body); el.hidden = false; const on = (q: string, f: (b: HTMLButtonElement) => void) => { const b = el.querySelector<HTMLButtonElement>(q); if (b) b.onclick = () => f(b); };
     on('.shut', () => desk.onclose?.()); on('.on', () => desk.ongo?.()); on('.atlas', () => all.show(met)); on('.again', b => { b.disabled = true; void desk.onagain?.().finally(() => { b.disabled = false; }); });
     // A link and no button: the plugin Atlas VTT - Books follows links to its books itself, and opens them in Atlas.
-    void all.book(met).then(b => { if (!b || mine !== round || end.aborted) return; const a = doc.createElement('a'); a.className = 'btn book internal-link'; a.href = a.dataset.href = b.link; a.title = b.name; a.textContent = `Book, p. ${b.page}`; a.onclick = e => { e.preventDefault(); all.open(b.link); }; el.querySelector('.act').append(a); }).catch(e => console.error(e));
+    void all.book(met).then(b => { if (!b || mine !== round || end.aborted) return; const a = doc.createElement('a'); a.className = 'hexbtn book internal-link'; a.href = a.dataset.href = b.link; a.title = b.name; a.textContent = `Book, p. ${b.page}`; a.onclick = e => { e.preventDefault(); all.open(b.link); }; el.querySelector('.act').append(a); }).catch(e => console.error(e));
     if (focus) el.querySelector<HTMLElement>('.' + focus.split(' ').pop())?.focus({ preventScroll: true });
   }
   const desk: MeetDesk = {

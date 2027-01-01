@@ -40,8 +40,8 @@ export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: 
       <label class="pick"><input type="radio" name="kind" value="here" ${at ? '' : 'checked'}>Players, going on from the journey on screen</label>
       <label class="pick"><input type="radio" name="kind" value="fresh">Players, setting out from hex ${hex ? L.num(...hex) : ''} with nothing explored</label>
       <label class="pick"><input type="radio" name="kind" value="monsters" ${at ? 'checked' : ''}>Monsters, in hex ${hex ? L.num(...hex) : ''}</label>
-      <div class="act"><button class="btn main" ${map ? '' : 'disabled'}>Add this party</button></div></form>
-      ${at ? '<div class="foot"><button class="btn" id="none">Travel without a party</button></div>' : ''}`);
+      <div class="act"><button class="hexbtn main" ${map ? '' : 'disabled'}>Add this party</button></div></form>
+      ${at ? '<div class="foot"><button class="hexbtn" id="none">Travel without a party</button></div>' : ''}`);
     box.querySelectorAll<HTMLElement>('[data-id]').forEach(b => b.onclick = () => party(b.dataset.id)); if ($('#none')) $('#none').onclick = () => run(() => travel(null));
     $<HTMLFormElement>('form').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target as HTMLFormElement), kind = f.get('kind'), here = kind === 'here';
@@ -53,8 +53,8 @@ export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: 
     const p = roster.parties().find(p => p.id === id); if (!p) { if (shown === id) list(); return; } const to = desk.picked?.(), here = id === own();
     page(p.name, `<p>${esc(about(p))}${here ? '. The map travels with this party.' : ''}</p><ul class="who"></ul>
       <label>Add ${p.side === 'monsters' ? 'a monster' : 'a character'}<input id="find" type="search" autocomplete="off" placeholder="Name"></label><ul class="found"></ul>
-      <div class="act">${p.side === 'players' && !here ? '<button class="btn main" id="with">Travel with this party</button>' : ''}${to && L.num(...to) !== (p.at && L.num(...p.at)) ? `<button class="btn" id="put">Set down in hex ${L.num(...to)}</button>` : ''}${p.at ? '<button class="btn" id="look">Show on the map</button>' : ''}<button class="btn" id="read">Open its note</button></div>
-      <div class="foot"><button class="btn" id="all">All parties</button></div>`);
+      <div class="act">${p.side === 'players' && !here ? '<button class="hexbtn main" id="with">Travel with this party</button>' : ''}${to && L.num(...to) !== (p.at && L.num(...p.at)) ? `<button class="hexbtn" id="put">Set down in hex ${L.num(...to)}</button>` : ''}${p.at ? '<button class="hexbtn" id="look">Show on the map</button>' : ''}<button class="hexbtn" id="read">Open its note</button></div>
+      <div class="foot"><button class="hexbtn" id="all">All parties</button></div>`);
     shown = id; members(p);
     const find = $<HTMLInputElement>('#find'), hits = $('.found'); let found: Creature[] = [], wait: number;
     find.oninput = () => { window.clearTimeout(wait); wait = window.setTimeout(() => { found = find.value.trim() ? roster.search(find.value, p.side) : []; fill(hits, found.map((c, i) => `<li><button data-i="${i}">${face(c)}<span><b>${esc(c.name)}</b><small>${esc(c.about)}</small></span></button></li>`).join('') || (find.value.trim() ? `<li><small>${esc(roster.nobody)}</small></li>` : '')); }, 150); };

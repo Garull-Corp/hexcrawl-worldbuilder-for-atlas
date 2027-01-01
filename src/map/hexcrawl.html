@@ -14,11 +14,11 @@
 
 <div id="bar" class="mapcard">
   <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" data-tip="Stamina"><span>Stamina</span><i class="gauge"></i></div>
-  <div class="pick" id="by"><button class="btn" id="mode" aria-expanded="false" aria-controls="ways"><span></span><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
+  <div class="pick" id="by"><button class="hexbtn" id="mode" aria-expanded="false" aria-controls="ways"><span></span><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
     <div id="ways" class="mapcard menu" role="group" aria-label="Travel by" hidden></div></div>
-  <div class="pick" data-tip="Rest"><button class="btn" id="rest" aria-label="Rest" aria-expanded="false" aria-controls="rests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20L14 3M21 20L10 3M15.500 20L12 14.500 8.500 20M2 20h20"/></svg><b>Rest</b><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
+  <div class="pick" data-tip="Rest"><button class="hexbtn" id="rest" aria-label="Rest" aria-expanded="false" aria-controls="rests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20L14 3M21 20L10 3M15.500 20L12 14.500 8.500 20M2 20h20"/></svg><b>Rest</b><svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg></button>
     <div id="rests" class="mapcard menu" role="group" aria-label="Rest" hidden><button id="short">Short rest</button><button id="long">Long rest</button></div></div>
-  <div class="pick" data-tip="Undo"><button class="btn" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button></div>
+  <div class="pick" data-tip="Undo"><button class="hexbtn" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button></div>
 </div>
 
 <div id="tbar" class="mapcard">
@@ -26,17 +26,17 @@
   <fieldset class="seg"><legend class="sr">Light</legend>
     <label><input type="radio" name="tlight" id="tday" checked>Day</label>
     <label><input type="radio" name="tlight" id="tnight">Night</label></fieldset>
-  <a class="btn" id="tlink" target="_blank" rel="noopener">Original drawing</a>
-  <button class="btn main" id="leave">Back to the map</button>
+  <a class="hexbtn" id="tlink" target="_blank" rel="noopener">Original drawing</a>
+  <button class="hexbtn main" id="leave">Back to the map</button>
 </div>
 
-<button class="btn" id="travel" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 19h7a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7h7"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/></svg><span>Travel<i class="gauge"></i></span></button>
-<button class="btn" id="settings" aria-expanded="false" aria-controls="layers tools" aria-label="Settings and map tools" title="Settings and map tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></svg></button>
+<button class="hexbtn" id="travel" aria-expanded="false" aria-controls="bar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 19h7a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7h7"/><circle cx="6" cy="19" r="2.500"/><circle cx="18" cy="5" r="2.500"/></svg><span>Travel<i class="gauge"></i></span></button>
+<button class="hexbtn" id="settings" aria-expanded="false" aria-controls="layers tools" aria-label="Settings and map tools" title="Settings and map tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="3"/><circle cx="9" cy="16" r="3"/></svg></button>
 <div id="layers" class="mapcard">
   <h2></h2>
   <div class="gm">
-    <button class="btn" id="journey" aria-haspopup="dialog"><span></span><small role="status"></small></button>
-    <form id="waiting"><input type="number" id="hours" aria-label="Hours to wait" value="4" min="0.5" max="240" step="0.5" required inputmode="decimal"><span>hours</span><button class="btn" id="wait">Wait</button></form>
+    <button class="hexbtn" id="journey" aria-haspopup="dialog"><span></span><small role="status"></small></button>
+    <form id="waiting"><input type="number" id="hours" aria-label="Hours to wait" value="4" min="0.5" max="240" step="0.5" required inputmode="decimal"><span>hours</span><button class="hexbtn" id="wait">Wait</button></form>
     <label title="Without them, arctic land allows no more than Normal pace"><input type="checkbox" id="skis">Skis or similar</label>
     <label title="The party rests on board. Without a crew it works the ship itself, and hours at sea are no rest"><input type="checkbox" id="crew" checked>A crew sails the ship</label>
     <label><input type="checkbox" id="grid" checked>Hex grid</label>
@@ -49,10 +49,10 @@
     <label><input type="checkbox" id="nums" checked>Hex numbers</label>
     <label title="The markers of notes on this map. What players see on the Atlas scene is set for each marker, on the card of its hex" hidden><input type="checkbox" id="markers" checked>Markers</label>
     <label><input type="checkbox" id="fog" checked>Hide unexplored</label>
-    <button class="btn" id="shard" aria-expanded="false" aria-controls="rose" title="Opens one more piece of this world, on a side of the party that you choose" hidden>Add shard</button>
+    <button class="hexbtn" id="shard" aria-expanded="false" aria-controls="rose" title="Opens one more piece of this world, on a side of the party that you choose" hidden>Add shard</button>
     <div id="rose" class="asks" hidden></div>
-    <button class="btn" id="reroll">New wild lands</button>
-    <button class="btn" id="worlds" hidden>Worlds</button>
+    <button class="hexbtn" id="reroll">New wild lands</button>
+    <button class="hexbtn" id="worlds" hidden>Worlds</button>
   </div>
   <label title="Bumpy surfaces on the ground, trees and houses. Switch it off if the map feels slow."><input type="checkbox" id="fine">Fine detail</label>
   <label title="Soft shade where trees, houses and hills meet the ground. Switch it off if the map feels slow."><input type="checkbox" id="soft">Soft shadows</label>
@@ -60,11 +60,11 @@
   <label title="Draws the map less sharply while this device cannot keep up, and sharply again once it can"><input type="checkbox" id="auto">Automatic quality</label>
 </div>
 <div id="tools">
-  <button class="btn" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button class="btn" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
-  <button class="btn" id="north" aria-label="Turn north up"><svg viewBox="0 0 24 24" id="needle"><path d="M12 3l5 18-5-4-5 4z"/><path d="M12 3v14" /></svg></button>
-  <button class="btn" id="party" aria-label="Go to the party"><svg viewBox="0 0 24 24"><path d="M7 21V4l11 4-11 4"/></svg></button>
-  <button class="btn" id="whole" aria-label="See the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="hexbtn" id="zin" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button class="hexbtn" id="zout" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button class="hexbtn" id="north" aria-label="Turn north up"><svg viewBox="0 0 24 24" id="needle"><path d="M12 3l5 18-5-4-5 4z"/><path d="M12 3v14" /></svg></button>
+  <button class="hexbtn" id="party" aria-label="Go to the party"><svg viewBox="0 0 24 24"><path d="M7 21V4l11 4-11 4"/></svg></button>
+  <button class="hexbtn" id="whole" aria-label="See the whole map"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
 </div>
 
 <dialog id="parties" class="mapcard" aria-labelledby="ptitle"></dialog>
@@ -74,4 +74,4 @@
 
 <div id="mist" aria-live="polite"></div>
 
-<div id="load" role="status"><p>{name}</p><div><i></i></div><small>Unrolling the map</small><button class="btn" id="reload" hidden>Try again</button></div>
+<div id="load" role="status"><p>{name}</p><div><i></i></div><small>Unrolling the map</small><button class="hexbtn" id="reload" hidden>Try again</button></div>

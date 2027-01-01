@@ -12,7 +12,7 @@ export const compass = (ways: Way[]) => `<p>Which way?</p><div class="rose" role
 export function askWay(el: HTMLElement, shards: Shards, at: Spot, done: () => void) {
   const first = () => { el.querySelector('button')?.focus(); }, ask = () => { fill(el, compass(shards.ways(at))); for (const b of el.querySelectorAll<HTMLButtonElement>('[data-way]')) b.onclick = () => sure(b.dataset.way as Way); first(); };
   const sure = (way: Way) => {
-    fill(el, `<p>Add the shard to the ${way}? It cannot be taken away again.</p><div class="act"><button type="button" class="btn main yes">Add it</button><button type="button" class="btn no">Back</button></div>`);
+    fill(el, `<p>Add the shard to the ${way}? It cannot be taken away again.</p><div class="act"><button type="button" class="hexbtn main yes">Add it</button><button type="button" class="hexbtn no">Back</button></div>`);
     el.querySelector<HTMLElement>('.yes').onclick = () => { done(); shards.add(at, way); }; el.querySelector<HTMLElement>('.no').onclick = ask; first();
   };
   ask();
