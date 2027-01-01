@@ -57,7 +57,7 @@ The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-
 
 ## Network
 
-The plugin sends nothing and loads nothing: worlds are made on your computer, there is no account, no telemetry and no advertising. It has links that open in your browser when you press them:
+The plugin sends nothing and loads nothing: worlds are made on your computer, there is no account, no telemetry and no advertising. Atlas VTT 0.25 or newer lists the plugin in its updates window and looks for new versions of it on GitHub, unless you switch that off in Atlas's own settings. The plugin has links that open in your browser when you press them:
 
 - `watabou.github.io` and `watabou.itch.io`: Watabou's drawings of the towns, villages and dungeons on your map, and the tool for drawing maps of your own. Such a link holds the name of the place, its size and a seed. For a 3D map of a place you save two files there yourself. The plugin only reads the files you choose, on your computer.
 - `azgaar.github.io` and `github.com`: the generator the worlds come from, and its licence.

@@ -12,6 +12,7 @@
     "typecheck": "tsc",
     "lint": "eslint --config eslint.directory.config.mjs --quiet .",
     "test": "vitest run",
+    "changelog": "node tools/changelog.mjs",
     "preflight": "node tools/preflight.mjs"
   },
   "author": "Gabriele Garulli",

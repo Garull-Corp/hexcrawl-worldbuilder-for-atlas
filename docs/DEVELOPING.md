@@ -27,8 +27,10 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 
 1. Set the version in `manifest.json`, `package.json` and `package-lock.json`, and add it to `versions.json` with the oldest Obsidian it runs on.
 2. Write `docs/releases/<version>.md`. Its pictures lie in `docs/images/` and are linked as `../images/<name>`.
-3. On GitHub, run "Prepare Plugin Release" with that version, from `main`. It makes a draft with the three files and those notes.
-4. Read the draft and publish it. The tag is the version alone, without a `v`: Obsidian looks it up that way.
+3. `npm run changelog` writes `CHANGELOG.md` from those notes, with today's date for the new release; correct it by hand if it comes out on another day. It goes into the plugin, and Atlas's updates window shows it. Preflight fails when it is not up to date.
+4. On GitHub, run "Prepare Plugin Release" with that version, from `release-<version>`, which must hold all of `main`. It makes a draft with the three files and those notes.
+5. Read the draft and publish it. The tag is the version alone, without a `v`: Obsidian looks it up that way.
+6. Only then merge the release branch into `main`. Obsidian and Atlas look there for the newest version, and would offer one that cannot be installed yet.
 
 ## Where things are
 
@@ -85,6 +87,7 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 | `src/party/hexnotes.ts`, `src/obsidian/hexes.ts`, `src/party/hexnotes-panel.ts` | notes on hexes. The first holds the two functions that give anything out to players: `shownOn` for markers and `halves` for text |
 | `src/party/encounters.ts`, `src/obsidian/encounters.ts`, `src/party/encounters-panel.ts` | random encounters: the checks and the tables, where they lie in the vault, and the card |
 | `src/party/log.ts`, `src/obsidian/logs.ts` | the travel log. What happens is kept in `State.log`, which only grows, so a step of Undo holds no more than its length. `update` brings a note in line with it: every box ends in a comment with its day, until when it goes (the computer's clock) and a sum of its text, by which a box the GM has changed is told apart. The second file finds and writes the notes |
+| `src/obsidian/updates.ts` | signs in to Atlas's updates window, with the release notes from `CHANGELOG.md` |
 | `src/obsidian/vault.ts` | the only file that lists the whole vault, which the directory remarks on |
 
 ## Making a world
