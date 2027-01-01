@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { camped, saveDC, stamina, walk, worn } from '../src/map/clock';
 import { type Ahead, MOST, RULES, SYSTEMS, aboard, aboutOf, type Best, bestPace, brief, distance, footHours, height, hoursInto, many, type Means, meansOf, mid, miles, milesAt, one, paceHours, paceOver, rulesOf, systemOf } from '../src/map/rules';
-import { effectOf } from '../src/map/weather';
+import { effectOf, speedIn } from '../src/map/weather';
 
 const dawn = { t: 8, walked: 0, rested: 8, pushed: 0 }, by = (r: Partial<typeof RULES>) => ({ ...RULES, ...r }), [FOOT, SHIP, FLY] = RULES.means;
 
@@ -104,6 +104,19 @@ describe('the game systems', () => {
   });
   it('halve it on a road too where roads are no help, and nowhere where terrain does not count', () => { expect(footHours(by({ roads: 'none' }), FOOT, 1, 'half', true)).toBe(4); expect(footHours(by({ roads: 'fast' }), FOOT, 1, 'half', true)).toBe(1.6); expect(footHours(by({ terrain: false }), FOOT, 1, 'half', false)).toBe(2); });
   it('ask for skis only where Fast is the best over snow', () => { expect(bestPace('half', true, false)).toBe('half'); expect(bestPace(0, true, false)).toBe(0); });
+});
+
+describe('what a pace does, and the speed in weather', () => {
+  const plain = (r: unknown) => JSON.parse(JSON.stringify(r)), before = (r: object) => { const { paceEffects: _a, paceTexts: _b, weatherSlows: _c, weatherSpeed: _d, ...old } = plain(r); return old; };
+  it('leave rules that were saved before them the system they were', () => { for (const [k, s] of Object.entries(SYSTEMS)) { expect(rulesOf(before(s.rules))).toEqual(s.rules); expect(systemOf(rulesOf(before(s.rules)))).toBe(k); } });
+  it('come from the system that changed rules are most like', () => { for (const s of Object.values(SYSTEMS)) { const was = { ...before(s.rules), hex: 12, tired: 'never' }, now = rulesOf(was); expect(now.paceTexts).toEqual(s.rules.paceTexts); expect(now.paceEffects).toBe(s.rules.paceEffects); } });
+  it('are kept as they were set, and nonsense is left out', () => {
+    const r = rulesOf({ paceEffects: false, paceTexts: { slow: '', fast: 7 }, weatherSlows: true, weatherSpeed: { Storm: .3, Rain: 0, Snow: 2, Fog: '1', Blizzard: NaN, Hail: .5 } });
+    expect(r).toEqual(by({ paceEffects: false, paceTexts: { ...RULES.paceTexts, slow: '' }, weatherSlows: true, weatherSpeed: { ...RULES.weatherSpeed, Storm: .3 } })); for (const v of [null, [], 3, 'x'] as unknown[]) expect(rulesOf({ paceTexts: v, weatherSpeed: v })).toEqual(RULES);
+  });
+  it('slow nobody until the GM wants it, nor in free travel', () => { const storm = { kind: 'storm', cold: 0, dry: 0 } as const; for (const s of Object.values(SYSTEMS)) expect(speedIn(storm, s.rules)).toBe(1); expect(speedIn(storm, by({ weatherSlows: true, free: true }))).toBe(1); });
+  it('go by the kind of weather', () => { const r = by({ weatherSlows: true }), at = (kind: any, cold = 0) => speedIn({ kind, cold, dry: 0 }, r); expect([at('storm'), at('rain', 1), at('fog'), at('ash'), at('frost'), at('cloud')]).toEqual([.5, .75, .75, .5, 1, 1]); });
+  it('make the rules Custom', () => { for (const s of Object.values(SYSTEMS)) expect(systemOf({ ...s.rules, weatherSlows: true })).toBe('custom'); });
 });
 
 describe('nonsense in the new settings', () => {

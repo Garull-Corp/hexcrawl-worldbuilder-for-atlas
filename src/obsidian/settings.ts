@@ -3,7 +3,7 @@ import { AbstractInputSuggest, Notice, PluginSettingTab, Setting, normalizePath,
 import type { DropdownComponent, SettingDefinitionRender } from 'obsidian';
 import { dropTrip, keepTrip, toldOf, trips } from '../generator/book';
 import type { Trip } from '../generator/book';
-import { BOUNDS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, UNIT, WHERE, WORDS, distance, inUnit, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
+import { BOUNDS, GAITS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, THROUGH, UNIT, WHERE, WORDS, distance, inUnit, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
 import type { Best, LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
 import type { Ground } from '../party/encounters';
@@ -15,7 +15,7 @@ import type HexcrawlPlugin from './plugin';
 import { DRAWN, idOf, nameOf } from './world';
 
 type Numbers = keyof typeof BOUNDS;
-type Switches = 'terrain' | 'storms' | 'lines' | 'effects';
+type Switches = 'terrain' | 'storms' | 'lines' | 'effects' | 'paceEffects' | 'weatherSlows';
 const SHARES = ['slower', 'faster']; // the numbers that are shown in hundredths
 /** A number in a field. per: how many of what is shown make one of what is kept. */
 interface Figure { name: string; unit: string; per: number; reach: readonly [number, number]; get: () => number; set: (v: number) => void }
@@ -123,6 +123,15 @@ export class HexcrawlSettings extends PluginSettingTab {
     const { skies } = this.plugin.rules, table = this.fold(s, 'Weather texts').createDiv({ cls: 'hexcrawl-skies' });
     for (const k of SKIES) { table.createSpan({ text: k }); const el = table.createEl('textarea', { text: skies[k] }); el.rows = 2; el.ariaLabel = `What it does: ${k}`; el.maxLength = LONGEST.text; el.oninput = () => { skies[k] = el.value.trim(); this.touched(); }; }
   }
+  /** How fast the party is in each kind of weather. */
+  private slowed(s: Setting) {
+    const { weatherSpeed } = this.plugin.rules, table = this.fold(s, 'Speed in weather').createDiv({ cls: 'hexcrawl-skies' });
+    for (const k of SKIES) { table.createSpan({ text: k }); this.figure(table.createDiv().createEl('input'), { name: `Speed in ${k}`, unit: '%', per: 100, reach: THROUGH, get: () => weatherSpeed[k], set: v => { weatherSpeed[k] = v; this.touched(); } }); }
+  }
+  private gaits(s: Setting) {
+    const { paceTexts } = this.plugin.rules, table = this.fold(s, 'Pace texts').createDiv({ cls: 'hexcrawl-skies' });
+    GAITS.forEach((k, p) => { table.createSpan({ text: PACE[p] }); const el = table.createEl('textarea', { text: paceTexts[k] }); el.rows = 2; el.ariaLabel = `What it does: ${PACE[p]}`; el.maxLength = LONGEST.text; el.oninput = () => { paceTexts[k] = el.value.trim(); this.touched(); }; });
+  }
   /** When the party meets something, and the tables for it. */
   private encounters(): Row[] {
     const { plugin } = this, { checks } = plugin.encounters, touched = () => { this.changed = true; plugin.save(); };
@@ -212,6 +221,7 @@ export class HexcrawlSettings extends PluginSettingTab {
     if (!rules.free) {
       all.push(row('Means of travel', 'What the party can choose from on the map. For each, how far it goes in how many hours at Normal pace, and over what. Without “Slow and Fast” it has one speed. What goes by water alone carries the party, and costs no stamina.', s => this.means(s)));
       all.push(this.number('Slow pace', 'slower', 'Of the Normal speed, whatever the party travels by.', '%')); all.push(this.number('Fast pace', 'faster', 'Of the Normal speed, whatever the party travels by.', '%'));
+      all.push(this.toggle('Rules in the travel menu', 'paceEffects', 'What each pace does besides the speed. The map only tells it, and rolls nothing.')); if (rules.paceEffects) all.push(row('Pace texts', '', s => this.gaits(s)));
       all.push(this.toggle('Storms stop the party', 'storms', 'A journey stops when a storm reaches the party, so that you can ask what they do.'));
     }
 
@@ -226,6 +236,10 @@ export class HexcrawlSettings extends PluginSettingTab {
 
     all = part('Weather');
     all.push(this.toggle('Rules on the sky dial', 'effects', 'What the weather over the party does. Without it, the dial only names the weather.')); if (rules.effects) all.push(row('Weather texts', '', s => this.skies(s)));
+    if (!rules.free) {
+      all.push(this.toggle('Weather slows the party', 'weatherSlows', 'A house rule, in none of the books. Each hex takes longer in the weather that lies over it when the party sets out for it, whatever it travels by. The time shown before a journey counts the weather as it lies then.'));
+      if (rules.weatherSlows) all.push(row('Speed in weather', '', s => this.slowed(s)));
+    }
     all.push(row('Moving weather in 2D', 'While the party stands in rain, snow, dust, fog or fire, Atlas lets its own weather move over the whole scene, for the players too. Weather you have set there yourself is left alone. Without it, the hexes are still tinted.',
       s => s.addToggle(t => t.setValue(plugin.moving).onChange(v => { plugin.moving = v; this.changed = true; }))));
 

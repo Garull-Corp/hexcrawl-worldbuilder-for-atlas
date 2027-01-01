@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RULES, type Means } from '../src/map/rules';
-import { byNow, signOf, stepTo, toldNow, waysOf } from '../src/map/travelbar';
+import { RULES, SYSTEMS, type Means } from '../src/map/rules';
+import { byNow, effectsOf, signOf, stepTo, toldNow, waysOf } from '../src/map/travelbar';
 
 const [FOOT, SHIP, FLY] = RULES.means, turtle: Means = { id: 'x1', name: 'Riding a <giant> turtle', miles: 6, hours: 8, where: 'land', paces: true };
 const pressed = (html: string) => [...html.matchAll(/aria-pressed="true" aria-label="([^"]*)"/g)].map(m => m[1]);
@@ -19,6 +19,15 @@ describe('its menu', () => {
     expect(rows.map(r => [...r.matchAll(/data-way="(\d)" data-at="(\d)"/g)].map(m => m[1] + m[2]))).toEqual([['00', '01', '02'], ['11'], ['20', '21', '22']]);
   });
   it('marks one choice, and a ship\'s whatever the pace was', () => { expect([0, 1, 2].map(p => pressed(waysOf(all, 'foot', p)))).toEqual([['On foot, Slow'], ['On foot, Normal'], ['On foot, Fast']]); expect([0, 1, 2].map(p => pressed(waysOf(all, 'ship', p)))).toEqual([['By ship'], ['By ship'], ['By ship']]); });
+});
+describe('what the paces do, under the menu', () => {
+  const named = (html: string) => [...html.matchAll(/<p( class="is")? id="does-(\d)"><b>(\w+)/g)].map(m => m[3] + (m[1] ? '!' : ''));
+  it('is told for each, with the one in use marked', () => { expect([0, 1, 2].map(p => named(effectsOf(RULES, FOOT, p)))).toEqual([['Slow!', 'Normal', 'Fast'], ['Slow', 'Normal!', 'Fast'], ['Slow', 'Normal', 'Fast!']]); });
+  it('marks none for what has one speed', () => { expect(named(effectsOf(RULES, SHIP, 2))).toEqual(['Slow', 'Normal', 'Fast']); });
+  it('leaves out what has no text, and is not there where nothing is told', () => {
+    expect(named(effectsOf(SYSTEMS.dnd2014.rules, FOOT, 1))).toEqual(['Slow', 'Fast']); for (const r of [SYSTEMS.generic.rules, { ...RULES, paceEffects: false }, { ...RULES, free: true }, { ...RULES, means: [SHIP] }, { ...SYSTEMS.generic.rules, paceEffects: true }]) expect(effectsOf(r, r.means[0], 1)).toBe('');
+  });
+  it('takes a text for a text', () => { expect(effectsOf({ ...RULES, paceTexts: { slow: '<i>x', normal: '', fast: '' } }, FOOT, 1)).not.toContain('<i>'); });
 });
 describe('the arrow keys in a menu', () => {
   const rows = [[0, 1, 2], [1], [0, 1, 2]];
