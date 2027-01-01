@@ -2,6 +2,7 @@
 // by the GM or by a player online, without any 3D land in the background. Time goes by on it when the party rests or waits, with the same sums as on the 3D map; a token that is moved takes none.
 import { charted, homeOf, type Chart } from '../generator/chart';
 import { key, latticeOf } from '../generator/hex';
+import { SHUT, openIn } from '../generator/shards';
 import type { Hex } from '../generator/types';
 import { kindOf } from '../generator/world';
 import type { LiveMap } from '../map/bridge';
@@ -31,9 +32,9 @@ export interface FlatMap extends LiveMap {
 
 /** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait or Undo has changed the journey. fronts: the weather of such a journey at some hour, none while it is switched off. */
 export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Rules, meets?: Pick<Encounters, 'checks' | 'roll'>, changed = () => {}, fronts: (S: State, t: number) => Front[] = () => []): FlatMap {
-  const { neighbours } = latticeOf(chart), all = charted(chart), hexes = new Map<string, Hex>(all.map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
+  const { neighbours } = latticeOf(chart), all = charted(chart), lies = openIn(chart), hexes = new Map<string, Hex>(all.filter(h => lies(h.q, h.r)).map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
-  const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).map(n => key(...n))])]; };
+  const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).filter(n => lies(...n)).map(n => key(...n))])]; };
   // Water under a deep freeze is as good as land.
   const water = (q: number, r: number) => { const h = hexes.get(key(q, r)); return h?.t === 'water' && !h.molten; }, ice = iceOver(latticeOf(chart), t => fronts({ ...view, ...S }, t)), iced = (q: number, r: number) => water(q, r) && ice.holds(q, r, S.t), ground = () => iced(S.q, S.r) ? 'arctic' : kindOf(hexes.get(key(S.q, S.r)));
   const able = () => meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water' && !S.ice).id, by = able(), other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list
@@ -52,9 +53,9 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   return {
     party, at: () => [S.q, S.r], state: () => structuredClone({ ...view, ...S }), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     water,
-    where(q, r) { const h = hexes.get(key(q, r)); return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (!h ? '' : h.t === 'water' ? 'Open water' : 'Wild lands'); },
+    where(q, r) { const h = hexes.get(key(q, r)); if (!h) return ''; return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (h.t === 'water' ? 'Open water' : 'Wild lands'); },
     go(q, r) {
-      const h = hexes.get(key(q, r)); if (!h) return 'There is no land there.'; if (q === S.q && r === S.r) return null; if (busy) return 'The party is at rest. Move it again in a moment.';
+      const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (busy) return 'The party is at rest. Move it again in a moment.';
       keep(); if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); look(q, r); write(); return null;
     },
     told: () => ({ t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: card() }),

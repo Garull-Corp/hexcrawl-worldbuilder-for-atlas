@@ -74,7 +74,7 @@ describe('a scene', () => {
   const maps = [ATLAS[0]], S = { ...setOut([3, 3]), t: 40, sky: 77, wild: 5, seen: around(3, 3) };
   /** A scene of Atlas's, as far as the weather goes. */
   const scene = (lacks: string[] = []) => { const state = { objects: { drawings: { mine: { id: 'mine' } } as Record<string, unknown> }, weather: null as SceneWeather | null, setDrawings(all: Record<string, unknown>) { count.writes++; if (!quiet) count.steps++; state.objects.drawings = all; }, setSceneWeather(w: SceneWeather | null) { state.weather = w; } }, count = { writes: 0, steps: 0 }; let quiet = false; for (const k of lacks) delete (state as Record<string, unknown>)[k]; return { state, count, store: { temporal: { getState: () => lacks.includes('untracked') ? {} : { untracked: (job: () => void) => { quiet = true; job(); quiet = false; } } }, getState: () => state } as SkyStore }; };
-  const skies = (moving = false) => new Skies({ land: () => maps, grid: POINTY, rules: RULES, moving });
+  const skies = (moving = false) => new Skies({ land: () => maps, grid: POINTY, rules: RULES, moving, lies: () => true });
   it('follows the clock and comes back with it, in no step of Atlas\'s undo', () => {
     const { state, count, store } = scene(), sky = skies(); sky.show(S, store, {}); const then = Object.keys(state.objects.drawings); expect(then.length).toBeGreaterThan(5); sky.show(S, store, {}); expect(count.writes).toBe(1);
     sky.show({ ...S, t: 60 }, store, {}); expect(Object.keys(state.objects.drawings)).not.toEqual(then); sky.show(S, store, {}); expect(Object.keys(state.objects.drawings)).toEqual(then); expect(count).toEqual({ writes: 3, steps: 0 });

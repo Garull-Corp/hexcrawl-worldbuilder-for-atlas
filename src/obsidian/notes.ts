@@ -4,6 +4,7 @@ import { Notice, TFile, normalizePath } from 'obsidian';
 import type { Plugin, TAbstractFile } from 'obsidian';
 import { POINTY, key } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
+import { SHUT } from '../generator/shards';
 import type { Spot } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
 import { clock } from '../map/clock';
@@ -17,8 +18,8 @@ import { notesOf } from './vault';
 import type { Creature, Member, Party, Roster, Side } from '../party/roster';
 
 export const FOLDER = 'parties';
-/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, and what distances are written in. grid: how the hexes of the world stand, and so what their numbers are. */
-export interface Ways { folder: string; readonly grid: Lattice; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit }
+/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, and what distances are written in. grid: how the hexes of the world stand, and so what their numbers are. lies: which of them are on the map. */
+export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit }
 /** A folder as it can be written in the settings, or nothing when it is none. */
 export const folderOf = (v: unknown) => typeof v !== 'string' ? '' : v.split(/[\\/]+/).map(s => s.trim()).filter(Boolean).join('/');
 /** A name as a file can have it. */
@@ -49,7 +50,7 @@ export class PartyNotes implements Roster {
   private heard = new Set<() => void>(); private due = new Map<string, number>(); private ring = 0; private writing = new Set<string>(); private begun = false; private unnamed = new Set<string>(); private asked = new Map<string, string>();
 
   /** mark: which world it is now. */
-  constructor(private plugin: Plugin, private book: Book, private save: () => void, private mark: () => string, private ways: Ways = { folder: FOLDER, grid: POINTY, rules: RULES, unit: 'mi' }) {
+  constructor(private plugin: Plugin, private book: Book, private save: () => void, private mark: () => string, private ways: Ways = { folder: FOLDER, grid: POINTY, lies: () => true, rules: RULES, unit: 'mi' }) {
     const { vault, metadataCache, workspace } = plugin.app, ours = (f: TAbstractFile): f is TFile => f instanceof TFile && f.extension === 'md' && this.holds(f);
     workspace.onLayoutReady(() => { this.readAll(); this.tell(); });
     plugin.registerEvent(metadataCache.on('changed', file => { if (ours(file)) this.later('read:' + file.path, 700, () => { this.read(file); this.tell(); }); }));
@@ -96,7 +97,7 @@ export class PartyNotes implements Roster {
     const p = this.props(file), { parties } = this.book; if (!sideOf(p.side)) return; const other = parties[p.id as string];
     if (!p.id || typeof p.id !== 'string' || other && other.path !== file.path && this.plugin.app.vault.getFileByPath(other.path)) { void this.write(file, { id: crypto.randomUUID() }); return; } // written by hand, or a copy of another party's note
     if (this.due.has('write:' + p.id) || this.writing.has(p.id)) return; // it is about to be written, and will be read again after that
-    const { grid } = this.ways, hex = text(grid, p.hex); this.question(p.id, file, hex ? '' : String(p.hex ?? '').trim()); if (!other) { parties[p.id] = { path: file.path, noted: hex, worlds: { [this.mark()]: { hex, state: null } } }; this.save(); return; }
+    const { grid } = this.ways, hex = text(grid, p.hex); this.question(p.id, file, hex ? '' : String(p.hex ?? '').trim()); if (!other) { parties[p.id] = { path: file.path, noted: hex, worlds: { [this.mark()]: { hex, state: null } } }; this.save(); if (hex && !this.on(hex)) new Notice(`${file.basename}: ${SHUT}`); return; }
     if (other.path !== file.path) { other.path = file.path; this.save(); } const k = other, here = this.here(p.id);
     if (!hex && !here.state && k.noted && (p.hex == null || p.hex === '')) { k.noted = here.hex = ''; this.save(); } // taken off the map
     if (!hex || hex === k.noted) { if (this.stands(p.id) !== k.noted) this.mirror(p.id); return; } // the plugin was switched off before it could write
@@ -124,7 +125,9 @@ export class PartyNotes implements Roster {
   private fail = (e: Error) => { console.error(e); new Notice(`Hexcrawl Worldbuilder: the party's note could not be written. ${e.message}`); };
 
   /* ---------- the parties ---------- */
-  private at(id: string): Spot | null { const { state: s, hex } = this.here(id); return s ? [s.q, s.r] : this.ways.grid.hexOf(hex); }
+  private at(id: string): Spot | null { const { state: s, hex } = this.here(id); return s ? [s.q, s.r] : this.on(hex); }
+  /** The hex of that number, if it is on the map. */
+  private on(hex: string) { const at = this.ways.grid.hexOf(hex); return at && this.ways.lies(...at) ? at : null; }
   /** The same as its note should have it. */
   private stands(id: string) { const at = this.at(id); return at ? this.ways.grid.num(...at) : ''; }
   private one(id: string, file: TFile | null): Party { return { id, name: file?.basename ?? this.book.parties[id].path.replace(/^.*\/|\.md$/g, ''), side: sideOf(file && this.props(file).side) ?? 'players', at: this.at(id), members: file ? this.members(file) : [] }; }
@@ -136,8 +139,8 @@ export class PartyNotes implements Roster {
     this.book.following = id ?? ''; this.save(); if (id) this.mirror(id); this.tell();
   }
   journey(): Journey {
-    const id = this.book.following, here = this.here(id), { grid } = this.ways; // of this world, also when a map that is closing writes after the world has changed
-    return { read: () => { const at = grid.hexOf(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
+    const id = this.book.following, here = this.here(id); // of this world, also when a map that is closing writes after the world has changed
+    return { read: () => { const at = this.on(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
   }
 
   async add(name: string, side: Side, at: Spot, state: State | null, carries?: string) {
@@ -151,8 +154,8 @@ export class PartyNotes implements Roster {
 
   /** Sets it down, and leaves the note to whoever calls. */
   private put(id: string, at: Spot): string | null {
-    if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state, { grid } = this.ways;
-    if (s) { s.q = at[0]; s.r = at[1]; s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
+    if (!this.ways.lies(...at)) return SHUT; if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state, { grid } = this.ways;
+    if (s) { s.q = at[0]; s.r = at[1]; s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
   }
   move(id: string, at: Spot) { const no = this.put(id, at); if (!no) this.tell(); return no; }
 

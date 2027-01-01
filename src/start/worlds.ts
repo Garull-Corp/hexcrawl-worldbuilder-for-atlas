@@ -17,6 +17,8 @@ export function keep(id: string, chart: Chart): boolean {
   const w = { id, name: chart.name, made: Date.now() }; remember(LIST, [w, ...worlds().filter(w => w.id !== id)]);
   if (worlds()[0]?.id === id) return true; remember(AT(id), null); return false;
 }
+/** A world that is kept already has changed: another shard of it is open. */
+export const change = (id: string, chart: Chart) => remember(AT(id), chart);
 export function forget(id: string) { const c = worldOf(id); if (c) dropWorld(worldKey(c)).catch(e => console.error(e)); remember(LIST, worlds().filter(w => w.id !== id)); remember(AT(id), null); remember(TRIP(id), null); }
 /** All of it together, for the start page. */
 export const shelf = { list: worlds, keep, forget };

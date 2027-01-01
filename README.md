@@ -9,6 +9,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 ## What it does
 
 - **Makes worlds.** Small, medium or large, from 44 by 52 to 88 by 104 hexes, with coasts, mountains, rivers, roads, realms, towns, villages and dungeons, all named. Not the one you wanted? Roll another.
+- **Worlds that grow.** Begin with one shard of a large world, and add the next in the direction your party is heading.
 - **Pointy or flat tops.** You choose how the hexes stand in step 2 of making a world, and it keeps them: to have the other kind, make a new world. Maps of your own can have either, but all maps of one world need the same.
 - **2D and 3D.** The world opens as a flat Atlas scene. Beside it the GM has the party's clock, to rest or let hours pass. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM.
 - **Weather on both maps.** Storms, rain, snow, dust, fog and firestorms of every size and shape travel over the land, and a deep freeze turns lakes to ice the party can walk on as the party's clock runs. In 2D their hexes are tinted in the same colors as in 3D, so your players see a storm cross the land they have explored, and a line tells you what is over the party or on its way.

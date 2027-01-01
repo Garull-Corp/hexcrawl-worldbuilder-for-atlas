@@ -79,6 +79,9 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 #layers h2{margin:0 0 8px;font-size:22px;line-height:1.2}#layers h2::before{content:"GM panel"}&:is(.player,.town) #layers h2::before{content:"Map settings"}&.player .gm{display:none}
 .gm{margin-bottom:8px;padding-bottom:9px;border-bottom:1px solid var(--line)}
 .gm>.btn{width:100%;min-height:42px;margin-top:8px}.gm>#journey{min-height:46px;margin-top:0}
+/* Which way to add a shard: a compass, in the GM's panel and over the flat map. */
+.asks p{margin:8px 0 6px;text-align:center;line-height:1.25}.asks .act{display:flex;gap:8px}.asks .act .btn{flex:1;width:auto;min-height:42px;border:2px solid var(--redink)}.asks .act .main{background:var(--red);color:#f7f4eb}
+.rose{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.rose :is(button,span){min-height:52px}.rose button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:auto;padding:2px;border:1px solid var(--line);border-radius:5px;background:none;color:inherit;font-weight:700;font-size:15px;line-height:1.1;cursor:pointer}.rose button:hover{background:var(--field)}.rose svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #waiting{display:flex;align-items:center;gap:8px;margin:8px 0}#waiting .btn{flex:1}#hours{width:62px;height:44px;padding:4px;border:2px solid var(--redink);border-radius:5px;background:#fff;text-align:center}
 #layers label{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer}
 #layers [type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--red)}

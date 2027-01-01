@@ -17,6 +17,7 @@ import type { Rules, Unit } from '../map/rules';
 import { slices } from '../map/slices';
 import { charted } from '../generator/chart';
 import type { Chart } from '../generator/chart';
+import type { Shards } from '../generator/shards';
 import type { MapSheet } from '../generator/types';
 import { shownAs, shownOn } from '../party/hexnotes';
 import type { HexNote } from '../party/hexnotes';
@@ -58,8 +59,8 @@ export interface Kept extends Topped { path: string; pictures: string[]; explore
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
-/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. grid: how the hexes of the world stand. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; readonly grid: Lattice; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
+/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -161,8 +162,8 @@ export class AtlasScenes {
   }
   /** Puts the token where the party is. */
   private set() { const k = this.kept, at = this.live.map.at(), [x, y] = this.spot(at); this.api?.tokens.place([{ id: TOKEN, x, y }]); if (k && !same(k.at, at)) { k.at = at; this.save(); } }
-  /** What the scene's picture shows, in one string. That of a generated world has the whole land in it from the start, and only the players' markers change. */
-  private sight() { const { map } = this.live; return brief(this.tabs.chart ? 'whole' + shownAs(this.tabs.grid, this.marks()) : map.explored()); }
+  /** What the scene's picture shows, in one string. That of a generated world has the whole land in it from the start, or as many shards of it as are open, and only those and the players' markers change. */
+  private sight() { const { map } = this.live; return brief(this.tabs.chart ? 'whole' + (this.tabs.chart.open ?? '') + shownAs(this.tabs.grid, this.marks()) : map.explored()); }
   private marks() { return shownOn(this.tabs.hexNotes(), new Set<string>(this.live.map.state().seen)); }
   private async picture(): Promise<HTMLCanvasElement | null> {
     const { chart } = this.tabs; if (!chart) return this.live.map.picture(); const breath = slices(); try { return await pictureOf(chart, this.marks(), breath); } finally { breath.done(); }
@@ -187,7 +188,7 @@ export class AtlasScenes {
   }
 
   /** The party's clock lies over the flat map of a generated world, and nowhere else. */
-  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, grid, rules, encounters); }
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, grid, rules, encounters, shards); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */
@@ -249,7 +250,7 @@ export class AtlasScenes {
   private rest() { if (!this.tabs.chart || !this.mounted) return; const was = this.walking; this.mounted.dispose(); this.mounted = null; this.live = null; this.lay(); if (was && this.met) this.set(); }
   /** The token went to land of a generated world that the 3D map has not charted yet: the flat map takes the party there, and the 3D one begins anew around it. */
   private leap(hex: [number, number]) {
-    const { chart } = this.tabs; if (!chart || !this.mounted || !charted(chart).some(h => same([h.q, h.r], hex))) return false;
+    const { chart } = this.tabs; if (!chart || !this.mounted || !this.tabs.lies(...hex) || !charted(chart).some(h => same([h.q, h.r], hex))) return false;
     this.rest(); this.live.map.go(...hex); if (this.solid) this.raise(); return true;
   }
   /** It makes way for a 3D map, or for another party or world. */

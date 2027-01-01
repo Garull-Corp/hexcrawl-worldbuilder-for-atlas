@@ -7,6 +7,7 @@ import type { Hexcrawl } from '../index';
 import { dropWorld } from '../generator/book';
 import type { Chart } from '../generator/chart';
 import { latticeOf } from '../generator/hex';
+import { openIn, shardsOf } from '../generator/shards';
 import type { DrawnMap } from '../generator/types';
 import type { Bridge } from '../map/bridge';
 import { rulesOf } from '../map/rules';
@@ -77,6 +78,10 @@ export default class HexcrawlPlugin extends Plugin {
   save = () => {};
   /** How the hexes of the world stand. */
   get grid() { return latticeOf(firstOf(this.world)); }
+  /** Which of them are on the map: all, but in a world of shards. */
+  get lies() { return openIn(this.world.chart); }
+  /** What the GM can add to it. */
+  get shards() { const { world } = this; return shardsOf(world.chart, chart => { if (this.world !== world) return; this.world = { ...world, chart }; this.keepWorld(); this.restart(); }); }
   get rules() { return this.kept.rules; }
   get custom() { return this.kept.custom; }
   set custom(r: Rules | undefined) { this.kept.custom = r; }
@@ -103,7 +108,7 @@ export default class HexcrawlPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
     const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
       open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, land: () => landOf(plugin.world), get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
+      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
     });
     this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
     this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));
@@ -119,7 +124,7 @@ export default class HexcrawlPlugin extends Plugin {
 
   /** The map in an element, or while there is no world yet, the way to one. */
   mount(el: HTMLElement, bridge: Bridge): Hexcrawl {
-    const { world } = this, nowhere = (): undefined => undefined; if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, ...world.chart ? { village: nowhere, city: nowhere } : { village, city } }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters } }, own: this.own() });
+    const { world } = this, nowhere = (): undefined => undefined; if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, lies: this.lies, shards: this.shards, ...world.chart ? { village: nowhere, city: nowhere } : { village, city } }, { bridge: { ...bridge, ...this.hexNotes && { hexNotes: this.hexes }, ...this.encounters.checks.on && { encounters: this.encounters } }, own: this.own() });
     return this.begin(el);
   }
   /** The page where a world is generated, or an earlier one opened. */

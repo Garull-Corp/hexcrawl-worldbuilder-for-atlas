@@ -10,7 +10,8 @@ import BuilderWorker from '../generator/worker?worker';
 import { buildCity } from './city';
 import { buildVillage } from './village';
 import { Charting } from './charting';
-import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sheetsIn } from './rings';
+import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sheetsOpen } from './rings';
+import { askWay } from './rose';
 import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { dot } from './dots';
@@ -29,6 +30,8 @@ import { PACE, byNow, stepTo, toldNow, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { footing, frontsOver, iceOver, omenOf } from './omen';
 import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, type Front } from './weather';
+import { SHUT } from '../generator/shards';
+import type { Shards } from '../generator/shards';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
 import { back as stepBack, meetStorm, stepOf, type Journey, type State } from '../party/journey';
 import { SCALE, flatOf } from './bridge';
@@ -44,8 +47,8 @@ import { metOnWay, rest as rested, stay } from '../party/encounters';
 import type { Met, Onward } from '../party/encounters';
 import type { MeetDesk } from '../party/encounters-panel';
 
-/** What is drawn, and how it is travelled. maps: the first is where a journey begins. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. */
-export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined }
+/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. */
+export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined }
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
@@ -89,7 +92,7 @@ const on = { signal: end }, gone = () => end.aborted;
 // The map may stand in a second window of Obsidian's, whose frames count time from another start: every frame is told the one clock.
 const win = root.ownerDocument.defaultView, onFrame = (f: (now: number) => void) => win.requestAnimationFrame(() => f(performance.now()));
 let vw = root.clientWidth, vh = root.clientHeight; // the map fills its element, not the window
-const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi' } = land, L = HEX.latticeOf(ATLAS[0]), { hexCentre, hexAt, neighbours, num, frame: FRAME, onContinent, limit: LIMIT } = L, { key, sheetOf, clamp, mix, COLS, ROWS, HW } = HEX;
+const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi', lies = () => true, shards } = land, L = HEX.latticeOf(ATLAS[0]), { hexCentre, hexAt, neighbours, num, frame: FRAME, onContinent, limit: LIMIT } = L, { key, sheetOf, clamp, mix, COLS, ROWS, HW } = HEX;
 // Everything here counts in the land's own directions. Where north is at the top, or seems to be, it is turned to those of the map: with flat tops, north lies a quarter to the left of the land's own.
 const NORTH = L.flat ? Math.PI / 2 : 0, EVEN = L.flat ? '1.' : '0.';
 const shape = () => root.classList.toggle('phone', vw <= 640 || vh <= 480), phone = () => root.classList.contains('phone'); shape(); // a small map: narrow, or very low
@@ -124,8 +127,8 @@ try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.f
   Object.assign(S, s); } } catch { /* a journey that cannot be read begins anew */ }
 S.sheets = S.sheets.filter(k => LIMIT(...unkey(k)) && !drawn(k)); // a map now drawn may lie where land was once charted
 // The first sheet is the drawn map the party stands on, or else the first map; it unrolls from the party's own hex.
-const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water' && !S.ice); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water' || S.ice) return; // the land has changed since this was saved: step ashore
-  const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [L.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).map(n => key(...n))])]; } };
+const ashore = (hexes: Hex[]) => { hexes = hexes.filter(h => lies(h.q, h.r)); const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water' && !S.ice); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water' || S.ice) return; // the land has changed since this was saved: step ashore
+  const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [L.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).filter(n => lies(...n)).map(n => key(...n))])]; } };
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
 const FROM: Spot = sheetOf(S.q, S.r).join() === START.join() ? [S.q, S.r] : [home.q, home.r], parts: Round[] = []; let ring: (value?: unknown) => void = null;
@@ -364,7 +367,7 @@ function chart(hexes: Hex[], sites: Site[]) { // this land is made; it is shown 
 // The map grows a ring of hexes at a time round the place where the party stood when it opened. A ring waits until all of it is made, so the sheets the land is made in are never seen.
 const standing = new Map<string, Site[]>(), ahead: Hex[][] = [], RIPPLE = 45, RISE = 1000, rising = new Map<number, number>(); // the hexes still coming up, and since when
 let CENTRE: Spot = null, ringsOf: (k: string) => number = null, spreading = 0, pending = (): string[] => [], arrived = () => {};
-const sortOut = (hexes: Iterable<Hex>) => { for (const h of hexes) (ahead[L.apart([h.q, h.r], CENTRE)] ||= []).push(h); };
+const sortOut = (hexes: Iterable<Hex>) => { for (const h of hexes) if (lies(h.q, h.r)) (ahead[L.apart([h.q, h.r], CENTRE)] ||= []).push(h); };
 /** How far all land is made: no farther than the sheets still to come, nor than the first one has been filled in. */
 const made = () => { let n = ringsReady(pending(), ringsOf); if (first.hexes.length < first.total) for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) { const h: Spot = [first.sx * COLS + q, first.sy * ROWS + r]; if (!LAND.has(key(...h))) n = Math.min(n, L.apart(h, CENTRE) - 1); } return n; };
 /** Puts these hexes on the map. They come up in a second, unless there is nobody to see it. */
@@ -383,7 +386,7 @@ function lore(s: Pick<PackedSheet, 'roadPaths' | 'roads' | 'riverHexes' | 'canyo
   layRoads(L, roads, s.roadPaths, s.roads);
   for (const k of s.riverHexes) riverHex.add(k); for (const k of s.canyonHexes) canyonHex.add(k);
   for (const p of s.roadPaths) p.forEach((h, i) => { roadHex.add(key(...h)); if (i) { roadPairs.add(key(...p[i - 1]) + '|' + key(...h)); roadPairs.add(key(...h) + '|' + key(...p[i - 1])); } });
-  return s.regions.map(g => { const keys = g.hexes.map(h => key(...h)); keys.forEach(k => regionOf.set(k, g.name)); return { name: g.name, keys, more: g.more }; });
+  return s.regions.map(g => { const keys = g.hexes.filter(h => lies(...h)).map(h => key(...h)); keys.forEach(k => regionOf.set(k, g.name)); return { name: g.name, keys, more: g.more }; }).filter(g => g.keys.length);
 }
 /* ---------- how closely each sheet is held ---------- */
 // Lazy loading, in three parts. A sheet's pictures come at three sharpnesses: the smallest always stay, the others are opened from
@@ -575,9 +578,9 @@ const bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k ==
 root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
-const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) seen.add(key(...n)); };
+const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) if (lies(...n)) seen.add(key(...n)); };
 if (!seen.size) look(S.q, S.r);
-const there = (q: number, r: number) => LAND.has(key(q, r));
+const there = (q: number, r: number) => lies(q, r) && LAND.has(key(q, r));
 if (!there(S.q, S.r)) { await unroll(f => say('Unrolling the map', f)); open = true; }
 for (const [i, k] of S.sheets.entries()) while (!there(S.q, S.r)) { // back to where the party stood, however many tries it takes: it must not lose its place
   try { await grown(k, (t, f) => say(`Returning to land ${i + 1} of ${S.sheets.length}`, (i + f) / S.sheets.length)); break; }
@@ -590,7 +593,7 @@ if (!there(S.q, S.r)) Object.assign(S, { q: home.q, r: home.r });
 { const at = key(S.q, S.r); ashore([...LAND.values()]); if (at !== key(S.q, S.r)) look(S.q, S.r); }
 // All of the map is made, the sheets first that the next ring needs. A phone, which has less room, is given what lies around the party, and more when it gets near the edge.
 CENTRE = [S.q, S.r]; ringsOf = ringsTo(L, CENTRE); if (planned && !S.sheets.includes(START.join())) S.sheets.unshift(START.join());
-const charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b), saved = [...S.sheets], wanted = !SMALL ? sheetsIn(L) : planned ? ATLAS.map(seat).filter(at => Math.hypot(at[0] - START[0], at[1] - START[1]) < 1.5).map(at => at.join()) : DRAWN.map(m => seat(m).join());
+const charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b), saved = [...S.sheets], ALL = sheetsOpen(L, lies), wanted = !SMALL ? ALL : planned ? ATLAS.map(seat).filter(at => ALL.includes(at.join()) && Math.hypot(at[0] - START[0], at[1] - START[1]) < 1.5).map(at => at.join()) : DRAWN.map(m => seat(m).join());
 let jobs = inOrder(L, wanted, saved, planned, ringsOf).filter(k => !charted(...unkey(k))); pending = () => jobs.filter(k => !charted(...unkey(k)));
 sortOut(LAND.values()); spread(true);
 // A drawn map goes down before any land that touches it, so that the new land is the one to give way.
@@ -658,8 +661,9 @@ function unfold(k: keyof typeof MENUS) {
   fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK.means, means().id, S.pace));
   menu.hidden = false; $(k).ariaExpanded = 'true'; (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector('button')).focus();
 }
+let drawnRose = () => {}; // the way a shard is added counts from where the party is
 function drawBar() {
-  drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
+  drain(); drawnRose(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
   const by = means(), told = toldNow(by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; $('by').dataset.tip = told; fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
@@ -667,7 +671,7 @@ function drawInfo() {
   const el = $('info'); el.hidden = !sel; U.uSel.value.fromArray(sel || [-999, -999]); if (!sel) { route = null; drawRoute(); listPlaces(); return; }
   if (!exists(...sel)) {
     const k = sheetOf(...sel).join(), busy = jobs.includes(k) || there(...sel), rest = missing(k); route = null; drawRoute(); listPlaces();
-    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="btn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="btn" id="between">Chart the whole continent</button>` : ''}</div>`);
+    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="btn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="btn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div>`);
     $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; el.classList.remove('more'); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
   const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
@@ -733,7 +737,7 @@ const wayTo = (a: number, b: number) => { const p = sheetOf(S.q, S.r), [x, y] = 
 // Every sheet not charted yet: first the continent's own, then the coasts and sea around it, and those nearest k first.
 function missing(k: string) {
   const [a, b] = unkey(k), out: Spot[] = [], far = (p: Spot) => Math.hypot(p[0] - a, p[1] - b) + (onContinent(...p) ? 0 : 99);
-  for (let y = FRAME.y0 - 1; y <= FRAME.y1 + 1; y++) for (let x = FRAME.x0 - 1; x <= FRAME.x1 + 1; x++) if (!charted(x, y) && !jobs.includes(x + ',' + y)) out.push([x, y]);
+  for (let y = FRAME.y0 - 1; y <= FRAME.y1 + 1; y++) for (let x = FRAME.x0 - 1; x <= FRAME.x1 + 1; x++) if (!charted(x, y) && !jobs.includes(x + ',' + y) && ALL.includes(x + ',' + y)) out.push([x, y]);
   return out.sort((p, q) => far(p) - far(q)).map(p => p.join());
 }
 // One bar for all of the map: the sheets that are there, and how much there is of the next one.
@@ -748,7 +752,7 @@ const charting = new Charting(jobs, {
 }); ({ jobs } = charting);
 arrived = () => { gather(); label(); listPlaces(); whereabouts(); muster(); if (!moving) drawInfo(); }; // the rings have come as far as they can for now
 function retry() { void charting.retry(); if (!moving) drawInfo(); }
-function ask(k: string) { if (LIMIT(...unkey(k))) for (const o of [...planned ? coastsBefore(L, k, saved) : [], k]) charting.ask(o); }
+function ask(k: string) { if (ALL.includes(k)) for (const o of [...planned ? coastsBefore(L, k, saved) : [], k]) charting.ask(o); }
 // Six hexes from an unmapped edge is a day and a half on foot: time enough to have the next land ready.
 const scout = () => { for (const [a, b] of [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]]) ask(sheetOf(S.q + a, S.r + b).join()); };
 $('reroll').hidden = planned; // there is no wild land in a generated world
@@ -831,7 +835,9 @@ $('skis').checked = !!S.skis; $('skis').parentElement.hidden = BOOK.free || !BOO
 $('crew').checked = S.crew !== false; $('crew').parentElement.hidden = BOOK.free; $('crew').onchange = () => { S.crew = $('crew').checked ? undefined : false; save(); };
 
 /* ---------- camera ---------- */
-const span = () => { if (!SMALL) return { x: (FRAME.x0 + FRAME.x1) / 2 * COLS * HW, z: (FRAME.y0 + FRAME.y1) / 2 * ROWS * 75, w: FRAME.x1 - FRAME.x0 + 3, h: FRAME.y1 - FRAME.y0 + 3 }; const a = SHEETS.map(s => s.sx), b = SHEETS.map(s => s.sy), x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...b), z1 = Math.max(...b); return { x: (x0 + x1) / 2 * COLS * HW, z: (z0 + z1) / 2 * ROWS * 75, w: x1 - x0 + 1, h: z1 - z0 + 1 }; };
+const PART = shards || ATLAS.some(m => 'plan' in m && m.plan.hexes.some(h => !lies(h.q, h.r))) ? ATLAS.flatMap(m => 'plan' in m ? m.plan.hexes : []).filter(h => h.t !== 'water' && lies(h.q, h.r)).map(h => hexCentre(h.q, h.r)) : null;
+const PARTLY = PART && (() => { const [a, b] = [0, 1].map(i => PART.map(p => p[i])), x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...b), z1 = Math.max(...b); return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: (x1 - x0) / (COLS * HW) + .4, h: (z1 - z0) / (ROWS * 75) + .4 }; })(); // what is open of a world of shards
+const span = () => { if (PARTLY) return PARTLY; if (!SMALL) return { x: (FRAME.x0 + FRAME.x1) / 2 * COLS * HW, z: (FRAME.y0 + FRAME.y1) / 2 * ROWS * 75, w: FRAME.x1 - FRAME.x0 + 3, h: FRAME.y1 - FRAME.y0 + 3 }; const a = SHEETS.map(s => s.sx), b = SHEETS.map(s => s.sy), x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...b), z1 = Math.max(...b); return { x: (x0 + x1) / 2 * COLS * HW, z: (z0 + z1) / 2 * ROWS * 75, w: x1 - x0 + 1, h: z1 - z0 + 1 }; };
 const farOff = (sheets: number) => clamp(2330 / Math.min(1, camera.aspect * .8) * sheets, 1500, 4900 * sheets), wholeD = () => { const b = span(); return farOff(Math.max(b.w, b.h)); };
 const fly = (x: number, z: number, d: number) => { const g = cam.goal; g.x = x; g.z = z; g.d = d; g.tilt = d < 700 ? .72 : .9; };
 const vast = () => Math.max(1, town.half / 209); // how much larger the open town is than a village
@@ -845,7 +851,7 @@ const cast = (cx: number, cy: number) => { ray.setFromCamera(V2.set(cx / vw * 2 
 const onPlane = (cx: number, cy: number) => cast(cx, cy).intersectPlane(plane, new THREE.Vector3());
 function hexUnder(cx: number, cy: number, beyond?: boolean): Spot | undefined { // march the ray down until it meets the ground
   const { origin: o, direction: d } = cast(cx, cy); if (d.y > -.01) return null; let t = Math.max(0, (150 - o.y) / d.y); const by = Math.max(4, cam.d / 550);
-  for (let i = 0; i < 900; i++, t += by) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = hexAt(x, z); if (exists(...h)) { if (y <= (hidden(...h) ? 2 : standY(x, z)) + .1) return h; } else if (y < 0) { const k = sheetOf(...h); return beyond && (there(...h) || !charted(...k) && beside(...k)) && LIMIT(...k) ? h : null; } } return null;
+  for (let i = 0; i < 900; i++, t += by) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = hexAt(x, z); if (exists(...h)) { if (y <= (hidden(...h) ? 2 : standY(x, z)) + .1) return h; } else if (y < 0) { const k = sheetOf(...h); return beyond && lies(...h) && (there(...h) || !charted(...k) && beside(...k)) && LIMIT(...k) ? h : null; } } return null;
 }
 const ptr = new Map<number, [number, number]>(); let moved = 0, pinch: number[] = null, hover: [number, number] | null = null;
 view.addEventListener('contextmenu', e => e.preventDefault());
@@ -984,11 +990,16 @@ async function picture() {
 }
 // Somebody else moves the party: no time goes by, and Undo takes it back.
 function go(q: number, r: number) {
-  if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h)); arrived(); } // it does not wait for its ring
-  if (!exists(q, r)) return 'Nobody has charted that land yet.';
+  if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h && lies(h.q, h.r))); arrived(); } // it does not wait for its ring
+  if (!lies(q, r)) return SHUT; if (!exists(q, r)) return 'Nobody has charted that land yet.';
   if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
+// A world of shards: the GM opens one more beside the party, and the map begins again with it.
+if (shards) {
+  const b = $('shard'), box = $('rose'), shutRose = () => { box.hidden = true; b.ariaExpanded = 'false'; }; b.hidden = false; b.onclick = () => { if (!box.hidden) { shutRose(); return; } if (moving || busy) return; box.hidden = false; b.ariaExpanded = 'true'; askWay(box, { ...shards, add: (at, way) => { if (moving || busy) return; save(); shards.add(at, way); } }, [S.q, S.r], () => { shutRose(); b.focus(); }); box.scrollIntoView({ block: 'nearest' }); };
+  box.onkeydown = e => { if (e.key === 'Escape') { shutRose(); b.focus(); e.stopPropagation(); } }; drawnRose = () => { (b as HTMLButtonElement).disabled = moving; if (moving || !box.hidden) shutRose(); };
+}
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : icy(q, r) ? 'Frozen water' : wet(q, r) ? 'Open water' : 'Wild lands');
 const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 

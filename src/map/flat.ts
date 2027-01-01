@@ -1,8 +1,9 @@
 // A generated world as a flat map: drawn straight from its chart, hex by hex, without the 3D land and in a second or two. It is what the page shows while a world is made,
 // and the picture of its Atlas scene. In the scene it lies exactly under the same hexes as the 3D map (flatOf in bridge.ts), so one can take the other's place.
-import { HW, OX, OY, curve, hash, key, latticeOf, mix } from '../generator/hex';
+import { COLS, HW, OX, OY, ROWS, curve, hash, key, latticeOf, mix } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
 import { charted, type Chart } from '../generator/chart';
+import { openIn } from '../generator/shards';
 import { REALMS } from '../generator/world';
 import type { Hex } from '../generator/types';
 import STYLES from '../data/styles.json';
@@ -62,11 +63,12 @@ function mouth(g: Pen, x: number, y: number) { g.lineWidth = 1.6; g.strokeStyle 
 
 /** Draws the whole world into a context that counts in the land's own units, with north at the top. fine: large enough for names and numbers. breath: awaited now and then, so that the page can go on meanwhile. */
 async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void> | undefined | void) {
-  const L = latticeOf(C), hexes = charted(C), of = new Map(hexes.map(h => [key(h.q, h.r), h])), P = hexes.map(h => L.toMap(...L.hexCentre(h.q, h.r))), dry = (h?: Hex) => !!h && h.t !== 'water', sides = new Map<Hex, Point[][]>(); g.lineJoin = g.lineCap = 'round';
-  for (const h of hexes) if (dry(h)) sides.set(h, outline(L, h.q, h.r)); await breath();
+  const L = latticeOf(C), hexes = charted(C), of = new Map(hexes.map(h => [key(h.q, h.r), h])), P = hexes.map(h => L.toMap(...L.hexCentre(h.q, h.r))), dry = (h?: Hex) => !!h && h.t !== 'water', sides = new Map<Hex, Point[][]>(), lies = openIn(C), on = (h: Hex) => lies(h.q, h.r); g.lineJoin = g.lineCap = 'round';
+  for (const h of hexes) if (dry(h) && on(h)) sides.set(h, outline(L, h.q, h.r)); await breath();
   // the coast: the sides that land has in common with water, lighter shallows round it
   const coast = new Path2D(), beside = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]]; // the neighbour across each side, from the land's own east on clockwise
-  for (const [h, s] of sides) s.forEach((side, n) => { const [a, b] = beside[n], r = h.r + b, q = b ? h.q + a - .5 + L.odd(h.r) : h.q + a; if (dry(of.get(key(q, r)))) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
+  const across = (q: number, r: number, n: number): [number, number] => { const [a, b] = beside[n]; return [b ? q + a - .5 + L.odd(r) : q + a, r + b]; };
+  for (const [h, s] of sides) s.forEach((side, n) => { const [q, r] = across(h.q, h.r, n); if (dry(of.get(key(q, r))) || !lies(q, r)) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
   for (const [w, c] of [[150, '#87a3b9'], [96, '#93afc2'], [46, '#a6c0cd']] as const) { g.lineWidth = w; g.strokeStyle = c; g.stroke(coast); await breath(); }
   g.strokeStyle = '#ffffff3a'; g.lineWidth = 1.6; for (const [i, h] of hexes.entries()) if (!dry(h) && hash(h.q, h.r, 41) < .3) { const x = P[i][0] + (hash(h.q, h.r, 42) - .5) * 34, z = P[i][1] + (hash(h.q, h.r, 43) - .5) * 30; g.beginPath(); g.moveTo(x - 12, z); g.quadraticCurveTo(x - 6, z - 6, x, z); g.quadraticCurveTo(x + 6, z - 6, x + 12, z); g.stroke(); }
   g.lineWidth = 1.5; for (const [h, s] of sides) { g.beginPath(); for (const side of s) for (const p of side) g.lineTo(...p); g.closePath(); g.fillStyle = g.strokeStyle = groundOf(h); g.fill(); g.stroke(); await breath(); }
@@ -82,7 +84,7 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
 
   // what grows and stands, from the north down, so that the nearer covers the farther
   for (const [i, h] of [...hexes.entries()].sort((a, b) => P[a[0]][1] - P[b[0]][1])) {
-    if (!dry(h)) continue; await breath(); const [x, z] = P[i], S = styleOf(h), v = (n: number) => hash(h.q, h.r, n), built = !!(h.town || h.danger), room = built ? 25 : 0; g.strokeStyle = INK; g.lineWidth = 1;
+    if (!dry(h) || !on(h)) continue; await breath(); const [x, z] = P[i], S = styleOf(h), v = (n: number) => hash(h.q, h.r, n), built = !!(h.town || h.danger), room = built ? 25 : 0; g.strokeStyle = INK; g.lineWidth = 1;
     if (h.t === 'mountain') { const snow = (REALMS[h.land]?.snow ?? 0) > 0 || v(60) > .72, rock = toned(S.rock, '#6f675c', .3); g.lineWidth = 1.5; if (!built) { peak(g, x - 19 + v(61) * 6, z + 3, .74 + v(62) * .2, v(63) - .5, rock, false); peak(g, x + 20 - v(64) * 6, z + 8, .7 + v(65) * .22, v(66) - .5, rock, false); peak(g, x - 2 + (v(67) - .5) * 10, z + 25, 1.12 + v(68) * .24, v(69) - .5, rock, snow); } else { peak(g, x - 28, z + 2, .5, 0, rock, snow); peak(g, x + 28, z + 2, .5, 0, rock, snow); } continue; }
     if (h.t.startsWith('forest')) {
       const c = toned(h.t === 'forest-light' ? S.light[0] : S.dark[0], '#2c3a26', h.t === 'forest-light' ? .08 : .16), spots: Point[] = []; for (let n = 0; n < 34 && spots.length < 12; n++) { const a = v(70 + n) * Math.PI * 2, d = Math.sqrt(v(100 + n)) * 38, p: Point = [x + Math.cos(a) * d, z + Math.sin(a) * d + 6]; if (d < room || !clear(p[0], p[1] - 4, 9) || spots.some(o => Math.hypot(o[0] - p[0], (o[1] - p[1]) * 1.4) < 12)) continue; spots.push(p); }
@@ -93,15 +95,25 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
       if (h.t === 'desert') { g.moveTo(a - 9, b); g.quadraticCurveTo(a - 1, b - 8, a + 9, b + 1); } else { if (h.t === 'swamp') { g.moveTo(a - 8, b + 1); g.lineTo(a + 8, b + 1); } for (const d of [-3.5, 0, 3.5]) { g.moveTo(a + d * .5, b); g.lineTo(a + d, b - (h.t === 'swamp' ? 8 : 5)); } } g.stroke();
     }
   }
-  for (const [i, h] of hexes.entries()) { if (h.town) settled(g, ...P[i], h.town.type); else if (h.danger) mouth(g, ...P[i]); } await breath(); if (!fine) return;
+  for (const [i, h] of hexes.entries()) if (on(h)) { if (h.town) settled(g, ...P[i], h.town.type); else if (h.danger) mouth(g, ...P[i]); } await breath(); if (C.open) await blank(g, L, lies, across, breath); if (!fine) return;
 
   // numbers, as on the 3D map, and names. A region's name makes way for those of the places in it.
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) g.fillText(L.num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) if (on(h)) g.fillText(L.num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
   const taken: number[][] = [], boxed = (t: string, x: number, y: number, size: number) => { const w = g.measureText(t).width / 2 + 4; return [x - w, y - size * .6, x + w, y + size * .6]; }, free = (b: number[]) => !taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
   const write = (t: string, size: number, gap: number, places: Point[], colour = PAPER, rim = '#3f4330') => { g.font = `${size}px ${HAND}`; g.letterSpacing = gap + 'px'; const [x, y] = places.find(p => free(boxed(t, ...p, size))) ?? places[0]; taken.push(boxed(t, x, y, size)); g.lineWidth = size / 4; g.strokeStyle = rim; g.fillStyle = colour; g.strokeText(t, x, y); g.fillText(t, x, y); g.letterSpacing = '0px'; };
-  const places = hexes.flatMap((h, i) => h.town || h.danger ? [{ h, at: P[i] }] : []); for (const { at: [x, y] } of places) taken.push([x - 26, y - 24, x + 26, y + 20]);
+  const places = hexes.flatMap((h, i) => (h.town || h.danger) && on(h) ? [{ h, at: P[i] }] : []); for (const { at: [x, y] } of places) taken.push([x - 26, y - 24, x + 26, y + 20]);
   for (const kind of ['city', 'town', 'village', 'danger']) for (const { h, at: [x, y] } of places) if ((h.town?.type ?? 'danger') === kind) { const size = kind === 'city' ? 27 : kind === 'town' ? 21 : 18, down = kind === 'city' ? 40 : 34; write((h.town ?? h.danger).name, size, 0, [[x, y + down], [x, y - down - 6], [x, y + down + size]], kind === 'danger' ? '#f3dcd4' : PAPER, kind === 'danger' ? '#5c1f18' : '#3f4330'); }
-  for (const [name, patch] of C.regions) { const mx = patch.reduce((s, i) => s + P[i][0], 0) / patch.length, mz = patch.reduce((s, i) => s + P[i][1], 0) / patch.length, near = patch.map(i => P[i]).sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz)); write(name, patch.length > 40 ? 34 : 27, 5, near.slice(0, 40).map(([x, z]): Point => [x, z])); await breath(); }
+  for (const [name, whole] of C.regions) { const patch = whole.filter(i => on(hexes[i])); if (patch.length < Math.min(4, whole.length)) continue; const mx = patch.reduce((s, i) => s + P[i][0], 0) / patch.length, mz = patch.reduce((s, i) => s + P[i][1], 0) / patch.length, near = patch.map(i => P[i]).sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz)); write(name, patch.length > 40 ? 34 : 27, 5, near.slice(0, 40).map(([x, z]): Point => [x, z])); await breath(); }
+}
+
+/** Lays blank paper over all that is not open. What was drawn there before, such as the rest of a river, is gone from the picture, and where it ends there is a line that is no coast. */
+async function blank(g: Pen, L: Lattice, lies: (q: number, r: number) => boolean, across: (q: number, r: number, n: number) => [number, number], breath: () => Promise<void> | undefined | void) {
+  const { x0, y0, x1, y1 } = L.frame, end = new Path2D(), shut = new Path2D(); // one shape, or the sea would show through the seams of a small picture
+  for (let r = y0 * ROWS - 1; r <= (y1 + 1) * ROWS; r++) for (let q = x0 * COLS - 1; q <= (x1 + 1) * COLS; q++) { // one hex further than there are: half of some lies in the picture
+    if (lies(q, r)) continue; const s = outline(L, q, r); s.flat().forEach((p, i) => shut[i ? 'lineTo' : 'moveTo'](...p)); shut.closePath();
+    s.forEach((side, n) => { if (lies(...across(q, r, n))) side.forEach((p, i) => end[i ? 'lineTo' : 'moveTo'](...p)); }); await breath();
+  }
+  g.fillStyle = g.strokeStyle = PAPER; g.lineWidth = 2; g.fill(shut); g.stroke(shut); g.lineWidth = 3; g.strokeStyle = '#b3a782'; g.stroke(end);
 }
 
 /** The markers players may see, over the flat map of a world like this. */

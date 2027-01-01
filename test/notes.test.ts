@@ -40,7 +40,7 @@ it('an empty hex takes monsters off the map without a word', async () => {
 
 // A vault of several notes, by path, and what the GM has set.
 async function shelf(files: Record<string, Record<string, any>>, set: Partial<Ways> = {}, saved: Partial<Book> = {}) {
-  const { TFile } = await import('obsidian'), notes = Object.keys(files).map(p => new (TFile as any)(p)), on: Record<string, (...a: any[]) => void> = {}, book: Book = { following: '', parties: {}, ...saved }, ways = { grid: POINTY, folder: FOLDER, rules: RULES, unit: 'mi', ...set } as { -readonly [K in keyof Ways]: Ways[K] };
+  const { TFile } = await import('obsidian'), notes = Object.keys(files).map(p => new (TFile as any)(p)), on: Record<string, (...a: any[]) => void> = {}, book: Book = { following: '', parties: {}, ...saved }, ways = { grid: POINTY, lies: () => true, folder: FOLDER, rules: RULES, unit: 'mi', ...set } as { -readonly [K in keyof Ways]: Ways[K] };
   const hear = (what: string, f: () => void) => { on[what] = f; }, props = new Map(notes.map(f => [f, files[f.path]])), find = (p: string) => notes.find(f => f.path === p) ?? null, app = {
     vault: { on: hear, getMarkdownFiles: () => notes, getFileByPath: find }, workspace: { onLayoutReady: (f: () => void) => f() },
     metadataCache: { on: hear, getFileCache: (f: any) => ({ frontmatter: props.get(f) }), getFirstLinkpathDest: (): null => null, fileToLinktext: (f: any) => f.basename }, fileManager: { processFrontMatter: async (f: any, change: (p: any) => void) => change(props.get(f)) },
