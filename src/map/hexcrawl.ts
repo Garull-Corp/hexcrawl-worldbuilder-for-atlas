@@ -13,8 +13,10 @@ import { Charting } from './charting';
 import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sheetsOpen } from './rings';
 import { askWay } from './rose';
 import { camped, clock, daylight, hours as inHours, idled, longTold, spanAt, spell, stamina, worn, type Walk } from './clock';
+import { lightOf } from './daylight';
 import { skyDial } from './dial';
-import { stripOf } from './strip';
+import { staminaBar } from './strip';
+import { middle, placesMenu } from './places';
 import { perch, type Rect, type Side } from './perch';
 import { dot } from './dots';
 import { banner } from './ribbon';
@@ -357,7 +359,7 @@ const SURFACE = { id: 'thing', head: 'varying float vSkin,vRise;' + DRESS_V + DR
   normal=normalize((viewMatrix*vec4(dress(normalize(cross(dFdx(vP),dFdy(vP))),vP,vSeed,kind,1.,1.1,diffuseColor.rgb),0.)).xyz); if(kind<${BARK}.) diffuseColor.rgb*=mix(.6,1.12,smoothstep(.1,.85,vRise)); }`]] };
 const built = (k: string) => /^(box|roof|cyl|tip|pyr)$/.test(k), objMat = ['', BUILT].map(o => material({ vertexColors: true, flatShading: true }, THINGS, SURFACE, o)), objDepth = ['', BUILT].map(o => depthMat(THINGS, o)), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), CO = new THREE.Color();
 /* ---------- adding a sheet to the world ---------- */
-const centroid = (g: Named) => { const p = g.keys.map(k => hexCentre(...unkey(k))), m = [0, 1].map(j => p.reduce((s, v) => s + v[j], 0) / p.length); return p.sort((a, b) => Math.hypot(a[0] - m[0], a[1] - m[1]) - Math.hypot(b[0] - m[0], b[1] - m[1]))[0]; };
+const centroid = (g: Named) => middle(L, g.keys.map(unkey));
 function tinge(h: Hex) { // the banks of a molten lake reach into the hexes around it, so those count as molten too
   const i = slot(h.q, h.r) * 2, near = h.t === 'water' ? [] : neighbours(h.q, h.r).map(n => LAND.get(key(...n))), hot = h.molten || near.some(n => n?.molten) && !near.some(n => n?.t === 'water' && !n.molten);
   const c = hot ? '#f24e18' : h.land ? STYLES[h.land].water : '#5a7690'; tintData.set([1, 3, 5].map(j => parseInt(c.slice(j, j + 2), 16)), i); tintData[i + 3] = hot ? 255 : h.land && h.land !== 'lava' ? 115 : 0; tintTex.needsUpdate = true;
@@ -525,7 +527,7 @@ vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k
 let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
   const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(L, fronts, x, z, BOOK, moving ? '' : footing(S, icy, BOOK)) : null, f = o?.front ?? null; sign = f;
-  dial.weather(o?.over ? nameOf(f) : S.weather && clouded(fronts, x, z) ? 'Clouds' : 'Clear', phone());
+  dial.weather(o?.looks ?? 'Clear', phone());
   const text = o ? `${o.words} ${o.effect}`.trim() : '';
   if (el.title !== text) { el.title = text; $('omen').textContent = text; } el.setAttribute('aria-disabled', String(!f));
 }
@@ -542,17 +544,8 @@ function kindle() {
 
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
-const DAY: [number, string, number, string, string, number, string][] = [ // hour, sun colour, strength, sky, ground bounce, sky strength, backdrop
-  [0, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a'], [5, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#2c3850'], [6.5, '#ffb37a', 2.0, '#b7a9b8', '#6b5a4a', 1.25, '#8f8794'], [8, '#ffe8c6', 3.3, '#cfdcec', '#9b8763', 1.45, '#8ba0b3'], [12, '#fff3dc', 3.5, '#dbe6f2', '#a8956e', 1.6, '#93a8ba'], [16, '#ffe2b0', 3.3, '#d3dbe6', '#9b8763', 1.45, '#8fa1b1'], [18.5, '#ff9a5c', 2.3, '#c3a5a8', '#6b5a4a', 1.2, '#a08a8c'], [20, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#33405a'], [24, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a']];
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), { sunup, sundown } = hours, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours);
-// Takes the full clock, days and all, and stretches that day onto the table above, where night ends at 5 and falls at 20.
-function skyAt(time: number): Daylight {
-  const d = Math.floor(time / 24), h = time - d * 24, P = [[0, 0], [sunup(d), 5], [sunup(d) + 1.4, 6.5], [12, 12], [sundown(d) - 2, 18], [sundown(d), 20], [24, 24]], n = P.findIndex(p => p[0] > h), [u, v] = [P[n - 1], P[n]];
-  const hour = mix(u[1], v[1], (h - u[0]) / (v[0] - u[0])), i = DAY.findIndex(d => d[0] > hour), a = DAY[i - 1], b = DAY[i], t = (hour - a[0]) / (b[0] - a[0]), c = (k: 1 | 3 | 4 | 6) => new THREE.Color(a[k]).lerp(new THREE.Color(b[k]), t);
-  const day = hour > 5.7 && hour < 19.4, p = day ? (hour - 5.7) / 13.7 : .3, az = mix(.42, -3.56, p), up = day ? .34 + .62 * Math.sin(p * Math.PI) : .75;
-  return { sun: c(1), power: mix(a[2], b[2], t), sky: c(3), ground: c(4), fill: mix(a[5], b[5], t), back: c(6), night: 1 - clamp((hour - 5.2) / 1.4) * clamp((20 - hour) / 1.4), dir: new THREE.Vector3(Math.cos(az) * Math.cos(up), Math.sin(up), -Math.abs(Math.sin(az)) * Math.cos(up) * .8 - .12).normalize() };
-}
+const hours = daylight(S.sky), { sunup, sundown } = hours, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = lightOf(hours);
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
@@ -629,9 +622,7 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 
 /* ---------- panels ---------- */
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
-let vigor = 1; // how much of its stamina the party has left, as the bar shows it
-const strip = () => { const s = stripOf(vigor, phone()), svg = $('stamina').querySelector('svg'); svg.setAttribute('width', String(s.width)); svg.setAttribute('height', String(s.height)); for (const [k, d] of [['bed', s.rim], ['left', s.left], ['marks', s.marks], ['end', s.end], ['rim', s.rim]]) svg.querySelector('.' + k).setAttribute('d', d); };
-const drain = (walked = S.walked) => { const none = worn({ walked }, BOOK); vigor = none ? 0 : stamina({ walked }, BOOK); root.classList.toggle('worn', none); const el = $('stamina'), v = Math.round(vigor * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? 'Worn out' : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; strip(); };
+const vigor = staminaBar(root), drain = (walked = S.walked) => vigor(worn({ walked }, BOOK) ? 0 : stamina({ walked }, BOOK), worn({ walked }, BOOK), phone());
 // Three buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
 const MENUS = { mode: 'ways', rest: 'rests', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'places'] as const;
 // On a phone the places and the tools stand on their own, and in a town the tools are in the bar that is there.
@@ -711,11 +702,10 @@ const kindName = (s: Site) => s.kind === 'danger' ? 'Dungeon' : s.kind[0].toUppe
 let places: Listed[] = [];
 const gather = () => { for (const g of REGIONS) g.c ||= centroid(g); const by = (a: Listed, b: Listed) => a[0] < b[0] ? -1 : 1; places = [...(SHEETS.length > 1 ? DRAWN.flatMap((m): Listed[] => { const [a, b] = m.at || [0, 0], s = SHEETS.find(s => s.sx === a && s.sy === b); return s ? [[m.name, 'Map', s.ox, s.oz, 2050, null, s.hexes.map(h => key(h.q, h.r))]] : []; }) : []), ...SITES.map((s): Listed => [s.name, kindName(s), s.x, s.z, 430, [s.q, s.r]]).sort(by), ...REGIONS.map((g): Listed => [g.name, 'Region', ...g.c as Point, 900 + g.keys.length * 3, null, g.keys]).sort(by)]; };
 gather();
-const GROUPS = { Cities: 'City', Towns: 'Town', Villages: 'Village', 'Points of interest': 'Dungeon', Regions: 'Region', Maps: 'Map' };
 const listPlaces = () => {
   const el: HTMLElement = $('groups'), on = places.map(p => !(p[5] ? unseen(...p[5]) : p[6].filter(k => !unseen(...unkey(k))).length < 3)), is = on.map((v, i) => v ? places[i][0] : '').join('|'); if (el.dataset.on === is) return; el.dataset.on = is;
   const open = new Set([...el.querySelectorAll<HTMLElement>('details[open]')].map(d => d.dataset.group));
-  fill(el, Object.entries(GROUPS).map(([name, kind]) => { const own = places.map((p, i): [Listed, number] => [p, i]).filter(([p, i]) => on[i] && p[1] === kind); return own.length ? `<details data-group="${name}" ${open.has(name) ? 'open' : ''}><summary>${name}<span>${own.length}</span></summary><ul>${own.map(([p, i]) => `<li><button data-i="${i}">${esc(p[0])}${kind === 'Dungeon' ? `<span>${kind}</span>` : ''}</button></li>`).join('')}</ul></details>` : ''; }).join(''));
+  fill(el, placesMenu(places.flatMap(([name, kind], i) => on[i] ? [{ name, kind, i }] : []), open));
 };
 $('groups').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const [, , x, z, d, h] = places[b.dataset.i as unknown as number]; fold(); shut(); fly(x, z, d); if (h) { sel = h; drawInfo(); } };
 
@@ -1006,7 +996,7 @@ const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s
 const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
-const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); arrange(); strip(); surveyed = 0; banded = ''; title(town ? town.name : realm); omen(); measure(); };
+const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); arrange(); drain(); surveyed = 0; banded = ''; title(town ? town.name : realm); omen(); measure(); };
 const watch = new ResizeObserver(size); watch.observe(root); end.addEventListener('abort', () => { watch.disconnect(); above?.free(); meter.free(); renderer.dispose(); renderer.forceContextLoss(); }); size(); layer(); settle(); drawInfo(); if (bridge?.near) fly(pawn.position.x, pawn.position.z, 900); else from(pawn.position.x, pawn.position.z, farOff(1)); Object.assign(cam, cam.goal); // the map opens at rest over the party, and nearer to it when it takes over from a flat one
 for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = hidden(h.q, h.r) ? 255 : 0; fogTex.needsUpdate = true;
 let last = performance.now(), beat = 0;

@@ -92,6 +92,7 @@ describe('the words', () => {
     const o = omenOf(POINTY, [front({})], 0, 0, RULES); expect(o.words).toBe('Storm over the party.'); expect(o.effect).toBe(RULES.skies.Storm); expect(omenOf(POINTY, [front({})], 0, 0, { ...RULES, effects: false }).effect).toBe('');
     expect(omenOf(POINTY, [front({ x: -560, vx: 50 })], 0, 0).words).toBe('Storm 5 hexes west. Coming this way, about 8 h off.'); expect(omenOf(POINTY, [front({ x: -560, vz: 50 })], 0, 0).words).toBe('Storm 5 hexes west. Heading south, passing by.'); expect(omenOf(POINTY, [], 0, 0)).toMatchObject({ front: null, words: 'No bad weather in sight.' });
   });
+  it('say what the dial shows: the weather over the party, and not what is only coming', () => { expect(omenOf(POINTY, [front({})], 0, 0).looks).toBe('Storm'); expect(omenOf(POINTY, [front({ x: -560, vx: 50 })], 0, 0).looks).toBe('Clear'); expect(omenOf(POINTY, [], 0, 0).looks).toBe('Clear'); });
   it('give no hours and no way for one that wanders', () => { expect(omenOf(POINTY, [front({ x: -560, vx: 50, wanders: true })], 0, 0).words).toBe('Storm 5 hexes west. It wanders, and nobody can tell where to.'); });
   it('tell a party on the ice how long it holds', () => {
     const S = { q: 0, r: 0, t: 10, mode: 'foot', ice: true }, until = (h: number) => (_q: number, _r: number, t: number) => t < h; expect(footing(S, until(99))).toBe('The party stands on ice.'); expect(footing(S, until(15))).toMatch(/cracking/); expect(footing(S, until(5))).toMatch(/broken up/);

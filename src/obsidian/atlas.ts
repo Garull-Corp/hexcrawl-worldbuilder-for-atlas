@@ -191,8 +191,8 @@ export class AtlasScenes {
     this.lift(); if (k.explored !== this.sight()) void this.queue(() => this.repaint());
   }
 
-  /** The party's clock lies over the flat map of a generated world, and nowhere else. */
-  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, grid, rules, encounters, shards); }
+  /** The sky dial and the party's bar lie over the flat map of a generated world, and nowhere else. */
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, look: (x, z) => this.look(x, z) }); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */
@@ -206,7 +206,7 @@ export class AtlasScenes {
     const key = this.keyAt(path), now = this.notes.followed()?.id ?? ''; if (key == null || worldIn(key) !== this.world || partyIn(key) !== now || this.tabs.blank) return null;
     if (this.live && (this.live.map.party?.id ?? '') === now) return this.live.map.state(); const { state, view } = (now ? this.notes.journey() : this.tabs.own()).read(); return state && { ...view, ...state };
   }
-  /** Goes to the weather that the line under the buttons speaks of. */
+  /** Brings a spot of the world into view: a place, or the weather that the dial speaks of. */
   private look(x: number, z: number) { try { this.renderer.getViewportInstance().moveCenter(...flatOf(this.tabs.grid).to(x, z)); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be moved', e); } }
 
   /* ---------- the other parties, and what a token is to the players ---------- */
@@ -345,26 +345,29 @@ export class AtlasScenes {
   /** Under the map nothing of Atlas takes the mouse or a key, except its scene tabs: they lie above it, for they are the way to another scene, and what the map has at its top makes room. An Atlas without them is covered whole. */
   private build(host: NonNullable<Awaited<ReturnType<Atlas['views']['overlayHost']>>>, view: HTMLElement) {
     const el = host.el.createDiv({ cls: 'hexcrawl-stage' }), map = el.createDiv({ cls: 'hexcrawl-tab' }), flip = el.createDiv({ cls: 'hexcrawl-flip', attr: { role: 'group', 'aria-label': 'Show the map in' } }), store = this.store; let grid = store?.getState().grid, ground = store?.getState().background;
-    const words = flip.createEl('button', { cls: 'hexcrawl-omen', attr: { type: 'button', 'aria-live': 'polite' } }); words.hide(); // in 3D the sky dial says it
-    const omen = (o: Omen | null) => { const f = o?.front; words.setText(o?.words ?? ''); words.title = [o?.effect, f && 'Show it on the map'].filter(Boolean).join('\n'); words.toggleClass('is-there', !!f); words.onclick = f ? () => this.look(f.x, f.z) : null; words.toggle(!!o && !this.solid); };
-    const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => { b.setAttribute('aria-pressed', String(!!i === solid)); b.toggle(!this.plain); }); flip.toggleClass('alone', this.plain); flip.setAttribute('aria-label', this.plain ? 'Weather' : 'Show the map in'); words.toggle(!solid && !!words.textContent); below(); };
+    const words = flip.createEl('button', { cls: 'hexcrawl-omen', attr: { type: 'button', 'aria-live': 'polite' } }); words.hide(); // the sky dial says it where there is one: in 3D, and over the flat map of a generated world
+    const line = () => words.toggle(!this.solid && !clock.on && !!words.textContent);
+    const omen = (o: Omen | null) => { const f = o?.front; words.setText(o?.words ?? ''); words.title = [o?.effect, f && 'Show it on the map'].filter(Boolean).join('\n'); words.toggleClass('is-there', !!f); words.onclick = f ? () => this.look(f.x, f.z) : null; clock.omen(o); line(); };
+    const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => { b.setAttribute('aria-pressed', String(!!i === solid)); b.toggle(!this.plain); }); flip.toggleClass('alone', this.plain); line(); below(); };
     const unwatch = store?.subscribe(() => { const { grid: now, background } = store.getState(); if (background !== ground) { ground = background; window.setTimeout(() => this.renew(), 0); } if (now === grid) return; const other = now?.type !== grid?.type; grid = now; this.rule(); if (other) window.setTimeout(() => this.hold(), 0); }) ?? (() => {});
     const hush = createDiv({ attr: { inert: '', hidden: '' } }); let bar: HTMLElement | null = null; // Atlas runs no key of its own while something inert lies right in its leaf
     const room = () => { if (bar) el.style.setProperty('--head', `${Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`); }, sized = new ResizeObserver(room);
-    // The party's clock lies to the right of them, or where there is no room for that, below. In a world without 3D they are not there, and it has their place.
-    const beside = () => {
-      clock.el.toggleClass('phone', el.clientWidth <= 640 || el.clientHeight <= 480); const { bar } = clock; if (!bar) { flip.style.removeProperty('--under'); return; }
-      const all = el.getBoundingClientRect(), at = flip.getBoundingClientRect(), w = bar.offsetWidth, alone = flip.hasClass('alone'), gap = alone ? 0 : 6, room = !alone && all.right - at.right >= w + 20, left = at.left - all.left + at.width / 2 - w / 2;
-      bar.style.left = `${room ? at.right - all.left + 8 : Math.max(8, Math.min(left, all.width - w - 8))}px`; bar.style.top = `${room ? at.top - all.top : at.bottom - all.top + gap}px`;
-      flip.style.setProperty('--under', room ? '0px' : `${bar.offsetHeight + gap}px`); clock.el.style.setProperty('--from', `${at.top - all.top}px`);
-    };
-    const below = () => { const tabs = view.querySelector('.atlas-scene-tab-bar'); flip.style.top = `${Math.max(0, (tabs?.getBoundingClientRect().bottom ?? 0) - el.getBoundingClientRect().top) + 10}px`; flip.toggleClass('beside', el.clientWidth <= 1020 && !flip.hasClass('alone')); beside(); }, seen = new ResizeObserver(below); seen.observe(el); // the buttons keep their place in 2D and 3D
+    // The buttons keep their place in 2D and 3D. The dial lies below Atlas's scene tabs and the row that comes under them while the players have a window, and the bar above its button for playing online, or beside what that has opened.
+    let corners: (Element | null)[] = [], panel: HTMLElement | null = null;
+    const below = () => {
+      const all = el.getBoundingClientRect(), tabs = view.querySelector('.atlas-scene-tab-bar')?.getBoundingClientRect().bottom ?? 0, top = Math.max(0, tabs - all.top), small = el.clientWidth <= 640 || el.clientHeight <= 480;
+      const dock = view.querySelector<HTMLElement>('.atlas-online-dock'), at = dock?.getBoundingClientRect(), open = dock?.querySelector<HTMLElement>('.atlas-online-surface') ?? null, edge = open && at ? at.left - all.left + open.offsetWidth : 0, room = all.width - edge >= (small ? 560 : 400);
+      const start = view.querySelector('.atlas-top-bar-start'), head = Math.max(top, (start?.querySelector('.atlas-top-bar-start__below')?.getBoundingClientRect().bottom ?? 0) - all.top);
+      if (dock !== corners[0] || start !== corners[1]) { opened.disconnect(); corners = [dock, start]; for (const c of corners) if (c) opened.observe(c, { childList: true, subtree: true }); } if (open !== panel) { if (panel) seen.unobserve(panel); panel = open; if (open) seen.observe(open); }
+      flip.style.top = `${top + 10}px`; flip.toggleClass('corner', small); flip.toggleClass('beside', !small && el.clientWidth <= 1020);
+      const lift = at?.height ? Math.max(0, all.bottom - at.top) + (open && !room ? open.offsetHeight + 8 : 0) : 0; for (const [k, v] of [['head', head], ['lift', lift], ['aside', room ? edge : 0]] as const) clock.el.style.setProperty(`--${k}`, `${v}px`); clock.fit(small);
+    }, seen = new ResizeObserver(below), opened = new MutationObserver(below); seen.observe(el);
     const cover = (on: boolean) => {
       sized.disconnect(); bar = on ? view.querySelector<HTMLElement>('.atlas-scene-tab-bar') : null; view.toggleClass('hexcrawl-under', !!bar); host.setModal(on && !bar);
       if (bar) { host.el.after(hush); sized.observe(bar); room(); } else { hush.remove(); el.style.removeProperty('--head'); }
     };
-    const clock = new ClockBar(el, () => below());
-    this.stage = { el, map, tell, omen, clock, cover, unwatch: () => { seen.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
+    const clock = new ClockBar(el, () => { line(); below(); });
+    this.stage = { el, map, tell, omen, clock, cover, unwatch: () => { seen.disconnect(); opened.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
   }
   private strike() { const s = this.stage; this.stage = null; this.solid = false; this.inFront = ''; this.mounted?.dispose(); this.mounted = null; s?.unwatch(); s?.cover(false); s?.el.remove(); }
   private async show(solid: boolean) {

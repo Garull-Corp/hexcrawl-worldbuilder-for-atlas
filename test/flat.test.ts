@@ -51,6 +51,13 @@ describe.each(both)('the party on the flat map, with tops that are %s', async (_
   it('reaches every hex of the world, and none beyond it', () => {
     const { box, journey } = kept(null), map = flatMap(chart, journey, null, RULES); for (const h of [hexes[0], hexes.at(-1)!]) expect(map.go(h.q, h.r)).toBeNull(); const was = box.state; expect(map.go(500, 500)).toMatch(/no land/); expect(box.state).toEqual(was);
   });
+  it('lists the places it has explored, and a region once three of its hexes are', () => {
+    const town = hexes.find(h => h.town)!, dark = hexes.find(h => h.danger)!, [name, own] = chart.regions.find(([, of]) => of.length > 5)!, keys = own.slice(0, 3).map(i => key(hexes[i].q, hexes[i].r)), at = (seen: string[]) => flatMap(chart, kept({ ...setOut([town.q, town.r]), seen }).journey, null, RULES).places();
+    expect(at([key(town.q, town.r)])).toMatchObject([{ name: town.town!.name, kind: town.town!.type.replace(/^./, c => c.toUpperCase()), x: L.hexCentre(town.q, town.r)[0], z: L.hexCentre(town.q, town.r)[1] }]);
+    expect(at([key(dark.q, dark.r)])).toMatchObject([{ name: dark.danger!.name, kind: 'Dungeon' }]);
+    expect(at(keys.slice(0, 2)).some(p => p.kind === 'Region')).toBe(false); expect(at(keys).filter(p => p.kind === 'Region').map(p => p.name)).toEqual([name]);
+  });
+  it('names the place the party is in', () => { const town = hexes.find(h => h.town)!, map = flatMap(chart, kept(setOut([town.q, town.r])).journey, null, RULES); expect(map.told().place).toBe(town.town!.name); map.go(sea.q, sea.r); expect(map.told().place).toBe(map.where(sea.q, sea.r)); });
   it('keeps its way of travelling where there are no rules', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, { ...RULES, free: true }); map.go(sea.q, sea.r); expect(box.state!.mode).toBe('foot'); });
   it('goes on by the first that can, when its means of travel is off the list, and that is written down', () => {
     for (const [at, mode] of [[land, 'foot'], [sea, 'ship']] as const) { const { box, journey } = kept({ ...setOut([at.q, at.r]), mode: 'gone' }); flatMap(chart, journey, null, RULES); expect(box.state!.mode).toBe(mode); }

@@ -5,8 +5,8 @@ import { newWorld } from '../generator/world';
 import type { MapSheet, World } from '../generator/types';
 import { RULES, canGo, meansOf } from './rules';
 import type { Rules } from './rules';
-import { climateOf, effectOf, feltAt, frozen, nameOf, sighted, weather } from './weather';
-import type { Felt, Front, Ground } from './weather';
+import { climateOf, clouded, effectOf, feltAt, frozen, nameOf, sighted, weather } from './weather';
+import type { Felt, Front, Ground, Weathers } from './weather';
 
 /** Where the sea and the mountains lie, as the weather feels them: from afar, and with soft edges. Only what is known of the world from its start may count, or the weather would change as land is charted:
  *  of a generated world all of it, and of drawn maps those maps alone. Wild land between them counts as neither near the sea nor far from it. */
@@ -40,12 +40,12 @@ export function footing(S: { q: number; r: number; t: number; mode: string; ice?
   return !holds(S.q, S.r, S.t) ? 'The ice under the party has broken up.' : holds(S.q, S.r, S.t + WARNING) ? 'The party stands on ice.' : `The ice under the party is cracking. It will not hold for another ${WARNING} h.`;
 }
 
-/** What a party makes of the sky. front: the one over it or, if there is none, the one it sees coming. words: what is there, in a line. effect: what it does to those inside it. */
-export interface Omen { over: Felt | null; front: Front | null; words: string; effect: string }
+/** What a party makes of the sky. front: the one over it or, if there is none, the one it sees coming. words: what is there, in a line. effect: what it does to those inside it. looks: what the sky dial shows. */
+export interface Omen { looks: Weathers | 'Clear'; over: Felt | null; front: Front | null; words: string; effect: string }
 /** ice: what footing says. */
 export function omenOf(L: Lattice, fronts: Front[], x: number, z: number, rules: Pick<Rules, 'effects' | 'skies'> = RULES, ice = ''): Omen {
-  const told = (o: Omen): Omen => ice ? { ...o, words: `${o.words} ${ice}` } : o;
-  const over = feltAt(L, fronts, x, z); if (over) return told({ over, front: over.front, words: `${nameOf(over.front)} over the party.`, effect: effectOf(over.front, rules) });
+  const over = feltAt(L, fronts, x, z), looks = over ? nameOf(over.front) : clouded(fronts, x, z) ? 'Clouds' : 'Clear', told = (o: Omit<Omen, 'looks'>): Omen => ({ ...o, looks, words: [o.words, ice].filter(Boolean).join(' ') });
+  if (over) return told({ over, front: over.front, words: `${nameOf(over.front)} over the party.`, effect: effectOf(over.front, rules) });
   const s = sighted(L, fronts, x, z); if (!s) return told({ over, front: null, words: 'No bad weather in sight.', effect: '' }); const f = s.front;
   const goes = s.eta != null ? `Coming this way, about ${Math.max(1, Math.round(s.eta))} h off` : f.kind === 'ash' ? 'Circling the burning lands' : f.wanders ? 'It wanders, and nobody can tell where to' : f.kind === 'frost' ? 'It hardly moves' : `Heading ${s.to}, passing by`;
   return told({ over, front: f, words: `${nameOf(f)} ${s.hexes} hex${s.hexes > 1 ? 'es' : ''} ${s.from}. ${goes}.`, effect: '' });
