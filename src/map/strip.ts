@@ -1,4 +1,4 @@
-// The stamina bar: a strip right under the banner of the sky dial, along its lower edge. What is left fills it from the left, and on a large map marks like those of the minutes on a clock tell how much that is. Its paths, and no DOM.
+// The stamina bar: a strip right under the banner of the sky dial, along its lower edge. What is left fills it from the left, and on a large map marks like those of the minutes on a clock tell how much that is. Both maps have it, with the same markup around it.
 
 /** How wide the strip is; how high at its ends, with the part that the banner covers; the banner's edge over it, which begins and ends a little further out and rises in the middle; how many marks there are, which of them are long, and the two lengths. */
 interface Cut { width: number; high: number; out: number; rise: number; marks: number; long: number; size: [number, number] }
@@ -13,5 +13,14 @@ export function stripOf(level: number, small: boolean) {
   return {
     width, height: high, rim: upTo(width), left: k ? upTo(at) : '', end: k && k < 1 ? `M${n(at)} 0V${n(foot(at))}` : '',
     marks: Array.from({ length: Math.max(0, marks - 1) }, (_, i) => { const x = width * (i + 1) / marks; return `M${n(x)} ${n(foot(x))}v${-size[+((i + 1) % long === 0)]}`; }).join(''),
+  };
+}
+
+/** Finds the bar in this map, and returns what shows how much stamina is left, from 0 to 1. none: the party is worn out. */
+export function staminaBar(root: HTMLElement) {
+  const el = root.querySelector<HTMLElement>('#stamina'), svg = el.querySelector('svg');
+  return (level: number, none: boolean, small: boolean) => {
+    root.classList.toggle('worn', none); const s = stripOf(level, small), v = Math.round(level * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? 'Worn out' : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low';
+    svg.setAttribute('width', String(s.width)); svg.setAttribute('height', String(s.height)); for (const [k, d] of [['bed', s.rim], ['left', s.left], ['marks', s.marks], ['end', s.end], ['rim', s.rim]]) svg.querySelector('.' + k).setAttribute('d', d);
   };
 }

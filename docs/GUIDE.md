@@ -33,7 +33,7 @@ It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https
 Choose **Shard** in step 1 to begin with one region and add the others as the campaign goes on. All of a large world is made at once, but only its first shard is on the map. The rest is blank paper in 2D and is not there at all in 3D.
 
 - A shard is a realm with the sea around it. The first is the one where the journey begins. If that has fewer than 200 hexes of land, no city or fewer than two dungeons, neighboring realms are joined to it until it has them.
-- **Add shard** opens one more. In 2D the button is in the bar with the party's clock, in 3D in the GM panel. Players do not have it.
+- **Add shard** opens one more. In 2D the button is in the bar at the bottom left, in 3D in the GM panel. Players do not have it.
 - Choose a direction, seen from the realm the party is in. Only those with a shard to open are shown. If two lie the same way, the one with the longer border opens first, and the other after it.
 - When every realm beside the party's own is open, the directions count from all the open land. That is also how land across the sea is reached, so in the end every shard can be opened. Then the button is gone.
 - The plugin asks once more before it adds a shard, for it cannot be taken away again.
@@ -148,7 +148,7 @@ A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. Fo
 
 Atlas VTT and Atlas Online show flat maps only, so a generated world is one first. "Begin the journey" makes a scene of the whole world, and it opens in 2D, with all of Atlas at hand. At the table and online the players see that map and can move their token on it. "3D" lays the 3D map over it for the GM.
 
-- What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores. Undo in [the bar beside "2D" and "3D"](#time-in-2d) lays it back, Atlas's own undo does not. More of it can be laid or lifted with Atlas's fog tool.
+- What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores. Undo in [the bar at the bottom left](#time-in-2d) lays it back, Atlas's own undo does not. More of it can be laid or lifted with Atlas's fog tool.
 - The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party. The rest of the world [follows in rings](#how-the-3d-map-fills-in).
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
@@ -203,14 +203,15 @@ The first time the 3D map of a journey opens, it asks whether to keep the land o
 
 #### Time in 2D
 
-Beside "2D" and "3D" the GM has the party's clock: the day, the hour and the stamina left. Players do not see it, at the table or online.
+At the top left the GM has the same sky dial as in 3D: the day, the sun or the moon, the weather over the party, the name of the place, and the stamina left along the edge of the banner. Point at the dial for the exact hour and for what the weather does. At the bottom left is a bar with rests, places and Undo, and "Add shard" in [a world of shards](#a-world-that-grows-by-shards). Players see none of this, at the table or online.
 
-- "Rest" opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
+- The tent opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
 - A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
 - Moving the token takes no time and costs no stamina, unless you [have it counted](#travel-in-2d).
+- The pin lists the cities, towns, villages, dungeons and regions the party has explored. A press on one moves the view there, and the party stays where it is.
 - The arrow is Undo. It takes back the last rest, wait, journey or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
 - With free travel there is no stamina and nothing is met, but time can still pass.
-- Scenes of maps of your own do not have this bar. Time passes there in 3D.
+- Scenes of maps of your own have neither the dial nor this bar. Time passes there in 3D.
 
 #### Travel in 2D
 
@@ -406,7 +407,7 @@ A deep freeze is rare, wide and slow. It lasts for days, and the sky over it is 
 - On foot, ice counts as arctic land: for the pace, for the lines on the card of the hex and for encounters. Skis help.
 - Ships cannot sail through ice. One that is caught in it stays there until the thaw, or the party goes on by foot.
 - The ice goes from the rim inwards. A journey stops before a hex whose ice will not hold until the party gets there, and before a long rest on ice that will not last through it.
-- The dial, and the line in 2D, tell a party that stands on ice whether it holds. They warn when it will be gone within 8 hours.
+- The dial tells a party that stands on ice whether it holds, and so does the line in 2D on maps of your own. They warn when it will be gone within 8 hours.
 - If the ice breaks up under a party that stayed, nothing is done to the party: what happens is the GM's to say. It can still step onto land or ice beside it, change to a ship, or be moved by its token.
 - Storms and rain that cross a deep freeze bring snow. Molten rock never freezes, and burning and desert lands bring forth no freeze.
 - With "Weather" switched off there is no ice either.
@@ -416,7 +417,7 @@ A deep freeze is rare, wide and slow. It lasts for days, and the sky over it is 
 The [Atlas scene](#in-an-atlas-vtt-scene) shows the same weather, for maps of your own as well:
 
 - The same hexes are tinted and outlined in the same colors, on the floor below the grid and the tokens. Players see it only on hexes the party has explored, at the table and online. You see all of it.
-- A line under "2D" and "3D" tells you what is over the party, or what is coming and about when. Point at it to read what the weather does. A press goes to it on the map.
+- The sky dial shows it as in 3D. Point at it to read what is over the party, or what is coming and about when. A press goes to it on the map. Scenes of maps of your own have no dial: there a line under "2D" and "3D" says it.
 - It moves with the party's clock, when you [rest, wait](#time-in-2d) or [count a journey](#travel-in-2d) in 2D, and while you travel in 3D. Players who watch the 2D scene see it move.
 - "Moving weather in 2D", in the settings, is off at first. With it, Atlas lets its own rain, snow, sand, mist or embers move while the party stands in such weather. Atlas can only do that over the whole scene, not over a part of it. It leaves alone any weather you have set in Atlas yourself, and if you take its weather away, it stays away until other weather comes.
 - The tint is made of Atlas drawings. They are locked, they do not enter Atlas's undo, and your own drawings are left alone. A click on a tinted hex selects the tint, which does nothing, and a box to select tokens with has to begin on a hex without one. Moving the map with the right mouse button works everywhere.

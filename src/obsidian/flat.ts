@@ -7,6 +7,7 @@ import type { Hex, Spot } from '../generator/types';
 import { kindOf } from '../generator/world';
 import type { LiveMap } from '../map/bridge';
 import { footing, iceOver } from '../map/omen';
+import { middle } from '../map/places';
 import { MET, lateTold, pairsOf, savesTold, travels } from '../map/travel';
 import type { Trip } from '../map/travel';
 import type { Front } from '../map/weather';
@@ -18,12 +19,16 @@ import type { Encounters, Met, Onward } from '../party/encounters';
 import { back, setOut, stepOf } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 
-/** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with. way: what there is to say or to ask of a journey; the same object for as long as it is the same. */
-export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; way: Way | null }
+/** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with. place: where the party is. way: what there is to say or to ask of a journey; the same object for as long as it is the same. */
+export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; place: string; way: Way | null }
 /** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
 export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string } } | { saves: string } | { note: string };
+/** A place the party knows: its name, its kind, and where its middle lies in the world. */
+export interface Known { name: string; kind: string; x: number; z: number }
 export interface FlatMap extends LiveMap {
   told(): Told;
+  /** The places the party has explored, settlements and dungeons by name and then regions. */
+  places(): Known[];
   /** The party rests, or waits for so many hours. */
   rest(how: 'short' | 'long' | number): Promise<void>;
   /** The last move becomes a journey from where it began, and takes its time. rests: with a long rest whenever the party is worn out. */
@@ -44,7 +49,7 @@ export interface FlatMap extends LiveMap {
 
 /** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait, a journey or Undo has changed what is told. fronts: the weather of such a journey at some hour, none while it is switched off. */
 export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Rules, meets?: Pick<Encounters, 'checks' | 'roll'>, changed = () => {}, fronts: (S: State, t: number) => Front[] = () => []): FlatMap {
-  const { neighbours } = latticeOf(chart), all = charted(chart), lies = openIn(chart), hexes = new Map<string, Hex>(all.filter(h => lies(h.q, h.r)).map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
+  const L = latticeOf(chart), { neighbours } = L, all = charted(chart), lies = openIn(chart), hexes = new Map<string, Hex>(all.filter(h => lies(h.q, h.r)).map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
   const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).filter(n => lies(...n)).map(n => key(...n))])]; };
   // Water under a deep freeze is as good as land.
@@ -85,15 +90,23 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   }
   const go = { short: () => spend(idled(S, rules.short, rules), false), long: () => spend(camped(S, rules), true) };
 
+  const byName = (a: Known, b: Known) => a.name < b.name ? -1 : 1;
+  const places = (): Known[] => {
+    const seen = new Set(S.seen), sites = [...hexes].flatMap(([k, h]): Known[] => { const place = h.town ?? h.danger; if (!place || !seen.has(k)) return []; const [x, z] = L.hexCentre(h.q, h.r), kind = h.town?.type ?? 'dungeon'; return [{ name: place.name, kind: kind[0].toUpperCase() + kind.slice(1), x, z }]; });
+    const lands = new Map<string, Spot[]>(); for (const k of seen) { const name = region.get(k), h = hexes.get(k); if (name && h) lands.set(name, [...lands.get(name) ?? [], [h.q, h.r]]); }
+    return [...sites.sort(byName), ...[...lands].filter(([, of]) => of.length > 2).map(([name, of]): Known => { const [x, z] = middle(L, of); return { name, kind: 'Region', x, z }; }).sort(byName)]; // a region shows once three of its hexes do, as on the 3D map
+  };
+  const where = (q: number, r: number) => { const h = hexes.get(key(q, r)); if (!h) return ''; return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (h.t === 'water' ? 'Open water' : 'Wild lands'); };
+
   return {
     party, at: () => [S.q, S.r], state: () => structuredClone({ ...view, ...S }), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     water,
-    where(q, r) { const h = hexes.get(key(q, r)); if (!h) return ''; return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (h.t === 'water' ? 'Open water' : 'Wild lands'); },
+    where, places,
     go(q, r) {
       const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (asked) return 'The party is worn out on its way. Say first whether it goes on.'; if (busy) return 'The party is at rest. Move it again in a moment.';
       forget(); keep(); if (!rules.free) moved = { was: past.at(-1), to: [q, r], mode: '' }; if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); look(q, r); write(); return null;
     },
-    told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, way }; },
+    told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, place: iced(S.q, S.r) && !region.has(key(S.q, S.r)) ? 'Frozen water' : where(S.q, S.r), way }; },
     rest: how => typeof how === 'string' ? go[how]() : how > 0 ? spend(idled(S, how, rules), false) : Promise.resolve(),
     undo() { const o = !busy && !over && past.pop(); if (!o) return; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); },
     async reroll() { const was = S.met; if (busy || over || !was) return; busy = true; try { const now = await rolled(); if (over) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; } finally { busy = false; } wrote(); },
