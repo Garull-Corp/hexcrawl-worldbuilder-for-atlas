@@ -1,13 +1,15 @@
 // The land must not change by accident: journeys are saved as a seed and a list of sheets, and are grown afresh each time.
 // After a change that is meant to alter it, take the new values from the failure.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { COLS, ROWS, apart, clusterOf, hexAt, hexCentre, key } from '../src/generator/hex';
+import { COLS, FLATTOP, POINTY, ROWS, key } from '../src/generator/hex';
 import { growSheet, newWorld, seaward } from '../src/generator/world';
 import { workshop } from '../src/generator/workshop';
 import { ATLAS } from '../src/maps';
 import type { PackedSheet, Spot } from '../src/generator/types';
 import { fingerprint } from './fingerprint';
 import golden from './golden.json';
+
+const { hexAt, hexCentre } = POINTY;
 
 describe('the generated land', () => {
   const made: PackedSheet[] = [];
@@ -39,7 +41,7 @@ describe('canyons', () => {
 describe('towns by the sea', () => {
   const sea = (link: string) => { const u = new URL(link).searchParams; return u.get('coast') === '1' ? u.get('sea') : undefined; };
   it('tell the side it lies on as the drawn maps do', () => {
-    const seen: string[] = []; for (const M of ATLAS) { const wet = new Set(M.hexes.filter(h => h.t === 'water').map(h => key(h.q, h.r))); for (const h of M.hexes) if (h.town?.link && sea(h.town.link)) { seen.push(h.town.name); expect(seaward(h.q, h.r, n => wet.has(key(...n))), h.town.name).toBeCloseTo(+sea(h.town.link), 2); } }
+    const seen: string[] = []; for (const M of ATLAS) { const wet = new Set(M.hexes.filter(h => h.t === 'water').map(h => key(h.q, h.r))); for (const h of M.hexes) if (h.town?.link && sea(h.town.link)) { seen.push(h.town.name); expect(seaward(POINTY, h.q, h.r, n => wet.has(key(...n))), h.town.name).toBeCloseTo(+sea(h.town.link), 2); } }
     expect(seen).toEqual(['Highbrook']);
   });
   it('do so in the wild lands too, and only there', () => {
@@ -47,10 +49,14 @@ describe('towns by the sea', () => {
       for (const h of p.hexes) if (h.town && h.town.type !== 'village') { const u = new URL(h.town.link).searchParams, s = u.get('sea'); expect(s !== null, h.town.name).toBe(u.get('coast') === '1'); if (s === null) continue; coasts++; expect(s).toMatch(/^-?[01](\.\d{1,3})?$/); } }
     expect(coasts).toBeGreaterThan(0);
   });
-  it('look to one side where water lies on two', () => { expect(seaward(5, 5, n => n[1] === 5)).toBe(0); expect(seaward(5, 5, () => false)).toBeNull(); });
+  it('look to one side where water lies on two', () => { expect(seaward(POINTY, 5, 5, n => n[1] === 5)).toBe(0); expect(seaward(POINTY, 5, 5, () => false)).toBeNull(); });
+  it('know north where the tops are flat, and there is no hex to the east', () => {
+    const side = (x: number, y: number) => { const [a, b] = FLATTOP.toMap(...FLATTOP.hexCentre(5, 5)), [q, r] = FLATTOP.hexAt(...FLATTOP.fromMap(a + x, b + y)); return seaward(FLATTOP, 5, 5, n => n[0] === q && n[1] === r); };
+    expect([side(0, -86), side(0, 86), side(75, -43), side(75, 43), side(-75, 43)]).toEqual([.5, -.5, .167, -.167, -.833]);
+  });
 });
 
-describe('clusters', () => {
+describe.each([POINTY, FLATTOP])('clusters of hexes with $tops tops', ({ apart, clusterOf }) => {
   it('fill the plane with 61 hexes each', () => {
     const size = new Map<string, number>();
     for (let q = -60; q < 60; q++) for (let r = -60; r < 60; r++) { const c = clusterOf(q, r); expect(apart(c, [q, r])).toBeLessThan(5); size.set(key(...c), (size.get(key(...c)) || 0) + 1); }

@@ -5,6 +5,7 @@ import './obsidian.css'; // before the map's own styles, which have the last wor
 import { mountHexcrawl } from '../index';
 import type { Hexcrawl } from '../index';
 import type { Chart } from '../generator/chart';
+import { latticeOf } from '../generator/hex';
 import type { DrawnMap } from '../generator/types';
 import type { Bridge } from '../map/bridge';
 import { rulesOf } from '../map/rules';
@@ -24,7 +25,7 @@ import { city, village } from './places';
 import { HexcrawlSettings } from './settings';
 import { startPage } from '../start/start';
 import type { Shelf } from '../start/start';
-import { DRAWN, WorldModal, landOf, markOf, nameOf } from './world';
+import { DRAWN, WorldModal, firstOf, idOf, landOf, markOf, nameOf } from './world';
 import type { World } from './world';
 
 const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the plugin: open tabs are kept under it
@@ -73,6 +74,8 @@ export default class HexcrawlPlugin extends Plugin {
   private kept!: Data;
   /** Writes what is kept, a moment later. */
   save = () => {};
+  /** How the hexes of the world stand. */
+  get grid() { return latticeOf(firstOf(this.world)); }
   get rules() { return this.kept.rules; }
   get custom() { return this.kept.custom; }
   set custom(r: Rules | undefined) { this.kept.custom = r; }
@@ -99,7 +102,7 @@ export default class HexcrawlPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
     const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
       open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, land: () => landOf(plugin.world), get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
+      get blank() { return !landed(plugin.world); }, get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, land: () => landOf(plugin.world), get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; },
     });
     this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
     this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));
@@ -131,7 +134,7 @@ export default class HexcrawlPlugin extends Plugin {
   /** The worlds of this vault: those that were generated, the newest first, and the one of drawn maps. */
   get worlds() { const { charts } = this.kept, { drawn } = this; return [...Object.keys(charts).map(id => ({ id, name: this.generated(id).chart.name, made: 0 })).reverse(), ...drawn.maps.length ? [{ id: DRAWN, name: nameOf(drawn), made: 0, stays: true }] : []]; }
   private shelf: Shelf = {
-    list: () => this.worlds, keep: (_, chart) => { delete this.kept.charts[chart.seed]; this.kept.charts[chart.seed] = JSON.stringify(chart); this.save(); return true; },
+    list: () => this.worlds, keep: (_, chart) => { const id = idOf(chart); delete this.kept.charts[id]; this.kept.charts[id] = JSON.stringify(chart); this.save(); return true; },
     forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties } = this.kept; delete charts[id]; delete journeys[id]; for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
   };
   private generated(id: string): World | null { const c = this.kept.charts[id]; return c ? { name: '', maps: [], chart: JSON.parse(c) as Chart } : null; }
@@ -146,7 +149,7 @@ export default class HexcrawlPlugin extends Plugin {
   /** The window in which the world is put together. */
   build(then?: () => void) { new WorldModal(this.app, this.drawn, w => { this.turn(w); then?.(); }).open(); }
   /** Goes over to this world. With another first map, every party is where it was in that one. */
-  turn(w: World) { const was = markOf(this.world); this.world = w; this.keepWorld(); if (markOf(w) !== was) this.notes.turn(); this.restart(); }
+  turn(w: World) { const was = markOf(this.world), { grid } = this; this.world = w; this.keepWorld(); if (this.grid !== grid) this.hexes.turn(); if (markOf(w) !== was) this.notes.turn(); this.restart(); }
   keepWorld() {
     const { chart, name, maps } = this.world; if (chart) { this.kept.world = markOf(this.world); this.kept.charts[this.kept.world] = JSON.stringify(chart); } else { this.kept.world = ''; this.kept.name = name; this.kept.maps = maps.map(m => JSON.stringify(m)); } this.save();
   }

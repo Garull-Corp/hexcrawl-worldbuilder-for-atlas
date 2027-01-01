@@ -36,6 +36,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | --- | --- |
 | `src/index.ts` | `mountHexcrawl(element, { maps, name, rules, village, city })` puts the map in any page; `dispose()` takes it out again. Only `maps` is needed. With a last argument of `{ player: true }`, or `?player` in the address, the settings leave out what only the GM needs, and dungeons have no link to their map; that hides controls and guards nothing |
 | `src/generator/` | the land: hexes, sheets, terrain, canyons, trees and houses. No DOM and no three.js, so it also runs in a worker |
+| `src/generator/hex.ts` | the sums with hexes, for both kinds. See [Pointy and flat tops](#pointy-and-flat-tops) |
 | `src/generator/extract.ts` | reads a map from Watabou's two exports, for the plugin. It gives the same as `tools/extract.py`, which makes the maps the tests use: change both together, `npm test` compares them |
 | `src/start/` | the web page's start: the button, the worlds kept in this browser, and the steps a new one is built in |
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
@@ -82,6 +83,18 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 The chart itself is saved, so a later change to `chart.ts` or a newer Azgaar leaves worlds already made as they are.
 
 `node tools/azgaar/build.mjs` fetches Azgaar's source at the commit it names and makes `src/azgaar/generator.worker.js` again: only the part that makes worlds, without its page. The packages it stands on are in `package.json`, at the versions Azgaar uses. To take a newer version, change the commit there, run it, then `npm test`.
+
+## Pointy and flat tops
+
+Land is grown in one frame, whose hexes have a pointy top, and everything in the generator and in the scene counts in that. A world with flat tops is the same kind of land, turned a quarter on its way out.
+
+- `latticeOf(chart or map)` in `src/generator/hex.ts` gives the `Lattice` of a world, `POINTY` or `FLATTOP`. Whatever goes from a place to a hex, or to a neighbor or a number, asks it. A function that needs one takes it first, as `L`.
+- `L.toMap(x, z)` turns a place or a direction of the land to the map, where x runs east and y south, and `L.fromMap(x, y)` turns it back. Anything that says north, or is laid out on the picture, goes through them. Nothing is mirrored.
+- With flat tops it is the even rows of the land that lie half a hex further on, not the odd ones (`odd`), and the numbers are turned too: the column is counted along the land's rows.
+- `flatOf(L)` in `src/map/bridge.ts` is where a place lies on the picture of a scene. Its first hex is flush with the corner, as in Atlas's grid, which is why the type of that grid must not change.
+- The kind is saved as `tops: 'flat'` with the chart or the map. Where there is none, it is pointy, so nothing saved before changes. The id of a generated world with flat tops ends in `-flat`.
+
+`test/maps/` has a map of each kind, made by `tools/extract.py` from the exports in `sources/`, and `test/hex.test.ts` holds the sums to both.
 
 ## Journeys
 

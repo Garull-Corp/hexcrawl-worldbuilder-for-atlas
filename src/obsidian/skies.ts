@@ -1,5 +1,6 @@
 // Puts the weather into the Atlas scene in front: the tint on its hexes and, if the GM wants it, Atlas's own moving weather. Both are kept out of Atlas's undo, and only what was put there by this is ever changed.
-import { hexCentre, onContinent, sheetOf } from '../generator/hex';
+import { onContinent, sheetOf } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import type { MapSheet } from '../generator/types';
 import { frontsOver, omenOf } from '../map/omen';
 import type { Omen } from '../map/omen';
@@ -34,17 +35,17 @@ export function aired(now: SceneWeather | null, was: Aired | undefined, wanted: 
 export class Skies {
   private known: { of: string; at: (t: number) => Front[] } | null = null;
   /** moving: the GM wants Atlas's own weather too. */
-  constructor(private rest: { land(): MapSheet[]; readonly rules: Rules; readonly moving: boolean }) {}
+  constructor(private rest: { land(): MapSheet[]; readonly grid: Lattice; readonly rules: Rules; readonly moving: boolean }) {}
   /** The land may be another one. */
   forget() { this.known = null; }
   private fronts(S: State) { const of = `${S.sky}/${S.wild}`; if (this.known?.of !== of) this.known = { of, at: frontsOver(this.rest.land(), S) }; return this.known.at(S.t); }
   /** Brings the scene in line with the journey, and tells what the party makes of the sky, or nothing when the weather is switched off. */
   show(S: State, store: SkyStore, k: { sky?: Aired }): Omen | null {
-    const fronts = S.weather === false ? null : this.fronts(S), omen = fronts && omenOf(fronts, ...hexCentre(S.q, S.r), this.rest.rules), s = store.getState(), past = store.temporal?.getState();
+    const L = this.rest.grid, fronts = S.weather === false ? null : this.fronts(S), omen = fronts && omenOf(L, fronts, ...L.hexCentre(S.q, S.r), this.rest.rules), s = store.getState(), past = store.temporal?.getState();
     if (s.setDrawings && s.objects?.drawings && past?.untracked) {
-      const marks = [...reach(fronts ?? []).values()].filter(({ q, r }) => onContinent(...sheetOf(q, r))).map(({ q, r, front }) => ({ q, r, color: markOf(front) })), all = redrawn(s.objects.drawings, tints(marks, new Set(S.seen))); if (all) past.untracked(() => s.setDrawings(all));
+      const marks = [...reach(L, fronts ?? []).values()].filter(({ q, r }) => onContinent(...sheetOf(q, r))).map(({ q, r, front }) => ({ q, r, color: markOf(front) })), all = redrawn(s.objects.drawings, tints(L, marks, new Set(S.seen))); if (all) past.untracked(() => s.setDrawings(all));
     }
-    if (s.setSceneWeather) { const over = this.rest.moving ? omen?.over ?? null : null, next = aired(s.weather ?? null, k.sky, sceneWeather(over), over?.front.id ?? ''); if (next.aired) k.sky = next.aired; else delete k.sky; if (next.set !== undefined) s.setSceneWeather(next.set); }
+    if (s.setSceneWeather) { const over = this.rest.moving ? omen?.over ?? null : null, next = aired(s.weather ?? null, k.sky, sceneWeather(L, over), over?.front.id ?? ''); if (next.aired) k.sky = next.aired; else delete k.sky; if (next.set !== undefined) s.setSceneWeather(next.set); }
     return omen;
   }
 }

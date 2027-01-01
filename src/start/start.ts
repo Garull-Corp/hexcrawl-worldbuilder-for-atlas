@@ -5,9 +5,10 @@ import MakerWorker from '../azgaar/worker?worker';
 import type { Overview } from '../azgaar/overview';
 import { SEA } from '../azgaar/portrait';
 import { MAP, homeOf, type Chart } from '../generator/chart';
-import { FLAT, WIDE } from '../map/bridge';
+import { WIDE, flatOf } from '../map/bridge';
 import { smallOf } from '../map/flat';
-import { hexCentre } from '../generator/hex';
+import { latticeOf } from '../generator/hex';
+import type { Tops } from '../generator/hex';
 import { nameMap } from './names';
 import { stageOn, type Rect, type Scene } from './stage';
 import type { Kept } from './worlds';
@@ -15,15 +16,20 @@ import type { Kept } from './worlds';
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 const SHAPE = MAP.width / MAP.height, STEPS = ['World', 'Hexes', 'Journey'], KEPT = 6; // so many proposals can be gone back to
 const PAPER: Scene = { sea: [247, 244, 235] }, DEEP: Scene = { sea: [74, 100, 127] }; // the empty page; and the water a world rises from
-interface Made { id: string; name: string; map: HTMLCanvasElement; chart: Chart; overview: Overview }
+/** charts: the same world in either kind of hexes. */
+interface Made { id: string; name: string; map: HTMLCanvasElement; charts: Record<Tops, Chart>; overview: Overview }
 /** The whole continent, as large as it goes beside the popup, or above it on a narrow screen. Its sea fills the rest. */
-const place = (w: number, h: number): Rect => {
-  if (w >= 760 && w > h) { const high = Math.min(h, (w - 384) / SHAPE), wide = high * SHAPE; return { x: Math.min((w - wide) / 2, w - 384 - wide), y: (h - high) / 2, w: wide, h: high }; }
-  const room = Math.max(h - 310, h * .4), high = Math.min(room, w / SHAPE), wide = high * SHAPE; return { x: (w - wide) / 2, y: (room - high) / 2, w: wide, h: high };
+const place = (w: number, h: number, shape = SHAPE): Rect => {
+  if (w >= 760 && w > h) { const high = Math.min(h, (w - 384) / shape), wide = high * shape; return { x: Math.min((w - wide) / 2, w - 384 - wide), y: (h - high) / 2, w: wide, h: high }; }
+  const room = Math.max(h - 310, h * .4), high = Math.min(room, w / shape), wide = high * shape; return { x: (w - wide) / 2, y: (room - high) / 2, w: wide, h: high };
 };
 
 /** The world as hexes, in the size it is shown here. begin: where on it the journey begins, as shares of its width and height. */
-const inHexes = async (C: Chart, w: number, h: number): Promise<Scene & { begin: [number, number] }> => { const [x, y] = FLAT.to(...hexCentre(...homeOf(C))); return { map: await smallOf(C, w, h), sea: [127, 155, 179], cells: { wide: WIDE / FLAT.width, x: x / FLAT.width, y: y / FLAT.height }, begin: [x / FLAT.width, y / FLAT.height] }; };
+const inHexes = async (C: Chart, size: (shape?: number) => { w: number; h: number }): Promise<Scene & { begin: [number, number] }> => {
+  const L = latticeOf(C), F = flatOf(C), shape = L.flat ? F.width / F.height : undefined, { w, h } = size(shape), [x, y] = F.to(...L.hexCentre(...homeOf(C))), begin: [number, number] = [x / F.width, y / F.height];
+  return { map: await smallOf(C, w, h), sea: [127, 155, 179], shape, cells: { wide: WIDE / (L.flat ? F.height : F.width), x: begin[0], y: begin[1], flat: L.flat }, begin };
+};
+const TOPS: [Tops, string, string][] = [['pointy', 'Pointy top', '12 2.500 20.200 7.250 20.200 16.750 12 21.500 3.800 16.750 3.800 7.250'], ['flat', 'Flat top', '2.500 12 7.250 3.800 16.750 3.800 21.500 12 16.750 20.200 7.250 20.200']];
 
 /** Where the worlds are kept: in this browser, or with the plugin. */
 export interface Shelf { list(): Kept[]; keep(id: string, chart: Chart): boolean; forget(id: string): void }
@@ -41,9 +47,9 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   fill(root, `<canvas role="img" aria-hidden="true"></canvas><div class="home"><main><p class="lost" role="status"${missing ? '' : ' hidden'}>That world is not in this browser.</p><button class="make" type="button">Generate world</button><ul class="kept" aria-label="Your worlds"></ul><button class="other also" type="button" hidden></button></main>
     <footer>Worlds are made with <a href="https://azgaar.github.io/Fantasy-Map-Generator/" target="_blank" rel="noopener">Azgaar's Fantasy Map Generator</a> (<a href="${licence}" target="_blank">licence</a>). The hexes follow <a href="https://watabou.itch.io/perilous-shores" target="_blank" rel="noopener">Perilous Shores</a> by Watabou, whose generators also draw the towns and dungeons.</footer></div>
     <div class="making" hidden><p role="status"></p><div class="bar"><i></i></div><button class="other" type="button">Cancel</button></div>
-    <section class="popup" role="dialog" aria-labelledby="start-asks" aria-describedby="start-tells" hidden><ol class="steps" aria-label="Steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><h1 id="start-asks" tabindex="-1"></h1><p id="start-tells"></p><div class="does"></div></section>`);
+    <section class="popup" role="dialog" aria-labelledby="start-asks" aria-describedby="start-tells" hidden><ol class="steps" aria-label="Steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><h1 id="start-asks" tabindex="-1"></h1><p id="start-tells"></p><fieldset class="tops" hidden><legend>Hexes</legend>${TOPS.map(([v, text, points]) => `<label><input type="radio" name="tops" value="${v}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="${points}"/></svg>${text}</label>`).join('')}<small>A world keeps the kind it is made with.</small></fieldset><div class="does"></div></section>`);
   element.replaceChildren(root);
-  const canvas = $<HTMLCanvasElement>('canvas'), stage = stageOn(canvas, place), seen: Made[] = [], middle = () => [root.clientWidth / 2, root.clientHeight / 2]; let at = -1; stage.to(PAPER, [0, 0], 0);
+  const canvas = $<HTMLCanvasElement>('canvas'), stage = stageOn(canvas, place), seen: Made[] = [], kinds = [...root.querySelectorAll<HTMLInputElement>('.tops input')], middle = () => [root.clientWidth / 2, root.clientHeight / 2]; let at = -1, tops: Tops = 'pointy'; stage.to(PAPER, [0, 0], 0);
   let now = new AbortController(); const turn = () => { now.abort(); return (now = new AbortController()).signal; }; // whatever the page was busy with stops when it turns to something else
   const only = (part?: string) => { for (const s of ['.home', '.making', '.popup']) $(s).hidden = s !== part; }, see = (label: string) => { canvas.ariaHidden = label ? 'false' : 'true'; canvas.setAttribute('aria-label', label); };
 
@@ -55,7 +61,8 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   const home = async (trouble = '') => { const signal = turn(); seen.length = 0; at = -1; see(''); only(); await stage.to(PAPER, middle(), .7); if (signal.aborted) return; $('.lost').hidden = !trouble; $('.lost').textContent = trouble; only('.home'); $('.make').focus(); };
   const busy = (text: string, share: number) => { $('.making p').textContent = text; $('.bar i').style.width = Math.max(2, share * 100) + '%'; };
   /** The popup: what it asks, what it tells, and what can be answered. The first answer is the way on. */
-  const ask = (step: number, asks: string, tells: string, answers: [string, () => void][]) => {
+  const ask = (step: number, asks: string, tells: string, answers: [string, () => void][], choice = false) => {
+    $('.tops').hidden = !choice; for (const k of kinds) { k.checked = k.value === tops; k.disabled = false; }
     root.querySelectorAll('.steps li').forEach((li, i) => { li.classList.toggle('done', i < step); if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
     $('h1').textContent = asks; $('#start-tells').textContent = tells;
     $('.does').replaceChildren(...answers.map(([text, run], i) => { const b = createEl('button'); b.type = 'button'; b.className = i ? 'other' : 'make'; b.textContent = text; b.onclick = run; return b; })); only('.popup'); $('h1').focus({ preventScroll: true });
@@ -63,15 +70,15 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
 
   // Step 1: a world is proposed, as often as it takes.
   const propose = async () => {
-    const id = String(1 + Math.floor(Math.random() * 999_999_999)), signal = turn(), worker = new MakerWorker(), size = stage.size, b = $('.make').getBoundingClientRect(), o = root.getBoundingClientRect(), back = () => at < 0 ? home() : agree(); signal.addEventListener('abort', () => worker.terminate());
+    const id = String(1 + Math.floor(Math.random() * 999_999_999)), signal = turn(), worker = new MakerWorker(), size = stage.size(), b = $('.make').getBoundingClientRect(), o = root.getBoundingClientRect(), back = () => at < 0 ? home() : agree(); signal.addEventListener('abort', () => worker.terminate());
     const from = at < 0 && b.width ? [b.x - o.x + b.width / 2, b.y - o.y + b.height / 2] : middle(); only('.making'); see(''); busy('Waking the generator', .02); $('.making button').onclick = back; stage.to(DEEP, from, .9).then(() => { if (!signal.aborted) stage.ripple(); });
     try {
       const made = await new Promise<Omit<Made, 'id' | 'map'> & { picture: Uint8ClampedArray<ArrayBuffer> }>((good, bad) => {
-        worker.onmessage = ({ data }: MessageEvent<Omit<Made, 'id' | 'map'> & { picture: Uint8ClampedArray<ArrayBuffer>; failed?: string; text: string; share: number }>) => { if (signal.aborted) return; if (data.failed) bad(new Error(data.failed)); else if (data.chart) good(data); else busy(data.text, data.share); };
+        worker.onmessage = ({ data }: MessageEvent<Omit<Made, 'id' | 'map'> & { picture: Uint8ClampedArray<ArrayBuffer>; failed?: string; text: string; share: number }>) => { if (signal.aborted) return; if (data.failed) bad(new Error(data.failed)); else if (data.charts) good(data); else busy(data.text, data.share); };
         worker.onerror = e => bad(new Error(e.message || 'the generator could not be loaded')); worker.postMessage({ seed: id, width: size.w, height: size.h });
       });
-      worker.terminate(); if (signal.aborted) return; const { picture, name, chart, overview } = made, map = createEl('canvas'); map.width = size.w; map.height = size.h; map.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(picture, size.w, size.h), 0, 0); await nameMap(map, overview, size.dots);
-      if (signal.aborted) return; seen.push({ id, name, chart, overview, map }); if (seen.length > KEPT) seen.shift(); at = seen.length - 1; agree(2);
+      worker.terminate(); if (signal.aborted) return; const { picture, name, charts, overview } = made, map = createEl('canvas'); map.width = size.w; map.height = size.h; map.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(picture, size.w, size.h), 0, 0); await nameMap(map, overview, size.dots);
+      if (signal.aborted) return; seen.push({ id, name, charts, overview, map }); if (seen.length > KEPT) seen.shift(); at = seen.length - 1; agree(2);
     } catch (e) { worker.terminate(); if (signal.aborted) return; console.error(e); const trouble = 'The world could not be made. Try again.'; if (at < 0) home(trouble); else agree(.9, trouble); }
   };
   const agree = async (seconds = .9, trouble = '') => {
@@ -82,16 +89,22 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
 
   // Step 2: the world agreed on is filled in with hexes. It is kept only when the journey begins.
   const lay = async () => {
-    const { name, chart, overview: o } = seen[at], signal = turn(), { w, h } = stage.size; only(); see(`${name} in hexes, seen from above.`); const scene = await inHexes(chart, w, h); if (signal.aborted) return;
-    await stage.to(scene, stage.at(...scene.begin), 2.6); if (signal.aborted) return;
-    ask(1, 'Ready to set out?', `This is how ${name} will lie. ${many(o.dangers, 'dungeon waits', 'dungeons wait')} to be found.`, [['Begin the journey', begin], ['Back to the world', () => agree()]]);
+    const { name } = seen[at], signal = turn(); only(); if (!await cover(signal, 2.6)) return;
+    ask(1, 'Ready to set out?', lies(name), [['Begin the journey', begin], ['Back to the world', () => agree()]], true);
   };
+  const lies = (name: string) => `This is how ${name} will lie. ${many(seen[at].charts[tops].dangers.length, 'dungeon waits', 'dungeons wait')} to be found.`;
+  /** Shows the world in the hexes that are chosen. Tells whether it came to that. */
+  const cover = async (signal: AbortSignal, seconds: number) => {
+    const { name, charts } = seen[at]; see(`${name} in hexes with a ${tops} top, seen from above.`); const scene = await inHexes(charts[tops], shape => stage.size(shape)); if (signal.aborted) return false;
+    await stage.to(scene, stage.at(...scene.begin, scene.shape), seconds); return !signal.aborted;
+  };
+  for (const k of kinds) k.onchange = () => { tops = k.value as Tops; $('#start-tells').textContent = lies(seen[at].name); void cover(turn(), 1.2); };
 
   // Step 3: the journey.
   const begin = () => {
-    const { id, name, chart } = seen[at], signal = now.signal, go = async (id: string | null) => {
-      const all = [...root.querySelectorAll<HTMLButtonElement>('.does button')]; for (const b of all) b.disabled = true; all[0].textContent = 'Setting out…';
-      try { await ready(chart, id); } catch (e) { console.error(e); if (!signal.aborted) ask(1, 'Try again?', `The journey could not begin. ${e instanceof Error ? e.message : e}`, [['Try again', () => go(id)], ['Back to the world', () => agree()]]); }
+    const { name, charts } = seen[at], chart = charts[tops], id = seen[at].id + (chart.tops ? '-flat' : ''), signal = now.signal, go = async (id: string | null) => {
+      const all = [...root.querySelectorAll<HTMLButtonElement>('.does button')]; for (const b of [...all, ...kinds]) b.disabled = true; all[0].textContent = 'Setting out…';
+      try { await ready(chart, id); } catch (e) { console.error(e); if (!signal.aborted) ask(1, 'Try again?', `The journey could not begin. ${e instanceof Error ? e.message : e}`, [['Try again', () => go(id)], ['Back to the hexes', lay], ['Back to the world', () => agree()]]); }
     };
     if (shelf.keep(id, chart)) { void go(id); return; }
     ask(1, 'Set out anyway?', `${name} does not fit in this browser's storage. It is lost when you leave the page.`, [['Begin anyway', () => go(null)], ['Back to the world', () => agree()]]);

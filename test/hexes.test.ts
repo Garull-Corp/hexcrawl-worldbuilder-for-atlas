@@ -1,6 +1,7 @@
 // The notes on hexes as a vault has them: which count, and what the map writes into them.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Plugin } from 'obsidian';
+import { FLATTOP, POINTY } from '../src/generator/hex';
 import { VaultHexes } from '../src/obsidian/hexes';
 
 const said = vi.hoisted(() => [] as string[]);
@@ -12,7 +13,7 @@ vi.mock('obsidian', () => ({
 
 async function vaultWith(files: Record<string, Record<string, any>>, texts: Record<string, string> = {}) {
   const { TFile } = await import('obsidian'), make = (p: string) => new (TFile as any)(p), all: any[] = Object.keys(files).map(make), props = new Map<any, any>(all.map(f => [f, files[f.path]])), on: Record<string, (...a: any[]) => void> = {}, made: string[] = [], folders = new Set<string>();
-  const hear = (what: string, f: () => void) => { on[what] = f; }, find = (p: string) => all.find(f => f.path === p) ?? null, ways = { hexNotes: true, hexFolder: 'hexes' }, app = {
+  const hear = (what: string, f: () => void) => { on[what] = f; }, find = (p: string) => all.find(f => f.path === p) ?? null, ways = { hexNotes: true, hexFolder: 'hexes', grid: POINTY }, app = {
     vault: { on: hear, getMarkdownFiles: () => all, getFileByPath: find, getFolderByPath: (p: string) => folders.has(p) || null, createFolder: async (p: string) => { folders.add(p); }, cachedRead: async (f: any) => texts[f.path] ?? '', create: async (p: string, text: string) => { const f = make(p); all.push(f); made.push(text); return f; } },
     workspace: { onLayoutReady: (f: () => void) => f() }, metadataCache: { on: hear, getFileCache: (f: any) => ({ frontmatter: props.get(f) }) }, fileManager: { processFrontMatter: async (f: any, change: (p: any) => void) => change(props.get(f)) },
   };
@@ -53,4 +54,8 @@ it('it is known again under another name, and gone when deleted; its folder is f
 });
 it('the two halves are drawn apart', async () => {
   const v = await vaultWith({ 'A.md': { hex: '0412' } }, { 'A.md': '---\nhex: "0412"\n---\n> [!players]\n> Smoke.\n\nLich.' }), el = (who: string) => ({ who, addEventListener() {} }) as unknown as HTMLElement; await v.hexes.render('A.md', el('players'), el('gm')); expect(drawn).toEqual(['players: Smoke.', 'gm: Lich.']);
+});
+it('a number is the hex that bears it on the map at hand: with flat tops another one, and known again when the world is', async () => {
+  const v = await vaultWith({ 'A.md': { hex: '0412' } }); (v.ways as { grid: typeof POINTY }).grid = FLATTOP; v.hexes.turn(); const at = FLATTOP.hexOf('0412'); expect(v.list()[0][1]).toBe(at.join()); expect(at).not.toEqual([4, 12]);
+  await v.hexes.link('A.md', FLATTOP.hexOf('0511')); expect(v.files('A.md').hex).toBe('0511'); v.ways.grid = POINTY; v.hexes.turn(); expect(v.list()[0][1]).toBe('5,11');
 });

@@ -9,7 +9,7 @@ import type { Offer, VaultEncounters } from './encounters';
 import { HEXES } from './hexes';
 import { FOLDER, folderOf } from './notes';
 import type HexcrawlPlugin from './plugin';
-import { DRAWN, nameOf } from './world';
+import { DRAWN, idOf, nameOf } from './world';
 
 type Numbers = keyof typeof BOUNDS;
 type Switches = 'terrain' | 'storms' | 'lines' | 'effects';
@@ -166,7 +166,7 @@ export class HexcrawlSettings extends PluginSettingTab {
       s => s.addDropdown(d => { for (const [k, s] of Object.entries(SYSTEMS)) d.addOption(k, s.name); this.system = d.addOption('custom', 'Custom').setValue(systemOf(rules)).onChange(v => this.pick(v as System | 'custom')); })));
     all.push(row('World', 'Each has journeys of its own, and a generated one its own Atlas scene. Opening that scene goes over to its world too.', s => {
       const { worlds } = plugin; if (!worlds.length) s.setDesc('None yet. Generate one, or add maps of your own.'); // looked up only when it is shown: Obsidian asks for the rows as it starts
-      if (worlds.length > 1) s.addDropdown(d => { for (const w of worlds) d.addOption(w.id, w.name); d.selectEl.ariaLabel = 'World'; d.setValue(world.chart ? String(world.chart.seed) : DRAWN).onChange(v => { plugin.choose(v); this.refresh(); }); }); else if (worlds.length) s.controlEl.createSpan({ text: nameOf(world) });
+      if (worlds.length > 1) s.addDropdown(d => { for (const w of worlds) d.addOption(w.id, w.name); d.selectEl.ariaLabel = 'World'; d.setValue(world.chart ? idOf(world.chart) : DRAWN).onChange(v => { plugin.choose(v); this.refresh(); }); }); else if (worlds.length) s.controlEl.createSpan({ text: nameOf(world) });
       s.addButton(b => { b.setButtonText('Generate a world').onClick(() => { (this.app as unknown as { setting: { close(): void } }).setting.close(); void plugin.make(); }); if (!worlds.length) b.setCta(); });
     }));
     all.push(row('Name of the world', 'Shown while the map loads, on its tab and on new Atlas scenes.' + (world.chart ? '' : ' Left empty, it is the name of the first map.'),

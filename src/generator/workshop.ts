@@ -30,7 +30,7 @@ export function workshop(maps: MapSheet[], wild: number): Make {
       return part(p, own);
     };
     const t = await buildTerrain(plan, W, tell, at && { at, part: round }); let kinds; if (!at) { await tell('Planting the forest', .92); kinds = furnish(t, W); } else kinds = Object.fromEntries(Object.entries(all).map(([k, a]) => { const o = new Float32Array(a.reduce((n, v) => n + v.length, 0)); let i = 0; for (const v of a) { o.set(v, i); i += v.length; } return [k, o]; }));
-    const out = pack(t, kinds) as PackedSheet;
+    const out = pack(W.hex, t, kinds) as PackedSheet;
     W.sheets.push(slim(t, out.H.slice()));
     if (!at) for (const k of ['sx', 'sy', 'ox', 'oz', 'sites', 'rivers', 'hexes', 'regions', 'roads', 'roadPaths', 'riverHexes', 'canyonHexes']) (out as unknown as Record<string, unknown>)[k] = t[k as 'sites']; done = true; return out;
   };

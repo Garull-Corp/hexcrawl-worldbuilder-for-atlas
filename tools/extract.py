@@ -4,7 +4,8 @@ Usage: python tools/extract.py sources/galadran_shore.json sources/galadran_shor
 The two numbers place a further map on the continent, counted in whole maps east and south of the first one.
 The continent is 4 maps by 4, from -2 to 1 east and from -3 to 0 south (FRAME in src/generator/hex.ts); outside it the land closes into sea.
 The corners are -2 -3, 1 -3, -2 0 and 1 0. Leave one free between two maps where you can, and add the new file to src/maps.ts.
-World units are the SVG's own: origin at the map centre, x east, y south, one hex 86.6 wide = 6 miles."""
+World units are the SVG's own: origin at the map centre, x east, y south, one hex 86.6 wide = 6 miles.
+A map with flat tops (hexes=2 in the address, 26 columns of 22) is turned a quarter, as src/generator/hex.ts has it: x south, y west, and the columns are rows."""
 import sys, json, re, math
 import xml.etree.ElementTree as ET
 
@@ -15,6 +16,15 @@ root = [g for g in ET.parse(svg).getroot() if g.get('transform')][0]
 tag = lambda e: e.tag.split('}')[-1]
 NUM = re.compile(r'-?\d+(?:\.\d+)?(?:e-?\d+)?')
 layers = list(root)
+# The roads and the drawings lie right below the hexes. Counted from the other end they do not: later maps have one layer more.
+top = max((i for i, l in enumerate(layers) if sum(1 for g in l if g.get('transform')) == len(D['hexes'])), default=7)
+SIGNS = top - 1 if top > 5 else 6
+FLAT = D.get('layout') == 'odd-q'
+turn = lambda x, y: (y, -x) if FLAT else (x, y)
+own = lambda s: re.sub(r'q(\d+)_r(\d+)', lambda m: f'q{m[2]}_r{25 - int(m[1])}', s) if FLAT else s
+if FLAT:
+    for h in D['hexes'].values(): h['q'], h['r'] = h['r'], 25 - h['q']
+    for f in D['features']: f['hexes'] = [own(k) for k in f['hexes']]
 
 def subpaths(d):
     """Straight-segment outlines; a curve contributes its end point only."""
@@ -22,7 +32,7 @@ def subpaths(d):
     for cmd, args in re.findall(r'([MLQCZz])([^MLQCZz]*)', d):
         n = [float(v) for v in NUM.findall(args)]
         if cmd == 'M': res.append([])
-        if n: res[-1].append((n[-2], n[-1]))
+        if n: res[-1].append(turn(n[-2], n[-1]))
     return [s for s in res if len(s) > 1]
 
 def simplify(pts, tol):
@@ -55,7 +65,7 @@ def inside(p, rings):
         for (ax, ay), (bx, by) in zip(s, s[1:] + s[:1]):
             if (ay > p[1]) != (by > p[1]) and p[0] < (bx - ax) * (p[1] - ay) / (by - ay) + ax: c = not c
     return c
-centre = lambda h: (math.sqrt(3) * 50 * (h['q'] + .5 * (h['r'] & 1)) - 930.977, 75 * h['r'] - 937.5)
+centre = lambda h: (math.sqrt(3) * 50 * (h['q'] + .5 * (h['r'] + FLAT & 1)) - 930.977, 75 * h['r'] - 937.5)
 rocky = [centre(h) for h in D['hexes'].values() if h.get('terrain') == 'rocks']
 
 forest, leafy, leafRings, rivers = [], [], [], []
@@ -95,15 +105,15 @@ for sub in rivers:
     riv.append([round(v, 1) for p in xy for v in (*p, w[p])])
 
 roads = []
-for p in layers[5].iter():
+for p in layers[SIGNS - 1].iter():
     if tag(p) == 'path' and p.get('fill') == '#981D0F':
         dots = [(sum(x for x, _ in s)/len(s), sum(y for _, y in s)/len(s)) for s in subpaths(p.get('d'))]
         roads.append(flat(dots))
 
 peaks, dunes, tufts, icons = [], [], [], []
-for g in layers[6]:
+for g in layers[SIGNS]:
     if not g.get('transform'): continue
-    tx, ty = map(float, NUM.findall(g.get('transform')))
+    tx, ty = turn(*map(float, NUM.findall(g.get('transform'))))
     fills = {x.get('fill') for x in g.iter() if x.get('fill')}
     n = []
     for x in g.iter():
@@ -125,10 +135,10 @@ for h in D['hexes'].values():
     hexes.append(o)
 sites = {x[k]['name'] for x in hexes for k in ('town', 'danger') if k in x}
 regions = [f for f in D['features'] if f['name'] not in sites]
-rivEdges = [e for v in D['rivers'].values() for e in v['channel']]
-extra = {**({'leafy': leafy} if leafy else {}), **({'at': place} if place else {})}
+rivEdges = [own(e) for v in D['rivers'].values() for e in v['channel']]
+extra = {**({'tops': 'flat'} if FLAT else {}), **({'leafy': leafy} if leafy else {}), **({'at': place} if place else {})}
 json.dump({'name': D['name'], 'origin': D['origin'], 'seed': D['bp']['seed'], 'hexes': hexes, 'regions': regions,
-  'roadHexes': list(D['roads'].values()), 'seaHexes': list(D['searoutes'].values()), 'riverEdges': rivEdges,
+  'roadHexes': [[own(k) for k in p] for p in D['roads'].values()], 'seaHexes': [[own(k) for k in p] for p in D['searoutes'].values()], 'riverEdges': rivEdges,
   'coast': coast, 'forest': forest, 'rivers': riv, 'roads': roads, 'peaks': peaks, 'dunes': dunes, 'tufts': tufts, 'icons': icons, **extra},
   open(out, 'w', encoding='utf8'), separators=(',', ':'))
 print('icons', icons)

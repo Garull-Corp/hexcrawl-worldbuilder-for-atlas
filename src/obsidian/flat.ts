@@ -1,7 +1,7 @@
 // A generated world while only its flat map is on screen. It answers whatever is asked of the 3D map (LiveMap), but from the chart and the journey alone, so that a token can be moved on the flat map,
 // by the GM or by a player online, without any 3D land in the background.
 import { charted, homeOf, type Chart } from '../generator/chart';
-import { key, neighbours } from '../generator/hex';
+import { key, latticeOf } from '../generator/hex';
 import type { Hex } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
 import { aboard, meansOf } from '../map/rules';
@@ -11,7 +11,7 @@ import type { Journey, State } from '../party/journey';
 
 /** rules: whether the party travels by any, and by what means. */
 export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Pick<Rules, 'free' | 'means'>): LiveMap {
-  const all = charted(chart), hexes = new Map<string, Hex>(all.map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
+  const { neighbours } = latticeOf(chart), all = charted(chart), hexes = new Map<string, Hex>(all.map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
   const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).map(n => key(...n))])]; };
   const by = meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water').id, other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list

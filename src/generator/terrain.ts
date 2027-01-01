@@ -6,7 +6,7 @@
 import { REALMS, STYLES } from './world';
 import { rimAt } from './pack';
 import type { Ground, Hex, Numbers, OldSheet, Plan, Rect, Rim, Site, Spot, Tell, Town, World } from './types';
-import { HW, COLS, ROWS, apart, hexCentre, hexAt, key, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
+import { HW, COLS, ROWS, key, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
 
 /** The colours the ground of one kind of country is painted in. line: how high its snow begins. vein: molten rock in its cracks. */
 type Palette = Record<'sand' | 'sandHi' | 'sandLo' | 'green' | 'green2' | 'wood' | 'leaf' | 'bog' | 'bog2' | 'pool' | 'dead' | 'rock' | 'rock2' | 'rock3' | 'snow' | 'shore' | 'bed' | 'bed2' | 'road' | 'mud' | 'town', number[]> & { line: number; vein?: number[] };
@@ -31,6 +31,7 @@ function distances(mask: Uint8Array, N: number) {
 }
 
 export async function buildTerrain(sheet: Plan, W: World, onStep: Tell, rings?: { at: Spot; part(t: Ground, hexes: Plan['hexes'], rect: Rect): unknown }): Promise<Ground> {
+  const { apart, hexCentre, hexAt } = W.hex, south = W.hex.fromMap(0, 1); // the drawings on a map stand upright, whichever way its hexes do
   const N = 1025, HALF = 1000, CELL = 2 * HALF / (N - 1), NN = N * N;
   const ox = sheet.sx * COLS * HW, oz = sheet.sy * ROWS * 75, noise = W.noise ||= noiseField(W.seed);
   const gx = (x: number): number => (x - ox + HALF) / CELL, gz = (z: number): number => (z - oz + HALF) / CELL, wx0 = ox - HALF, wz0 = oz - HALF;
@@ -131,7 +132,7 @@ export async function buildTerrain(sheet: Plan, W: World, onStep: Tell, rings?: 
 
   // Every mountain drawn on the map lifts the ground where it stands, as high as it was drawn.
   const mount = new Float32Array(NN), dune = new Float32Array(NN);
-  const peaks = [...sheet.peaks, ...around.flatMap(s => s.peaks)].filter(p => near2(p[0], p[1], 190)).map(([tx, ty, w, h, cr]) => ({ tx, cr, rad: Math.max(w * .56, h * .62, 20), H: 6 + h * .56, cy: ty - Math.min(26, h * .18), spin: hash(tx, ty) * 6.28, core: 0 }));
+  const peaks = [...sheet.peaks, ...around.flatMap(s => s.peaks)].filter(p => near2(p[0], p[1], 190)).map(([tx, ty, w, h, cr]) => ({ tx: tx - south[0] * Math.min(26, h * .18), cr, rad: Math.max(w * .56, h * .62, 20), H: 6 + h * .56, cy: ty - south[1] * Math.min(26, h * .18), spin: hash(tx, ty) * 6.28, core: 0 }));
   for (const p of peaks) p.core = p.H > 7 ? p.rad * 1.4 * (1 - Math.pow(7 / p.H, .74)) : -1e9; // how far out it stands high enough to catch rain
   const lift = (p: (typeof peaks)[number], X: number, Z: number, m: number) => {
     const dx = X - p.tx, dy = Z - p.cy, a = Math.atan2(dy, dx) + p.spin, d = Math.hypot(dx, dy) / (p.rad * (1 + .16 * Math.sin(a * 3) + .1 * Math.sin(a * 5 + p.spin)));
@@ -259,7 +260,7 @@ export async function buildTerrain(sheet: Plan, W: World, onStep: Tell, rings?: 
     const [cx, cz] = hexCentre(h.q, h.r), info: Partial<Town> = h.town || h.danger, kind: Site['kind'] = h.danger ? 'danger' : info.type;
     const rad = { city: 31, town: 22, village: 17, danger: 15 }[kind];
     const ic = sheet.icons.filter(i => Math.hypot(i[0] - cx, i[1] - cz) < 60).sort((a, b) => b[3] - a[3])[0];
-    let x = cx, z = cz; if (ic) { x = mix(ic[0], cx, .4); z = mix(ic[1], cz, .4) - 4; }
+    let x = cx, z = cz; if (ic) { x = mix(ic[0], cx, .4) - south[0] * 4; z = mix(ic[1], cz, .4) - south[1] * 4; }
     for (let i = 0; i < 60 && sdAt(x, z) < rad + 5; i++) { const e = 3, a = sdAt(x + e, z) - sdAt(x - e, z), b = sdAt(x, z + e) - sdAt(x, z - e), l = Math.hypot(a, b) || 1; x += a / l * 1.5; z += b / l * 1.5; }
     return { q: h.q, r: h.r, x, y: 0, z, rad, kind, walled: !!info.walled, info, name: info.name };
   });

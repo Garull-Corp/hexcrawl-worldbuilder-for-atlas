@@ -25,7 +25,7 @@ import { frontsOver, omenOf } from './omen';
 import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, type Front } from './weather';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
 import { stepOf, type Journey, type State } from '../party/journey';
-import { FLAT, SCALE } from './bridge';
+import { SCALE, flatOf } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
 import { ARM, DASH, LINES } from './pen';
 import type { Pen } from './pen';
@@ -83,7 +83,9 @@ const on = { signal: end }, gone = () => end.aborted;
 // The map may stand in a second window of Obsidian's, whose frames count time from another start: every frame is told the one clock.
 const win = root.ownerDocument.defaultView, onFrame = (f: (now: number) => void) => win.requestAnimationFrame(() => f(performance.now()));
 let vw = root.clientWidth, vh = root.clientHeight; // the map fills its element, not the window
-const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi' } = land, { hexCentre, hexAt, neighbours, key, sheetOf, num, clamp, mix, COLS, ROWS, HW, LIMIT, FRAME, onContinent } = HEX;
+const $ = <K extends string>(id: K) => root.querySelector<K extends keyof Parts ? Parts[K] : HTMLElement>('#' + id), { maps: ATLAS, rules: BOOK, unit = 'mi' } = land, L = HEX.latticeOf(ATLAS[0]), { hexCentre, hexAt, neighbours, num } = L, { key, sheetOf, clamp, mix, COLS, ROWS, HW, LIMIT, FRAME, onContinent } = HEX;
+// Everything here counts in the land's own directions. Where north is at the top, or seems to be, it is turned to those of the map: with flat tops, north lies a quarter to the left of the land's own.
+const NORTH = L.flat ? Math.PI / 2 : 0, EVEN = L.flat ? '1.' : '0.';
 const shape = () => root.classList.toggle('phone', vw <= 640 || vh <= 480), phone = () => root.classList.contains('phone'); shape(); // a small map: narrow, or very low
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const say = (t: string, f: number) => { root.querySelector('#load small').textContent = t; root.querySelector<HTMLElement>('#load i').style.width = f * 100 + '%'; };
@@ -115,7 +117,7 @@ try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.f
 S.sheets = S.sheets.filter(k => LIMIT(...unkey(k)) && !drawn(k)); // a map now drawn may lie where land was once charted
 // The first sheet is the drawn map the party stands on, or else the first map; it unrolls from the party's own hex.
 const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water'); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water') return; // the land has changed since this was saved: step ashore
-  const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [HEX.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).map(n => key(...n))])]; } };
+  const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [L.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).map(n => key(...n))])]; } };
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
 const FROM: Spot = sheetOf(S.q, S.r).join() === START.join() ? [S.q, S.r] : [home.q, home.r], parts: Round[] = []; let ring: (value?: unknown) => void = null;
@@ -158,9 +160,9 @@ const U = { uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: d
 
 const GL = `
 uniform sampler2D uFog;
-vec2 hexOf(vec2 p){ vec2 a=p-vec2(-930.977,-937.5); float q=(.57735027*a.x-a.y/3.)/50., r=a.y/75.; vec3 c=vec3(q,-q-r,r), n=floor(c+.5), d=abs(n-c);
-  if(d.x>d.y&&d.x>d.z) n.x=-n.y-n.z; else if(d.z>=d.y) n.z=-n.x-n.y; return vec2(n.x+(n.z-mod(n.z,2.))*.5,n.z); }
-vec2 hexC(vec2 h){ return vec2(86.60254*(h.x+.5*mod(h.y,2.))-930.977,75.*h.y-937.5); }
+vec2 hexOf(vec2 p){ vec2 a=p-vec2(-930.977+${EVEN}*43.30127,-937.5); float q=(.57735027*a.x-a.y/3.)/50., r=a.y/75.; vec3 c=vec3(q,-q-r,r), n=floor(c+.5), d=abs(n-c);
+  if(d.x>d.y&&d.x>d.z) n.x=-n.y-n.z; else if(d.z>=d.y) n.z=-n.x-n.y; return vec2(n.x+(n.z+${EVEN}-mod(n.z+${EVEN},2.))*.5,n.z); }
+vec2 hexC(vec2 h){ return vec2(86.60254*(h.x+.5*mod(h.y+${EVEN},2.))-930.977,75.*h.y-937.5); }
 vec2 cell(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec2(0.):texelFetch(uFog,i,0).rg; }
 bool inMap(vec2 h){ return cell(h).g>.5; }
 float hexEdge(vec2 l){ l=abs(l); return 43.30127-max(l.x,dot(l,vec2(.5,.8660254))); }
@@ -172,14 +174,16 @@ float fogAt(vec2 p){ vec2 h=hexOf(p), l=p-hexC(h), c=cell(h), k=cell(hexOf(hexC(
 const GLF = GL + `
 uniform sampler2D uDig; uniform vec2 uHover,uSel; uniform float uGrid,uNums,uTime; uniform vec3 uInk,uPen; // uPen: half the line's width, its kind, and its opacity, or less than 0 for each surface's own
 float hash2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+vec2 toMap(vec2 v){ return ${L.flat ? 'vec2(-v.y,v.x)' : 'v'}; } // as in hex.ts, and so are the numbers
+vec2 printed(vec2 h){ return ${L.flat ? `vec2(${((L.first[1] + 1) * ROWS - 1).toFixed(1)}-h.y,h.x)` : 'h'}; }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 vec3 hexInk(vec3 c, vec2 p, float strong){ vec2 h=hexOf(p), l=p-hexC(h); float e=hexEdge(l), w=max(fwidth(p.x),fwidth(p.y));
   vec3 ink=vec3(.045,.045,.025);
   vec2 al=abs(l); float d=e, along=al.x>dot(al,vec2(.5,.8660254))?al.y:abs(dot(al,vec2(-.8660254,.5))); // from the middle of the nearest side
   if(uPen.y>1.5) d=length(vec2(max(${(25 - ARM).toFixed(3)}-along,0.),e)); else if(uPen.y>.5) d=length(vec2(max(abs(along-${DASH.middle.toFixed(3)})-${DASH.half.toFixed(3)},0.),e));
   c=mix(c,uInk,uGrid*(uPen.z<0.?strong:uPen.z)*(1.-smoothstep(uPen.x,uPen.x+w*1.1,d)));
-  float mq=h.x<-.5?1.:0., mr=h.y<-.5?1.:0., n=4.+mq+mr; vec2 t=(l-vec2(0.,-32.5))/vec2(5.6,11.)+vec2(n*.5,.5); vec2 gx=dFdx(p)/vec2(61.6,11.), gy=dFdy(p)/vec2(61.6,11.);
-  if(uNums>.5&&abs(h.y)<99.5&&t.x>0.&&t.x<n&&t.y>0.&&t.y<1.){ float i=floor(t.x)-mq, v; vec2 a=abs(h)+.5; if(i<-.5) v=10.; else if(i<.5) v=floor(a.x/10.); else if(i<1.5) v=mod(floor(a.x),10.); else { i-=2.+mr; v=i<-.5?10.:i<.5?floor(a.y/10.):mod(floor(a.y),10.); }
+  vec2 o=printed(h); float mq=o.x<-.5?1.:0., mr=o.y<-.5?1.:0., n=4.+mq+mr; vec2 t=(toMap(l)-vec2(0.,-32.5))/vec2(5.6,11.)+vec2(n*.5,.5); vec2 gx=toMap(dFdx(p))/vec2(61.6,11.), gy=toMap(dFdy(p))/vec2(61.6,11.);
+  if(uNums>.5&&abs(o.y)<99.5&&t.x>0.&&t.x<n&&t.y>0.&&t.y<1.){ float i=floor(t.x)-mq, v; vec2 a=abs(o)+.5; if(i<-.5) v=10.; else if(i<.5) v=floor(a.x/10.); else if(i<1.5) v=mod(floor(a.x),10.); else { i-=2.+mr; v=i<-.5?10.:i<.5?floor(a.y/10.):mod(floor(a.y),10.); }
     c=mix(c,ink,.8*textureGrad(uDig,vec2((v+fract(t.x))/11.,t.y),gx,gy).a); }
   if(distance(h,uHover)<.1) c=mix(c,vec3(1.,.97,.85),.2);
   if(distance(h,uSel)<.1){ c=mix(c,vec3(1.,.97,.85),.12); c=mix(c,vec3(.25,.024,.015),1.-smoothstep(2.6,2.6+w,e)); c=mix(c,vec3(.93,.9,.8),(1.-smoothstep(4.2,4.2+w,e))*smoothstep(2.6,2.6+w,e)); }
@@ -329,7 +333,7 @@ function chart(hexes: Hex[], sites: Site[]) { for (const h of hexes) {
   HEXES.set(key(h.q, h.r), h); tinge(h); if (h.molten) for (const n of neighbours(h.q, h.r)) { const o = HEXES.get(key(...n)); if (o) tinge(o); }
   fogData[slot(h.q, h.r) + 1] = fogData[slot(h.q, h.r)] = 255; } SITES.push(...sites); fogTex.needsUpdate = true; }
 function lore(s: Pick<PackedSheet, 'roadPaths' | 'roads' | 'riverHexes' | 'canyonHexes' | 'regions'>): Named[] { // roads, rivers, canyons and the names of regions
-  layRoads(roads, s.roadPaths, s.roads);
+  layRoads(L, roads, s.roadPaths, s.roads);
   for (const k of s.riverHexes) riverHex.add(k); for (const k of s.canyonHexes) canyonHex.add(k);
   for (const p of s.roadPaths) p.forEach((h, i) => { roadHex.add(key(...h)); if (i) { roadPairs.add(key(...p[i - 1]) + '|' + key(...h)); roadPairs.add(key(...h) + '|' + key(...p[i - 1])); } });
   return s.regions.map(g => { const keys = g.hexes.map(h => key(...h)); keys.forEach(k => regionOf.set(k, g.name)); return { name: g.name, keys, more: g.more }; });
@@ -395,7 +399,7 @@ function tend(now: number, lens: THREE.PerspectiveCamera = camera, tall = vh * r
 }
 const redraw = () => { cutEdge(); kindle(); stir = true; renderer.shadowMap.needsUpdate = true; };
 function addSheet(made: PackedSheet) { const s = made as unknown as Sheet; // a finished sheet; it unfolds from the side nearest the party
-  const far = s.hexes.map(h => HEX.apart([h.q, h.r], [S.q, S.r])), lo = Math.min(...far), now = performance.now(); s.hexes.forEach((h, i) => waits.set(slot(h.q, h.r), now + (far[i] - lo) * 45));
+  const far = s.hexes.map(h => L.apart([h.q, h.r], [S.q, S.r])), lo = Math.min(...far), now = performance.now(); s.hexes.forEach((h, i) => waits.set(slot(h.q, h.r), now + (far[i] - lo) * 45));
   chart(s.hexes, s.sites); SHEETS.push(s); for (const g of lore(made)) { const o = g.more && REGIONS.find(o => o.name === g.name); if (o) o.keys.push(...g.keys); else if (!g.more || planned) REGIONS.push(g); }
   s.page = s.low = page(2, made.low.col, made.low.nrm, made.low.sdf); lay(s); settleSheet(s); scene.add(ribbon(made.rivers)); redraw();
 }
@@ -425,7 +429,7 @@ async function unroll(each: (f: number) => void) {
 
 /* ---------- the party, its route, and the light ---------- */
 const plain = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: .8, flatShading: true });
-const pawn = new THREE.Group(), foot = new THREE.Group(), ship = new THREE.Group(), wings = new THREE.Group(); pawn.add(foot, ship, wings); scene.add(pawn);
+const pawn = new THREE.Group(), foot = new THREE.Group(), ship = new THREE.Group(), wings = new THREE.Group(); pawn.add(foot, ship, wings); scene.add(pawn); for (const g of [foot, ship, wings]) g.rotation.y = NORTH;
 const part = (g: THREE.Group, geo: THREE.BufferGeometry, col: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0) => { const m = new THREE.Mesh(geo, plain(col)); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; g.add(m); return m; };
 part(foot, cyl(20), '#f7f4eb', 0, 1, 0, 14, 2, 14); part(foot, cyl(20), '#892b21', 0, 2.4, 0, 11, 1.2, 11); part(foot, cyl(8), '#3b2a1c', 0, 16, 0, 1.2, 28, 1.2);
 { const s = new THREE.Shape([[0, 0], [15, 0], [11, -4.5], [15, -9], [0, -9]].map(p => new THREE.Vector2(...p))), f = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: .8, bevelEnabled: false }), plain('#b3281a')); f.position.set(.4, 29.5, -.4); foot.add(f); }
@@ -443,7 +447,7 @@ function drift(time: number) { if (time === driftedTo) return; if (!above) retur
 let toldAt = 0;
 // The hexes that have weather over them, one texel each: tinted, and outlined where it ends. This lies over the clouds, or a storm would hide it.
 const markData = new Uint8Array(SPAN * SPAN * 4), markTex = new THREE.DataTexture(markData, SPAN, SPAN, THREE.RGBAFormat);
-function mark() { markData.fill(0); for (const { q, r, front } of reach(fronts).values()) { if (!exists(q, r)) continue; const c = parseInt(markOf(front).slice(1), 16); markData.set([c >> 16, c >> 8 & 255, c & 255, 255], slot(q, r) * 2); } markTex.needsUpdate = true; }
+function mark() { markData.fill(0); for (const { q, r, front } of reach(L, fronts).values()) { if (!exists(q, r)) continue; const c = parseInt(markOf(front).slice(1), 16); markData.set([c >> 16, c >> 8 & 255, c & 255, 255], slot(q, r) * 2); } markTex.needsUpdate = true; }
 const MARKS = { uniforms: { uFog: U.uFog, uMark: { value: markTex } }, head: GL + `
 uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec4(0.):texelFetch(uMark,i,0); }
 vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k.a<.5||p.y<-4.) return c; vec2 l=p.xz-hexC(h), m=hexC(h); float rim=1e3;
@@ -453,7 +457,7 @@ const harshHere = () => { if (!S.weather) return ''; drift(S.t); const f = feltA
 // The dial shows what lies over the party. Its words, for whoever points at it, also tell what can be seen coming, and a press goes there.
 let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
-  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(fronts, x, z, BOOK) : null, f = o?.front ?? null; sign = f;
+  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(L, fronts, x, z, BOOK) : null, f = o?.front ?? null; sign = f;
   dial.weather(o?.over ? nameOf(f) : S.weather && clouded(fronts, x, z) ? 'Clouds' : 'Clear', phone());
   const text = o ? `${o.words} ${o.effect}`.trim() : '';
   if (el.title !== text) { el.title = text; $('omen').textContent = text; } el.setAttribute('aria-disabled', String(!f));
@@ -473,7 +477,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereL
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 const DAY: [number, string, number, string, string, number, string][] = [ // hour, sun colour, strength, sky, ground bounce, sky strength, backdrop
   [0, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a'], [5, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#2c3850'], [6.5, '#ffb37a', 2.0, '#b7a9b8', '#6b5a4a', 1.25, '#8f8794'], [8, '#ffe8c6', 3.3, '#cfdcec', '#9b8763', 1.45, '#8ba0b3'], [12, '#fff3dc', 3.5, '#dbe6f2', '#a8956e', 1.6, '#93a8ba'], [16, '#ffe2b0', 3.3, '#d3dbe6', '#9b8763', 1.45, '#8fa1b1'], [18.5, '#ff9a5c', 2.3, '#c3a5a8', '#6b5a4a', 1.2, '#a08a8c'], [20, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#33405a'], [24, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a']];
-let litAt = -9, posing = false; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: 0, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: 0, tilt: .98 } };
+let litAt = -9, posing = false; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
 // Every day has its own hours: light comes between 5 and 6, and it is dark again between 21 and 22. S.sky makes them this party's own.
 const sunup = (day: number): number => 5 + Math.floor(HEX.hash(day, S.sky, 71) * 60) / 60, sundown = (day: number): number => 21 + Math.floor(HEX.hash(day, S.sky, 72) * 60) / 60;
 const hours = { sunup, sundown }, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours);
@@ -484,8 +488,10 @@ function skyAt(time: number): Daylight {
   const day = hour > 5.7 && hour < 19.4, p = day ? (hour - 5.7) / 13.7 : .3, az = mix(.42, -3.56, p), up = day ? .34 + .62 * Math.sin(p * Math.PI) : .75;
   return { sun: c(1), power: mix(a[2], b[2], t), sky: c(3), ground: c(4), fill: mix(a[5], b[5], t), back: c(6), night: 1 - clamp((hour - 5.2) / 1.4) * clamp((20 - hour) / 1.4), dir: new THREE.Vector3(Math.cos(az) * Math.cos(up), Math.sin(up), -Math.abs(Math.sin(az)) * Math.cos(up) * .8 - .12).normalize() };
 }
+/** The same over the land, whose sun goes round by the map's north. */
+function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) {
-  const s = skyAt(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
+  const s = overLand(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
 }
 function shine(s: ReturnType<typeof skyAt>) {
   sun.color = s.sun; sun.intensity = s.power; sky.color = s.sky; sky.groundColor = s.ground; sky.intensity = s.fill; scene.background = s.back; scene.fog.color = s.back; table.material.color = s.back.clone().multiply(new THREE.Color(.62, .74, .95));
@@ -554,7 +560,7 @@ const canRest = () => S.t > S.rested + BOOK.gap - .01, LONG = mid(BOOK.longName)
 const HOUR = 250;
 const pass = (from: number, to: number, each?: (k: number) => void, least = 1) => calm ? null : new Promise<void>(done => { const s = performance.now(), D = Math.max(least, (to - from) * HOUR); const f = (now: number) => { const k = clamp((now - s) / D); each?.(k); light(mix(from, to, k)); k < 1 ? onFrame(f) : done(); }; onFrame(f); window.setTimeout(done, D + 1500); });
 const siteAt = ([q, r]: Spot) => SITES.find(s => s.q === q && s.r === r);
-const spot = (q: number, r: number): Point => { const s = siteAt([q, r]); if (s) { const a = s.kind === 'danger' ? 1.9 : 1.6; return [s.x + Math.cos(a) * s.rad * 1.55, s.z + Math.sin(a) * s.rad * 1.55]; } return roads.stops.get(key(q, r)) || hexCentre(q, r); };
+const spot = (q: number, r: number): Point => { const s = siteAt([q, r]); if (s) { const a = s.kind === 'danger' ? 1.9 : 1.6; const [x, z] = L.fromMap(Math.cos(a), Math.sin(a)); return [s.x + x * s.rad * 1.55, s.z + z * s.rad * 1.55]; } return roads.stops.get(key(q, r)) || hexCentre(q, r); };
 const standY = (x: number, z: number) => T.sdAt(x, z) <= 0 ? 0 : Math.max(0, T.heightAt(x, z));
 const swing = (a: number[], b: number[], c: number[], d: number[]) => Array.from({ length: 10 }, (_, k) => { const t = k / 9; return [0, 1].map(j => .5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t)) as Point; });
 // The way along a path, a line for each hex entered. On a road it is the road itself, up to a town and round its walls; elsewhere it swings from hex to hex.
@@ -611,7 +617,7 @@ function drawInfo() {
   if ($('veil')) $('veil').onclick = () => { hid ? seen.add(key(q, r)) : seen.delete(key(q, r)); save(); drawInfo(); $('veil')?.focus(); };
 }
 // On a further map, also give the number printed on the original drawing.
-const onMap = (q: number, r: number) => { const [a, b] = sheetOf(q, r), m = DRAWN.find(m => m.at && m.at[0] === a && m.at[1] === b); return m ? ` (${num(q - a * COLS, r - b * ROWS)} on ${esc(m.name)})` : ''; };
+const onMap = (q: number, r: number) => { const [a, b] = sheetOf(q, r), m = DRAWN.find(m => m.at && m.at[0] === a && m.at[1] === b); return m ? ` (${num(q + (L.first[0] - a) * COLS, r + (L.first[1] - b) * ROWS)} on ${esc(m.name)})` : ''; };
 const kindName = (s: Site) => s.kind === 'danger' ? 'Dungeon' : s.kind[0].toUpperCase() + s.kind.slice(1);
 let places: Listed[] = [];
 const gather = () => { for (const g of REGIONS) g.c ||= centroid(g); const by = (a: Listed, b: Listed) => a[0] < b[0] ? -1 : 1; places = [...(SHEETS.length > 1 ? DRAWN.flatMap((m): Listed[] => { const [a, b] = m.at || [0, 0], s = SHEETS.find(s => s.sx === a && s.sy === b); return s ? [[m.name, 'Map', s.ox, s.oz, 2050, null, s.hexes.map(h => key(h.q, h.r))]] : []; }) : []), ...SITES.map((s): Listed => [s.name, kindName(s), s.x, s.z, 430, [s.q, s.r]]).sort(by), ...REGIONS.map((g): Listed => [g.name, 'Region', ...g.c as Point, 900 + g.keys.length * 3, null, g.keys]).sort(by)]; };
@@ -633,7 +639,7 @@ $('places').addEventListener('toggle', () => { if ($('places').open) shut('place
 
 /* ---------- new land ---------- */
 const beside = (a: number, b: number) => SHEETS.some(s => Math.abs(s.sx - a) < 2 && Math.abs(s.sy - b) < 2), charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b);
-const wayTo = (a: number, b: number) => { const p = sheetOf(S.q, S.r), v = (b < p[1] ? 'north' : b > p[1] ? 'south' : '') + (a < p[0] ? 'west' : a > p[0] ? 'east' : ''); return v ? 'to the ' + v : 'around you'; };
+const wayTo = (a: number, b: number) => { const p = sheetOf(S.q, S.r), [x, y] = L.toMap(a - p[0], b - p[1]), v = (y < 0 ? 'north' : y > 0 ? 'south' : '') + (x < 0 ? 'west' : x > 0 ? 'east' : ''); return v ? 'to the ' + v : 'around you'; };
 // Every sheet not charted yet: first the continent's own, then the coasts and sea around it, and those nearest k first.
 function missing(k: string) {
   const [a, b] = unkey(k), out: Spot[] = [], far = (p: Spot) => Math.hypot(p[0] - a, p[1] - b) + (onContinent(...p) ? 0 : 99);
@@ -743,7 +749,7 @@ const wholeD = () => { const b = span(); return clamp(2330 / Math.min(1, camera.
 const fly = (x: number, z: number, d: number) => { const g = cam.goal; g.x = x; g.z = z; g.d = d; g.tilt = d < 700 ? .72 : .9; };
 const vast = () => Math.max(1, town.half / 209); // how much larger the open town is than a village
 const townD = () => 455 * vast() / Math.min(1, camera.aspect * .85);
-const wide = () => { if (town) { Object.assign(cam.goal, { x: 0, z: 0, d: townD(), tilt: .86 }); return; } const b = span(), d = wholeD(); fly(b.x - (vw >= 1000 ? d * .04 : 0), b.z + d * .026, d); cam.goal.tilt = .98; };
+const wide = () => { if (town) { Object.assign(cam.goal, { x: 0, z: 0, d: townD(), tilt: .86 }); return; } const b = span(), d = wholeD(), [x, z] = L.fromMap(vw >= 1000 ? d * -.04 : 0, d * .026); fly(b.x + x, b.z + z, d); cam.goal.tilt = .98; };
 const hold = () => { const g = cam.goal; if (town) { g.d = clamp(g.d, 14, 900 * vast()); g.tilt = clamp(g.tilt, .06, 1.5); g.x = clamp(g.x, -town.half, town.half); g.z = clamp(g.z, -town.half, town.half); return; } const b = span(); g.d = clamp(g.d, 130, 5200 * Math.max(b.w, b.h)); g.tilt = clamp(g.tilt, .2, 1.5); g.x = clamp(g.x, b.x - b.w * 953 - 200, b.x + b.w * 953 + 200); g.z = clamp(g.z, b.z - b.h * 975 - 200, b.z + b.h * 975 + 200); };
 const ray = new THREE.Raycaster(), V2 = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const cast = (cx: number, cy: number) => { ray.setFromCamera(V2.set(cx / vw * 2 - 1, 1 - cy / vh * 2), camera); return ray.ray; };
@@ -770,7 +776,7 @@ const lift = (e: PointerEvent) => { const was = ptr.size; ptr.delete(e.pointerId
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift); view.addEventListener('pointerleave', () => hover = null);
 view.addEventListener('wheel', e => { e.preventDefault(); const g = cam.goal, a = onPlane(e.offsetX, e.offsetY), k = Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0014), d0 = g.d; g.d *= k; hold(); if (a && a.length() < 3000) { const f = 1 - g.d / d0; g.x += (a.x - g.x) * f; g.z += (a.z - g.z) * f; hold(); } }, { passive: false });
 const held = new Set<string>(); view.addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (/^(arrow.*|[wasdqe]|\+|=|-|r|f)$/.test(k) && !e.ctrlKey && !e.metaKey) { held.add(k); e.preventDefault(); } if (k === 'escape' && !town) { sel = null; drawInfo(); } }); win.addEventListener('keyup', e => held.delete(e.key.toLowerCase()), on); win.addEventListener('blur', () => held.clear(), on);
-$('zin').onclick = () => { cam.goal.d *= .66; hold(); }; $('zout').onclick = () => { cam.goal.d *= 1.5; hold(); }; $('north').onclick = () => { cam.yaw = ((cam.yaw + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI; cam.goal.yaw = 0; };
+$('zin').onclick = () => { cam.goal.d *= .66; hold(); }; $('zout').onclick = () => { cam.goal.d *= 1.5; hold(); }; $('north').onclick = () => { const north = town ? 0 : NORTH; cam.yaw = ((cam.yaw - north + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI + north; cam.goal.yaw = north; };
 $('party').onclick = () => town ? fly(town.flag.position.x, town.flag.position.z, vast() > 1 ? 110 : 60) : fly(pawn.position.x, pawn.position.z, 480); $('whole').onclick = () => { wide(); };
 
 /* ---------- labels ---------- */
@@ -856,22 +862,22 @@ function townFrame(now: number, dt: number) {
 /* ---------- the flat map, for whoever put this one on the page ---------- */
 // Drawn a square at a time on the map's own canvas, by the light of noon. A lens far above tells what must be at hand; the picture itself has no perspective, so the squares meet.
 // The sides of these hexes that no other of them shares, in the picture's pixels.
-const rimOf = (keys: string[]) => { const all = new Set(keys); return keys.flatMap(k => { const [x, y] = FLAT.to(...hexCentre(...unkey(k))), R = 50 * SCALE; return neighbours(...unkey(k)).filter(n => !all.has(key(...n))).map(n => { const [u, v] = FLAT.to(...hexCentre(...n)), a = Math.atan2(v - y, u - x); return [-1, 1].map(d => [x + Math.cos(a + d * Math.PI / 6) * R, y + Math.sin(a + d * Math.PI / 6) * R] as Point); }); }); };
+const F = flatOf(L), rimOf = (keys: string[]) => { const all = new Set(keys); return keys.flatMap(k => { const [x, y] = F.to(...hexCentre(...unkey(k))), R = 50 * SCALE; return neighbours(...unkey(k)).filter(n => !all.has(key(...n))).map(n => { const [u, v] = F.to(...hexCentre(...n)), a = Math.atan2(v - y, u - x); return [-1, 1].map(d => [x + Math.cos(a + d * Math.PI / 6) * R, y + Math.sin(a + d * Math.PI / 6) * R] as Point); }); }); };
 async function picture() {
   while (!gone() && (moving || busy || posing || jobs.some(k => [...seen].some(h => sheetOf(...unkey(h)).join() === k)))) await wait(200); if (gone()) return null;
-  const out = createEl('canvas'), g = out.getContext('2d'), side = 1024, w = side / SCALE, high = 20000; out.width = FLAT.width; out.height = FLAT.height; g.fillStyle = '#efdfb8'; g.fillRect(0, 0, out.width, out.height);
-  const known = [...seen].filter(k => HEXES.has(k)), squares = new Set<string>(); for (const k of known) { const [x, y] = FLAT.to(...hexCentre(...unkey(k))); for (const a of [-66, 66]) for (const b of [-66, 66]) if (x + a >= 0 && y + b >= 0 && x + a < out.width && y + b < out.height) squares.add([(x + a) / side | 0, (y + b) / side | 0].join()); }
+  const out = createEl('canvas'), g = out.getContext('2d'), side = 1024, w = side / SCALE, high = 20000; out.width = F.width; out.height = F.height; g.fillStyle = '#efdfb8'; g.fillRect(0, 0, out.width, out.height);
+  const known = [...seen].filter(k => HEXES.has(k)), squares = new Set<string>(); for (const k of known) { const [x, y] = F.to(...hexCentre(...unkey(k))); for (const a of [-66, 66]) for (const b of [-66, 66]) if (x + a >= 0 && y + b >= 0 && x + a < out.width && y + b < out.height) squares.add([(x + a) / side | 0, (y + b) / side | 0].join()); }
   // Cut along the hexes' own outlines: the ground's grid is too coarse for that, so the land is drawn one hex further than it shows.
-  const wider = new Set(known.flatMap(k => [k, ...neighbours(...unkey(k)).map(n => key(...n))])), cut = new Path2D(); for (const k of known) { const [x, y] = FLAT.to(...hexCentre(...unkey(k))); for (let i = 0; i < 6; i++) { const a = (i + .5) * Math.PI / 3; cut[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * 50.4 * SCALE, y + Math.sin(a) * 50.4 * SCALE); } cut.closePath(); }
-  const lens = new THREE.PerspectiveCamera(Math.atan(w / 2 / high) * 360 / Math.PI, 1, 100, high + 1000), top = new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 1, 3000); lens.up.set(0, 0, -1); top.up.set(0, 0, -1);
+  const wider = new Set(known.flatMap(k => [k, ...neighbours(...unkey(k)).map(n => key(...n))])), cut = new Path2D(); for (const k of known) { const [x, y] = F.to(...hexCentre(...unkey(k))); for (let i = 0; i < 6; i++) { const a = (i + (L.flat ? 0 : .5)) * Math.PI / 3; cut[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * 50.4 * SCALE, y + Math.sin(a) * 50.4 * SCALE); } cut.closePath(); }
+  const lens = new THREE.PerspectiveCamera(Math.atan(w / 2 / high) * 360 / Math.PI, 1, 100, high + 1000), top = new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 1, 3000); { const [x, z] = L.fromMap(0, -1); lens.up.set(x, 0, z); top.up.set(x, 0, z); }
   const tell = $('note'), idle = tell.hidden, away = [table, pawn, bands, routeM, hearths.mesh], were = away.map(o => o.visible), eyes = { sel: U.uSel.value.clone() }, dark = haze.near, deep = haze.far;
   const hide = () => { for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = wider.has(key(h.q, h.r)) ? 0 : 255; fogTex.needsUpdate = true; };
   posing = true; if (idle) { tell.hidden = false; tell.textContent = 'Updating the Atlas scene'; }
   try {
     for (const k of squares) {
-      const [i, j] = unkey(k), [x, z] = FLAT.from((i + .5) * side, (j + .5) * side); lens.position.set(x, high, z); lens.lookAt(x, 0, z); lens.updateMatrixWorld(); top.position.set(x, 1500, z); top.lookAt(x, 0, z); top.updateMatrixWorld();
+      const [i, j] = unkey(k), [x, z] = F.from((i + .5) * side, (j + .5) * side); lens.position.set(x, high, z); lens.lookAt(x, 0, z); lens.updateMatrixWorld(); top.position.set(x, 1500, z); top.lookAt(x, 0, z); top.updateMatrixWorld();
       for (let n = 0, calmly = 0; calmly < 2 && n < 400; n++) { tend(performance.now(), lens, side); calmly = behind || loading ? 0 : calmly + 1; await wait(8); if (gone()) return null; }
-      hide(); away.forEach(o => o.visible = false); above?.off(); haze.near = 1e8; haze.far = 2e8; U.uGrid.value = 0; U.uNums.value = 1; U.uHover.value.set(-999, -999); U.uSel.value.set(-999, -999); shine(skyAt(12)); scene.background = new THREE.Color('#efdfb8');
+      hide(); away.forEach(o => o.visible = false); above?.off(); haze.near = 1e8; haze.far = 2e8; U.uGrid.value = 0; U.uNums.value = 1; U.uHover.value.set(-999, -999); U.uSel.value.set(-999, -999); shine(overLand(12)); scene.background = new THREE.Color('#efdfb8');
       Object.assign(sun.shadow.camera, { left: -w, right: w, top: w, bottom: -w }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = w / 950; sun.target.position.set(x, 0, z); sun.position.copy(sunDir).multiplyScalar(5500).add(sun.target.position); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
       const sharp = renderer.getPixelRatio(); renderer.setDrawingBufferSize(side, side, 1); renderer.render(scene, top); g.save(); g.clip(cut); g.drawImage(view, i * side, j * side); g.restore();
       renderer.setPixelRatio(sharp); renderer.setSize(vw, vh, false); // and in the same breath the map as it was, so that nobody sees the square
@@ -882,9 +888,9 @@ async function picture() {
   g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#3f4330'; g.fillStyle = '#f7f4eb';
   const write = (t: string, x: number, y: number, size: number, gap = 0) => { g.font = `${size}px Neucha, "Comic Sans MS", cursive`; g.letterSpacing = gap + 'px'; g.lineWidth = size / 4; g.strokeText(t, x, y); g.fillText(t, x, y); };
   g.lineWidth = 3; g.strokeStyle = '#8a744a'; g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = .55; rimOf(known).forEach(([a, b]) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }); g.restore(); g.strokeStyle = '#3f4330';
-  for (const r of REGIONS) { const keys = r.keys.filter(k => seen.has(k)); if (keys.length > 2) write(r.name, ...FLAT.to(...centroid({ ...r, keys })), 34, 7); }
-  for (const s of SITES) if (seen.has(key(s.q, s.r))) write(s.name, ...FLAT.to(s.x, s.z - s.rad * 1.15), s.kind === 'city' ? 34 : 26);
-  stamp(g, shownOn(pins?.notes() ?? [], seen));
+  for (const r of REGIONS) { const keys = r.keys.filter(k => seen.has(k)); if (keys.length > 2) write(r.name, ...F.to(...centroid({ ...r, keys })), 34, 7); }
+  for (const s of SITES) if (seen.has(key(s.q, s.r))) { const [x, y] = F.to(s.x, s.z); write(s.name, x, y - s.rad * 1.15 * SCALE, s.kind === 'city' ? 34 : 26); }
+  stamp(g, L, shownOn(pins?.notes() ?? [], seen));
   return out;
 }
 // Somebody else moves the party: no time goes by, and Undo takes it back.
@@ -894,7 +900,7 @@ function go(q: number, r: number) {
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('full').before(b); }
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : wet(q, r) ? 'Open water' : 'Wild lands');
-const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
+const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
 let shown = true; // a tab behind another has no size, and nothing is drawn for it
@@ -922,7 +928,7 @@ function frame(now: number) {
   table.position.x = cam.x; table.position.z = cam.z; shade();
   if (hover && !ptr.size) { U.uHover.value.fromArray(hexUnder(hover[0], hover[1]) || [-999, -999]); } else U.uHover.value.set(-999, -999);
   const big = clamp(cam.d / 620, 1, 7); pawn.scale.setScalar(big); for (const b of bands.children) { b.scale.setScalar(big); (b.userData as Tagged).label.p.y = b.position.y + 36 * big; } routeM.material.color.set(0xfffaf0);
-  $('needle').style.transform = `rotate(${cam.yaw}rad)`;
+  $('needle').style.transform = `rotate(${cam.yaw - NORTH}rad)`;
   hearths.uniforms.uTime.value = U.uTime.value; hearths.uniforms.uShow.value = S.weather ? 1 - HEX.step(2200, 3600, cam.d) : 0;
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
   S.soft || above ? shadows.render(scene, camera, S.soft ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
@@ -933,7 +939,7 @@ if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = 
 function setMarks() {
   if (!pins || gone()) return; for (let i = labels.length; i--;) if (labels[i].sign) labels.splice(i, 1)[0].el.remove(); const full = new Map<string, number>();
   for (const n of pins.notes()) {
-    if (!n.sign || !exists(...n.at)) continue; const k = key(...n.at), i = full.get(k) ?? 0, [a, b] = markAt(i), [cx, cz] = hexCentre(...n.at), x = cx + a, z = cz + b; full.set(k, i + 1);
+    if (!n.sign || !exists(...n.at)) continue; const k = key(...n.at), i = full.get(k) ?? 0, [a, b] = L.fromMap(...markAt(i)), [cx, cz] = hexCentre(...n.at), x = cx + a, z = cz + b; full.set(k, i + 1);
     const el = createDiv(); el.className = n.shown ? 'lab sign' : 'lab sign unseen'; fill(el, drawnSign(n.sign)); $('labels').append(el); labels.push({ el, w: el.offsetWidth, h: el.offsetHeight, p: new THREE.Vector3(x, standY(x, z) + 4, z), hex: n.at, sign: true, pri: 9, reach: 5200 });
   }
 }

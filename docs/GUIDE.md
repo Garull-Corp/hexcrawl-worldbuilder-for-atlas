@@ -7,20 +7,30 @@ Everything the plugin does, in detail. To begin, the [README](../README.md) is e
 "Generate a world" builds a continent of four by four sheets, 88 by 104 hexes, from nothing but a random number. It goes in steps, and each waits to be agreed on:
 
 1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The last six can be gone back to.
-2. **Hexes**: the world is filled in with hexes. From here you can still go back to the world.
+2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops). From here you can still go back to the world.
 3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
 
 It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator/) inside the plugin; nothing is sent anywhere. Past the edge of the continent one more ring of sheets grows, which closes the land off with sea. A world that was made stays as it is, whatever a later version of the plugin would make.
+
+## Pointy and flat tops
+
+The hexes of a world have a pointy top or a flat one, as with the two kinds of hex grid in Atlas. A generated world is asked for it in step 2, where both can be looked at; for maps of your own the files say it.
+
+- It is the same land either way: the same coasts, realms and towns at the same places, as near as the other hexes allow.
+- A world keeps the kind it was made with. To have the other one, generate a new world and choose it there.
+- With a flat top, the continent is 104 by 88 hexes instead of 88 by 104, and a column with an odd number lies half a hex lower than its neighbors. With a pointy top, a row with an odd number lies half a hex further right. The number of a hex is its column and then its row in both.
+- The grid of its Atlas scene has the same type, and has to keep it. If you choose another type in Atlas, the plugin puts it back and tells you so: party, fog and numbers go by the hexes on the picture.
 
 ## Your own maps
 
 The plugin starts with the page where a world is [generated](#generated-worlds). "Use maps of your own" there, "Maps of your own" in its settings or the command "Add or change maps" opens a window that takes from one to sixteen maps:
 
-1. Open [Perilous Shores at the right size](https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=1), 22 by 26 hexes. Right-click the map and choose "New region" until there is one you like. Keep the default style.
+1. Open Perilous Shores at the right size, with hexes that have [a pointy top](https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=1), 22 by 26 of them, or [a flat top](https://watabou.github.io/perilous-shores/?w=1800&h=1800&hexes=2), 26 by 22. Right-click the map and choose "New region" until there is one you like. Keep the default style.
 2. Right-click again and choose "Save", which gives a `.json`, then "Export as", "SVG". Both are needed: only the drawing has the rivers, roads and forests as they are drawn.
 3. Add the files of all maps at once. They are paired by name.
 
-- Each map gets a square on a continent of 4 by 4, from A1 in the north-west to D4 in the south-east. The first map is at C4, and journeys begin there. Squares without a map become wild land.
+- All maps of one world need the same kind of hexes, [pointy or flat](#pointy-and-flat-tops). The first map decides, and one of the other kind is not taken in. Maps whose hexes stand at another angle are not supported.
+- Each map gets a square on a continent of 4 by 4, from A1 in the north-west to D4 in the south-east. The first map is at C4, or at C3 with flat tops, and journeys begin there. Squares without a map become wild land.
 - A map that is added, moved or removed changes the land around it, also where parties have been.
 - Each first map has journeys of its own, one for every [party](#parties-as-notes) and one for no party. With another one first, the old journeys wait until their map is first again.
 - The maps, the name of the world, the rules and the journeys are in the plugin's `data.json`, so they belong to the vault. Three maps are about 230 KB, and each generated world adds about 140 KB.
@@ -75,7 +85,7 @@ One row for each terrain: its best pace, and what the hex card says of navigatio
 
 A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. For maps of your own, with Atlas VTT 0.25 or newer turned on, press "Open as Atlas scene" in the map's settings, or run the command of that name. The first time, this makes a new scene in Atlas's default collection: the explored land from straight above, a hex grid that lies on the map's own hexes and measures by the size set for them, and a token for the party. The 3D map then lies over that scene, in the scene's own tab, and is what you see whenever you open it.
 
-- The hex grid on the land is Atlas's own: its color, line, opacity and width. Change them in the GM panel under "Hex grid" or in Atlas, and the other follows. The size of the hexes is the map's and stays as it is.
+- The hex grid on the land is Atlas's own: its color, line, opacity and width. Change them in the GM panel under "Hex grid" or in Atlas, and the other follows. The size of the hexes is the map's and stays as it is, and so does [their type](#pointy-and-flat-tops).
 - Atlas's scene tabs stay above the 3D map, so another scene is one press away. The rest of Atlas's controls are hidden while the map lies there.
 - While the plugin is on, any Atlas scene opens in the map tab Atlas already has, whichever tab it is opened from. Atlas 0.25 itself goes back to the scene before when that tab stands to the left of the map.
 - What only Atlas can do, such as showing a hidden token to the players, is done in the scene below. "2D" and "3D" at the top of the scene go there and back, and so does the command "Switch the Atlas scene between 2D and 3D". Each scene opens the way it was last looked at.

@@ -1,7 +1,8 @@
 // The weather: round fronts that form somewhere, travel on a course of their own and die out again, all by chance.
 // Everything follows from the party's seed and its clock. So nobody knows what comes, yet it is the same on every device, it is still
 // there after a reload, and taking a move back takes the weather back too. No DOM and no three.js.
-import { COLS, FRAME, HW, OX, OY, ROWS, clamp, mix, hexAt, hexCentre, key, rng, step } from '../generator/hex';
+import { COLS, FRAME, HW, OX, OY, ROWS, clamp, mix, key, rng, step } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import { RULES, type Rules, type Sky } from './rules';
 
 /** How a country bends the weather, each from 0 to 1. cold: rain falls as snow. dry: dust instead. damp: fog lingers. wild: more storms. fire: volcanic. */
@@ -94,11 +95,11 @@ export const harsh = (f: Look) => f.kind === 'storm' || f.kind === 'ash';
 export interface Felt { front: Front; amount: number }
 const strength = (f: Front, x: number, z: number) => f.kind === 'cloud' ? 0 : f.power * (1 - step(f.r * .6, f.r, Math.hypot(f.x - x, f.z - z))), LEAST = .2, rank = (f: Front, amount: number) => amount + +harsh(f);
 /** Every hex with weather over it, and the front it feels: what feltAt says of its middle, for all hexes at once. */
-export function reach(fronts: Front[]) {
+export function reach(L: Lattice, fronts: Front[]) {
   const out = new Map<string, Felt & { q: number; r: number }>();
   for (const f of fronts) {
-    if (f.kind === 'cloud' || f.power <= LEAST) continue; const [q0, r0] = hexAt(f.x, f.z), n = Math.ceil(f.r / 75) + 1;
-    for (let r = r0 - n; r <= r0 + n; r++) for (let q = q0 - n; q <= q0 + n; q++) { const amount = strength(f, ...hexCentre(q, r)); if (amount <= LEAST) continue; const k = key(q, r), o = out.get(k); if (!o || rank(f, amount) > rank(o.front, o.amount)) out.set(k, { front: f, amount, q, r }); }
+    if (f.kind === 'cloud' || f.power <= LEAST) continue; const [q0, r0] = L.hexAt(f.x, f.z), n = Math.ceil(f.r / 75) + 1;
+    for (let r = r0 - n; r <= r0 + n; r++) for (let q = q0 - n; q <= q0 + n; q++) { const amount = strength(f, ...L.hexCentre(q, r)); if (amount <= LEAST) continue; const k = key(q, r), o = out.get(k); if (!o || rank(f, amount) > rank(o.front, o.amount)) out.set(k, { front: f, amount, q, r }); }
   } return out;
 }
 /** The strongest weather over a spot, if there is any to speak of. Fair clouds do not count. */
@@ -111,16 +112,17 @@ export function feltAt(fronts: Front[], x: number, z: number): Felt | null {
 export const clouded = (fronts: Front[], x: number, z: number) => fronts.some(f => f.power > LEAST && Math.hypot(f.x - x, f.z - z) < f.r * .8);
 
 const WINDS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
-export const compass = (dx: number, dz: number) => WINDS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8]; // north is up the map, where z grows less
+/** Where this way on the land leads on the map, where north is at the top. */
+export const compass = (L: Lattice, dx: number, dz: number) => { const [x, y] = L.toMap(dx, dz); return WINDS[(Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8]; };
 /** hexes: from the spot to its near edge. eta: hours until it would arrive if it holds its course, or null when it would pass by. */
 export interface Sighting { front: Front; hexes: number; from: string; to: string; eta: number | null }
 /** What can be seen coming: the first to arrive or, when nothing is on its way, the nearest. */
-export function sighted(fronts: Front[], x: number, z: number, reach = 9): Sighting | null {
+export function sighted(L: Lattice, fronts: Front[], x: number, z: number, reach = 9): Sighting | null {
   let best: Sighting = null; const score = (s: Sighting) => (s.eta ?? 100 + s.hexes) - (harsh(s.front) ? 2 : 0);
   for (const f of fronts) {
     if (f.kind === 'cloud' || f.power < .15) continue; const dx = f.x - x, dz = f.z - z, d = Math.hypot(dx, dz), edge = f.r * .8; if (d <= edge || (d - edge) / HEX > reach) continue;
     const vv = f.vx ** 2 + f.vz ** 2, b = dx * f.vx + dz * f.vz, q = b * b - vv * (d * d - edge * edge), eta = b < 0 && q > 0 ? (-b - Math.sqrt(q)) / vv : null; // when the spot first lies inside it; a firestorm keeps turning, so its course says little for long
-    const s = { front: f, hexes: Math.max(1, Math.round((d - edge) / HEX)), from: compass(dx, dz), to: compass(f.vx, f.vz), eta: eta != null && eta < (f.kind === 'ash' ? 5 : 24) ? eta : null }; if (!best || score(s) < score(best)) best = s;
+    const s = { front: f, hexes: Math.max(1, Math.round((d - edge) / HEX)), from: compass(L, dx, dz), to: compass(L, f.vx, f.vz), eta: eta != null && eta < (f.kind === 'ash' ? 5 : 24) ? eta : null }; if (!best || score(s) < score(best)) best = s;
   }
   return best;
 }

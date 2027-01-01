@@ -1,12 +1,13 @@
 // A generated world as a flat map: drawn straight from its chart, hex by hex, without the 3D land and in a second or two. It is what the page shows while a world is made,
-// and the picture of its Atlas scene. In the scene it lies exactly under the same hexes as the 3D map (FLAT in bridge.ts), so one can take the other's place.
-import { HW, OX, OY, curve, hash, hexCentre, key, mix, neighbours, num } from '../generator/hex';
+// and the picture of its Atlas scene. In the scene it lies exactly under the same hexes as the 3D map (flatOf in bridge.ts), so one can take the other's place.
+import { HW, OX, OY, curve, hash, key, latticeOf, mix } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import { charted, type Chart } from '../generator/chart';
 import { REALMS } from '../generator/world';
 import type { Hex } from '../generator/types';
 import STYLES from '../data/styles.json';
 import { SIGNS, markAt, type shownOn } from '../party/hexnotes';
-import { FLAT, SCALE } from './bridge';
+import { SCALE, flatOf } from './bridge';
 
 interface Style { ground: string[]; light: string[]; dark: string[]; rock: string }
 export const SEA = '#7f9bb3';
@@ -22,13 +23,13 @@ function groundOf(h: Hex): string {
 }
 
 type Point = [number, number];
-/** The outline of a hex, a little uneven, as if drawn by hand. Two hexes side by side have the same side in common. */
-function outline(q: number, r: number): Point[][] {
-  const [x, z] = hexCentre(q, r), at = (n: number): Point => [x + 50 * Math.cos((n - .5) * Math.PI / 3), z + 50 * Math.sin((n - .5) * Math.PI / 3)], id = (p: Point) => [Math.round((p[0] - OX) / (HW / 2)), Math.round((p[1] - OY) / 25)], off = (i: number, j: number, n: number, by: number) => (hash(i, j, n) - .5) * by;
+/** The outline of a hex on the map, a little uneven, as if drawn by hand. Two hexes side by side have the same side in common. */
+function outline(L: Lattice, q: number, r: number): Point[][] {
+  const [x, z] = L.hexCentre(q, r), at = (n: number): Point => [x + 50 * Math.cos((n - .5) * Math.PI / 3), z + 50 * Math.sin((n - .5) * Math.PI / 3)], id = (p: Point) => [Math.round((p[0] - OX) / (HW / 2)), Math.round((p[1] - OY) / 25)], off = (i: number, j: number, n: number, by: number) => (hash(i, j, n) - .5) * by;
   const corner = (n: number): Point => { const p = at(n), [i, j] = id(p); return [p[0] + off(i, j, 31, 9), p[1] + off(i, j, 32, 9)]; };
   return [0, 1, 2, 3, 4, 5].map(n => {
     const [i, j] = id(at(n)), [k, l] = id(at(n + 1)), turned = i > k || i === k && j > l, a = corner(turned ? n + 1 : n), b = corner(turned ? n : n + 1), long = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = (a[1] - b[1]) / long, nz = (b[0] - a[0]) / long;
-    const side = [0, .25, .5, .75, 1].map((t, m): Point => { const w = m % 4 ? off(i + k, j + l, 33 + m, 11) : 0; return [mix(a[0], b[0], t) + nx * w, mix(a[1], b[1], t) + nz * w]; }); return turned ? side.reverse() : side;
+    const side = [0, .25, .5, .75, 1].map((t, m): Point => { const w = m % 4 ? off(i + k, j + l, 33 + m, 11) : 0; return L.toMap(mix(a[0], b[0], t) + nx * w, mix(a[1], b[1], t) + nz * w); }); return turned ? side.reverse() : side;
   });
 }
 
@@ -59,13 +60,13 @@ function settled(g: Pen, x: number, y: number, type: string) {
 /** The mouth of a dungeon. */
 function mouth(g: Pen, x: number, y: number) { g.lineWidth = 1.6; g.strokeStyle = INK; g.fillStyle = '#8d8574'; poly(g, [x - 17, y + 10, x - 15, y - 6, x - 6, y - 15, x + 7, y - 14, x + 15, y - 4, x + 17, y + 10]); g.fill(); g.stroke(); g.fillStyle = '#1d1913'; g.beginPath(); g.moveTo(x - 8, y + 10); g.lineTo(x - 8, y); g.arc(x, y, 8, Math.PI, 0); g.lineTo(x + 8, y + 10); g.fill(); }
 
-/** Draws the whole world into a context that counts in the world's own units. fine: large enough for names and numbers. breath: awaited now and then, so that the page can go on meanwhile. */
+/** Draws the whole world into a context that counts in the land's own units, with north at the top. fine: large enough for names and numbers. breath: awaited now and then, so that the page can go on meanwhile. */
 async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void> | undefined | void) {
-  const hexes = charted(C), of = new Map(hexes.map(h => [key(h.q, h.r), h])), P = hexes.map(h => hexCentre(h.q, h.r)), dry = (h?: Hex) => !!h && h.t !== 'water', sides = new Map<Hex, Point[][]>(); g.lineJoin = g.lineCap = 'round';
-  for (const h of hexes) if (dry(h)) sides.set(h, outline(h.q, h.r)); await breath();
+  const L = latticeOf(C), hexes = charted(C), of = new Map(hexes.map(h => [key(h.q, h.r), h])), P = hexes.map(h => L.toMap(...L.hexCentre(h.q, h.r))), dry = (h?: Hex) => !!h && h.t !== 'water', sides = new Map<Hex, Point[][]>(); g.lineJoin = g.lineCap = 'round';
+  for (const h of hexes) if (dry(h)) sides.set(h, outline(L, h.q, h.r)); await breath();
   // the coast: the sides that land has in common with water, lighter shallows round it
-  const coast = new Path2D(), beside = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]]; // the neighbour across each side, from the east on clockwise
-  for (const [h, s] of sides) s.forEach((side, n) => { const [a, b] = beside[n], r = h.r + b, q = b ? h.q + a - .5 + (h.r & 1) : h.q + a; if (dry(of.get(key(q, r)))) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
+  const coast = new Path2D(), beside = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]]; // the neighbour across each side, from the land's own east on clockwise
+  for (const [h, s] of sides) s.forEach((side, n) => { const [a, b] = beside[n], r = h.r + b, q = b ? h.q + a - .5 + L.odd(h.r) : h.q + a; if (dry(of.get(key(q, r)))) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
   for (const [w, c] of [[150, '#87a3b9'], [96, '#93afc2'], [46, '#a6c0cd']] as const) { g.lineWidth = w; g.strokeStyle = c; g.stroke(coast); await breath(); }
   g.strokeStyle = '#ffffff3a'; g.lineWidth = 1.6; for (const [i, h] of hexes.entries()) if (!dry(h) && hash(h.q, h.r, 41) < .3) { const x = P[i][0] + (hash(h.q, h.r, 42) - .5) * 34, z = P[i][1] + (hash(h.q, h.r, 43) - .5) * 30; g.beginPath(); g.moveTo(x - 12, z); g.quadraticCurveTo(x - 6, z - 6, x, z); g.quadraticCurveTo(x + 6, z - 6, x + 12, z); g.stroke(); }
   g.lineWidth = 1.5; for (const [h, s] of sides) { g.beginPath(); for (const side of s) for (const p of side) g.lineTo(...p); g.closePath(); g.fillStyle = g.strokeStyle = groundOf(h); g.fill(); g.stroke(); await breath(); }
@@ -74,13 +75,13 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
   // rivers and roads; what grows keeps clear of them
   const busy = new Map<string, Point[]>(), clear = (x: number, z: number, by: number) => { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = a - 1; i < a + 2; i++) for (let j = b - 1; j < b + 2; j++) for (const p of busy.get(i + ',' + j) ?? []) if (Math.hypot(p[0] - x, p[1] - z) < by) return false; return true; };
   const keep = (line: number[][]) => { for (const [x, z] of line) { const k = Math.floor(x / 60) + ',' + Math.floor(z / 60); const b = busy.get(k); if (b) b.push([x, z]); else busy.set(k, [[x, z]]); } };
-  const streams = C.rivers.map(r => ({ r, line: curve(r.p, 8) })); for (const s of streams) keep(s.line);
+  const streams = C.rivers.map(r => ({ r, line: curve(r.p.map(([x, z]) => L.toMap(x, z)), 8) })); for (const s of streams) keep(s.line);
   for (const [more, c] of [[2.6, '#4d6a80'], [0, '#8fb0c6']] as const) { g.strokeStyle = c; for (const { r, line } of streams) for (let i = 1; i < line.length; i++) { g.lineWidth = 1.5 * mix(r.from, r.to, i / line.length) + more; g.beginPath(); g.moveTo(line[i - 1][0], line[i - 1][1]); g.lineTo(line[i][0], line[i][1]); g.stroke(); } await breath(); }
   const roads = new Path2D(); for (const road of C.roads) { const line = curve(road.map(i => { const h = hexes[i], still = h.town ? 0 : 20; return [P[i][0] + (hash(h.q, h.r, 51) - .5) * still, P[i][1] + (hash(h.q, h.r, 52) - .5) * still]; }), 8); keep(line); line.forEach((p, i) => roads[i ? 'lineTo' : 'moveTo'](p[0], p[1])); }
   g.lineWidth = 6; g.strokeStyle = '#5b4a30a0'; g.stroke(roads); g.lineWidth = 3.4; g.strokeStyle = '#eadcb4'; g.stroke(roads); await breath();
 
   // what grows and stands, from the north down, so that the nearer covers the farther
-  for (const [i, h] of hexes.entries()) {
+  for (const [i, h] of [...hexes.entries()].sort((a, b) => P[a[0]][1] - P[b[0]][1])) {
     if (!dry(h)) continue; await breath(); const [x, z] = P[i], S = styleOf(h), v = (n: number) => hash(h.q, h.r, n), built = !!(h.town || h.danger), room = built ? 25 : 0; g.strokeStyle = INK; g.lineWidth = 1;
     if (h.t === 'mountain') { const snow = (REALMS[h.land]?.snow ?? 0) > 0 || v(60) > .72, rock = toned(S.rock, '#6f675c', .3); g.lineWidth = 1.5; if (!built) { peak(g, x - 19 + v(61) * 6, z + 3, .74 + v(62) * .2, v(63) - .5, rock, false); peak(g, x + 20 - v(64) * 6, z + 8, .7 + v(65) * .22, v(66) - .5, rock, false); peak(g, x - 2 + (v(67) - .5) * 10, z + 25, 1.12 + v(68) * .24, v(69) - .5, rock, snow); } else { peak(g, x - 28, z + 2, .5, 0, rock, snow); peak(g, x + 28, z + 2, .5, 0, rock, snow); } continue; }
     if (h.t.startsWith('forest')) {
@@ -95,7 +96,7 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
   for (const [i, h] of hexes.entries()) { if (h.town) settled(g, ...P[i], h.town.type); else if (h.danger) mouth(g, ...P[i]); } await breath(); if (!fine) return;
 
   // numbers, as on the 3D map, and names. A region's name makes way for those of the places in it.
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) g.fillText(num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) g.fillText(L.num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
   const taken: number[][] = [], boxed = (t: string, x: number, y: number, size: number) => { const w = g.measureText(t).width / 2 + 4; return [x - w, y - size * .6, x + w, y + size * .6]; }, free = (b: number[]) => !taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
   const write = (t: string, size: number, gap: number, places: Point[], colour = PAPER, rim = '#3f4330') => { g.font = `${size}px ${HAND}`; g.letterSpacing = gap + 'px'; const [x, y] = places.find(p => free(boxed(t, ...p, size))) ?? places[0]; taken.push(boxed(t, x, y, size)); g.lineWidth = size / 4; g.strokeStyle = rim; g.fillStyle = colour; g.strokeText(t, x, y); g.fillText(t, x, y); g.letterSpacing = '0px'; };
   const places = hexes.flatMap((h, i) => h.town || h.danger ? [{ h, at: P[i] }] : []); for (const { at: [x, y] } of places) taken.push([x - 26, y - 24, x + 26, y + 20]);
@@ -103,10 +104,10 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
   for (const [name, patch] of C.regions) { const mx = patch.reduce((s, i) => s + P[i][0], 0) / patch.length, mz = patch.reduce((s, i) => s + P[i][1], 0) / patch.length, near = patch.map(i => P[i]).sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz)); write(name, patch.length > 40 ? 34 : 27, 5, near.slice(0, 40).map(([x, z]): Point => [x, z])); await breath(); }
 }
 
-/** The markers players may see, over a map as large as FLAT. */
-export function stamp(g: Pen, marks: ReturnType<typeof shownOn>) {
+/** The markers players may see, over the flat map of a world like this. */
+export function stamp(g: Pen, L: Lattice, marks: ReturnType<typeof shownOn>) {
   g.lineCap = g.lineJoin = 'round'; for (const { at, sign, i } of marks) {
-    const [x, y] = FLAT.to(...hexCentre(...at)), [a, b] = markAt(i); g.save(); g.translate(x + a * SCALE, y + b * SCALE); g.beginPath(); g.arc(0, 0, 10.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#36110d'; g.stroke();
+    const [x, y] = flatOf(L).to(...L.hexCentre(...at)), [a, b] = markAt(i); g.save(); g.translate(x + a * SCALE, y + b * SCALE); g.beginPath(); g.arc(0, 0, 10.5, 0, 7); g.fillStyle = PAPER; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#36110d'; g.stroke();
     g.scale(.68, .68); g.translate(-12, -12); g.lineWidth = 2; g.stroke(new Path2D(SIGNS[sign][1])); g.restore();
   }
 }
@@ -114,7 +115,7 @@ const canvasOf = (w: number, h: number) => { const c = createEl('canvas'), g = c
 
 /** The whole world, as the picture of an Atlas scene. */
 export async function pictureOf(C: Chart, marks: ReturnType<typeof shownOn>, breath: () => Promise<void> | undefined | void) {
-  const [c, g] = canvasOf(FLAT.width, FLAT.height), [x, y] = FLAT.to(0, 0); await Promise.all([`20px ${HAND}`, `11px ${DIGITS}`].map(f => c.ownerDocument.fonts.load(f).catch(() => {}))); g.setTransform(SCALE, 0, 0, SCALE, x, y); await draw(g, C, true, breath); g.resetTransform(); stamp(g, marks); return c;
+  const F = flatOf(C), [c, g] = canvasOf(F.width, F.height), [x, y] = F.to(0, 0); await Promise.all([`20px ${HAND}`, `11px ${DIGITS}`].map(f => c.ownerDocument.fonts.load(f).catch(() => {}))); g.setTransform(SCALE, 0, 0, SCALE, x, y); await draw(g, C, true, breath); g.resetTransform(); stamp(g, latticeOf(C), marks); return c;
 }
 /** The same as a map of this many pixels, whose hexes may be few pixels wide. */
-export async function smallOf(C: Chart, w: number, h: number) { const [c, g] = canvasOf(w, h), [x, y] = FLAT.to(0, 0); g.setTransform(SCALE * w / FLAT.width, 0, 0, SCALE * h / FLAT.height, x * w / FLAT.width, y * h / FLAT.height); await draw(g, C, false, () => {}); return c; }
+export async function smallOf(C: Chart, w: number, h: number) { const F = flatOf(C), [c, g] = canvasOf(w, h), [x, y] = F.to(0, 0); g.setTransform(SCALE * w / F.width, 0, 0, SCALE * h / F.height, x * w / F.width, y * h / F.height); await draw(g, C, false, () => {}); return c; }
