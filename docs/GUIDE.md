@@ -297,6 +297,8 @@ The [Atlas scene](#in-an-atlas-vtt-scene) shows the same weather, for maps of yo
 
 - "Automatic quality", in the map's settings and on at first, draws the map less sharply while frames take longer than 26 ms, down to half the device's own resolution along each side. Once they come easily again it goes back up, a step at a time. Labels and panels stay sharp.
 - If less sharpness is no help, because the browser or the script is what is slow, the map goes back to the sharpness it had and leaves it at that for a minute, then for longer each time.
+- About a second after the last thing has moved, the 3D map is drawn about 20 times a second instead of as often as your screen can show, or 30 while rain, snow, dust or ash falls close by. That spares the battery and the graphics card. At the first touch, and whenever the party, the clock or the land moves, it is back at full speed.
 - "Soft shadows" and "Fine detail" were one switch once. Where that was off, both begin switched off.
 - Shift+P, after a click on the map, shows and hides the performance readout.
+- "At rest" in the readout says whether the map is drawn less often just then. Keep the pointer moving over the map to see its full speed.
 - The readout splits the graphics card's time by part: the land, soft shadows, clouds and the shade they cast. "Land, sun shade" are the frames in which the sun's shadows were drawn again too. "Script" is the page's own work. Some browsers do not let a page time the graphics card; there the readout says so.

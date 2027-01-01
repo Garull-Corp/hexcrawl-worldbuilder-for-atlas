@@ -20,6 +20,7 @@ import { esc, fill } from './markup';
 import { WEATHERED, downpour, inkOf, skyOver, veilUniforms, type Daylight } from './sky';
 import { smoke, type Plume } from './smoke';
 import { Quality, STEPS } from './quality';
+import { Idle, arrived as still } from './idle';
 import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
@@ -151,7 +152,8 @@ let renderer: THREE.WebGLRenderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: true, powerPreference: 'high-performance' }); }
 catch { say('This browser could not start WebGL, which the 3D map needs.', 0); return; }
 const FULL = Math.min(win.devicePixelRatio, 2), quality = new Quality(Math.max(1, STEPS.filter(s => FULL * s > .59).length - 1)), sharpness = () => renderer.setPixelRatio(FULL * (S.auto ? quality.scale : 1)); // never so coarse that the map cannot be read
-sharpness(); const meter = readout($('perf'), renderer);
+sharpness(); const meter = readout($('perf'), renderer), idle = new Idle();
+for (const what of ['pointermove', 'pointerdown', 'pointerup', 'pointerout', 'wheel', 'keydown', 'click', 'change']) root.addEventListener(what, () => idle.wake(), { ...on, capture: true, passive: true }); // whoever touches the map or its panels sees it answer at once
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 5, 12000);
 const haze = scene.fog = new THREE.Fog(0x8ba0b3, 3200, 7600);
@@ -539,7 +541,7 @@ function skyAt(time: number): Daylight {
 }
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
-function light(time: number) {
+function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
   const s = overLand(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
 }
 function shine(s: ReturnType<typeof skyAt>) {
@@ -805,7 +807,7 @@ $('ways').onclick = e => { const b = (e.target as Element).closest('button'); if
 let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
 for (const [n, f] of [['color', v => ({ color: v })], ['line', v => ({ line: v })], ['opacity', v => ({ opacity: +v })], ['width', v => ({ width: +v })]] as [string, (v: string) => Partial<Pen>][]) $('pen-' + n).oninput = () => bridge?.pen?.(f(($('pen-' + n) as HTMLInputElement).value));
-const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather')) shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
+const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { idle.wake(); rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather')) shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
 $('markers').parentElement.hidden = !pins; for (const n of ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto', 'fog'] as const) { $(n).checked = S[n]; $(n).onchange = () => { if (n === 'grid' && pen) { bridge?.pen?.({ on: $(n).checked }); return; } S[n] = $(n).checked; layer(); if (town) shelter(town); save(); drawInfo(); }; }
 const boxes = () => { for (const k of EXTRAS) { const b = $(k), l = b.parentElement; b.checked = extra(k); b.disabled = !complete; l.dataset.title ??= l.title; l.title = complete ? l.dataset.title : 'Comes on by itself once all of the map is there'; } }; boxes();
 
@@ -976,17 +978,20 @@ const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s
 const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
-const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); banded = ''; title(town ? town.name : realm); omen(); measure(); };
+const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); banded = ''; title(town ? town.name : realm); omen(); measure(); };
 const watch = new ResizeObserver(size); watch.observe(root); end.addEventListener('abort', () => { watch.disconnect(); above?.free(); meter.free(); renderer.dispose(); renderer.forceContextLoss(); }); size(); layer(); settle(); drawInfo(); if (bridge?.near) fly(pawn.position.x, pawn.position.z, 900); else from(pawn.position.x, pawn.position.z, farOff(1)); Object.assign(cam, cam.goal); // the map opens at rest over the party, and nearer to it when it takes over from a flat one
 for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = hidden(h.q, h.r) ? 255 : 0; fogTex.needsUpdate = true;
 let last = performance.now(), beat = 0;
 const bare = (what: THREE.Scene) => meter.part(renderer.shadowMap.needsUpdate ? 'Land, sun shade' : 'Land', () => renderer.render(what, camera));
-const told = (): [string, string][] => [['Sharpness', Math.round(renderer.getPixelRatio() / FULL * 100) + '%' + (S.auto ? ' auto' : '')], ['Land sheets', String(SHEETS.length)]];
+const told = (): [string, string][] => [['Sharpness', Math.round(renderer.getPixelRatio() / FULL * 100) + '%' + (S.auto ? ' auto' : '')], ['Land sheets', String(SHEETS.length)], ['At rest', idle.resting(performance.now()) ? 'yes' : 'no']];
 const gauge = () => { const yes = root.classList.contains('perf'); $('perf').hidden = !yes; meter.show(yes); }; gauge();
 view.addEventListener('keydown', e => { if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'p') { root.classList.toggle('perf'); gauge(); e.preventDefault(); } });
+// What moves of itself, and is to be seen moving smoothly. Travel, rests and passing time wake the map through light().
+const astir = () => held.size || !still(cam, cam.goal) || (town ? townHour !== townGoal : turning.size || rising.size || stir || dim || behind || above && gathering < 1); // in a town the map's own work waits until the party leaves
 function frame(now: number) {
   if (gone()) return; if (!shown || posing) { last = now; onFrame(frame); return; }
-  if (extra('auto') && open && !busy && quality.feed(now - last)) { sharpness(); behind = true; } // before anything is drawn, for this empties the canvas
+  if (astir()) idle.wake(now); if (!idle.due(now, town ? town.rain?.mesh.visible : above?.falling)) { last = now; onFrame(frame); return; } // last counts refreshes left out too, so that the first step out of a rest is no longer than any other
+  if (extra('auto') && open && !busy && !idle.resting(now) && quality.feed(now - last)) { sharpness(); behind = true; } // before anything is drawn, for this empties the canvas
   meter.begin(); const dt = Math.min(.05, (now - last) / 1000); last = now; const g = cam.goal, e = calm ? 1 : 1 - Math.exp(-dt * 7);
   if (held.size) { const v = g.d * dt * .7, on = (...k: string[]) => k.some(x => held.has(x)) ? 1 : 0, fx = on('arrowright', 'd') - on('arrowleft', 'a'), fz = on('arrowdown', 's') - on('arrowup', 'w'), c = Math.cos(g.yaw), s = Math.sin(g.yaw); g.x += (fx * c + fz * s) * v; g.z += (fz * c - fx * s) * v; g.yaw += (on('q') - on('e')) * dt * 1.6; g.d *= 1 + (on('-') - on('+', '=')) * dt * 1.5; g.tilt += (on('r') - on('f')) * dt; hold(); }
   for (const k of ['x', 'z', 'd', 'yaw', 'tilt'] as const) cam[k] += (g[k] - cam[k]) * e;
@@ -1008,7 +1013,7 @@ function frame(now: number) {
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
   extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
 }
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; if (above) above.fronts = list; mark(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; if (above) above.fronts = list; mark(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
 // The other parties take their places: again whenever one of them moves, and whenever more land is there to stand on.
 // The markers of the GM's notes, those the players do not see paler than the rest.
 function setMarks() {

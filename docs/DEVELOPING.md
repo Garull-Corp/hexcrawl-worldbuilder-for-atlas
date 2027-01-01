@@ -47,6 +47,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/detail.ts` | what two switches turn on. "Fine detail": surfaces with relief, made when the page loads. Off at first on phones. "Soft shadows": ambient occlusion, the soft shade where things meet the ground. On at first everywhere |
 | `src/map/quality.ts` | [automatic quality](#speed): when to draw less sharply, and when sharply again. No DOM and no three.js |
 | `src/map/readout.ts` | the hidden [performance readout](#speed) |
+| `src/map/idle.ts` | [drawing less at rest](#speed): when a frame may be left out. No DOM and no three.js |
 | `src/map/slices.ts` | long work done [a little at a time](#speed), and waiting for the graphics card without stopping the page. No three.js |
 | `src/map/dial.ts` | the sky dial: sun, moon, the number of the day and the weather over the party, coloured from the same light as the land. `clock.ts` does its sums, and those of travel and rest |
 | `src/map/rules.ts` | the rules of travel, the list of what a party can travel by, and what the map says of them, what each may be, and the [game systems](GUIDE.md#game-systems). The 2024 ones count where nobody sets any. Also miles and kilometres |
@@ -129,6 +130,7 @@ Once somebody has agreed to it, finished sheets are kept in IndexedDB (`hexcrawl
 ## Speed
 
 - A village or city is built when it is first opened, behind the mist. `village.ts` and `city.ts` do it in slices of about 16 ms and have the ground painted in portions, so that the page goes on meanwhile. Longer loops there need an `await breath()`, and more painting an `await settle()`. The order in which they draw random numbers decides how a place looks, so keep it.
+- At rest `frame()` leaves out most frames (`idle.ts`). Whatever moves of itself has to keep it awake, or it moves at 20 frames a second, 30 where rain falls close by: add it to `astir()`, or call `idle.wake()`, as `light()` does for everything that runs with the clock. Water, clouds, smoke, rain and lightning do not count. Frames at rest are not told to the automatic quality, which would take them for a slow device.
 - Shift+P shows the performance readout; on the web page `?perf` opens it at once. The card's times are a guide: at rest it runs slower to save power, and then every part seems to take longer. Compare them within one view.
 
 ## Villages, towns and cities in 3D
