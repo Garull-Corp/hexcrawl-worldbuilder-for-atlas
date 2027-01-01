@@ -54,8 +54,8 @@ interface Store extends SkyStore { subscribe(listener: () => void): () => void; 
 } }
 
 const ATLAS = 'atlas-vtt', TOKEN = 'hexcrawl-3d-party'; // the plugin was once called 3D Hexcrawl, and the tokens in scenes are known by this
-/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. tops: how its hexes stood when it was last seen to. */
-export interface Kept extends Topped { path: string; pictures: string[]; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
+/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. tops: how its hexes stood when it was last seen to. drawn: which of the pictures was drawn last. */
+export interface Kept extends Topped { path: string; pictures: string[]; drawn?: number; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
@@ -145,12 +145,14 @@ export class AtlasScenes {
       ...home === 'scene' ? { pen: change => { const s = this.store?.getState(); if (s?.grid && this.keptAt(this.front())) s.setGrid?.({ ...s.grid, ...gridOf(change) }); } } : { button: { text: 'Open as Atlas scene', press: () => void this.open() } },
     };
   }
+  /** Changes the scene without a step in Atlas's undo, which is for what the GM does. */
+  private unlisted(job: () => void) { const past = this.store?.temporal?.getState(); if (past?.untracked) past.untracked(job); else job(); }
   /** The map over the scene draws the grid as Atlas has it. */
   private rule() { const s = this.store?.getState(); if (this.live?.home === 'scene' && s?.grid && this.keptAt(this.front())) this.live.map.draw(penOf(s.grid)); }
   /** The grid of a scene made here lies on the hexes of its picture, and party, fog and numbers go by those. So its type stays theirs: a change is undone. */
   private hold(tell = true) {
     const key = this.keyAt(this.front()), { store } = this, s = store?.getState(), { grid: L } = this.tabs, right = laid(L); if (key == null || worldIn(key) !== this.world || !s.setGrid || !s.grid?.type || s.grid.type === right.type) return;
-    const job = () => store.getState().setGrid({ ...store.getState().grid, ...right }), past = store.temporal?.getState(); if (past?.untracked) past.untracked(job); else job();
+    this.unlisted(() => store.getState().setGrid({ ...store.getState().grid, ...right }));
     try { this.renderer.getGridSystem?.()?.setGridType?.(right.type); } catch (e) { console.debug('Hexcrawl Worldbuilder: the grid on screen could not be put back', e); } // Atlas tells its grid by itself, besides its store
     if (tell) new Notice(`The grid type was put back. The hexes of ${this.tabs.name} have a ${L.tops} top, and the grid has to lie on them. The type is chosen when a world is made.`, 9000);
   }
@@ -171,7 +173,7 @@ export class AtlasScenes {
   /** Lifts the fog from what the party has explored. It is no step of the GM's, so undoing one does not bring it back. */
   private lift() {
     const k = this.kept, s = this.store; if (!this.tabs.chart || k.bared == null || !s?.getState().addFogOperations) return; const { seen } = this.live.map.state(), now = new Set<string>(seen), fog = fogFor(this.tabs.grid, new Set(k.bared.split(' ').filter(Boolean)), now); if (!fog.length) return;
-    const job = () => s.getState().addFogOperations(fog), past = s.temporal?.getState(); if (past?.untracked) past.untracked(job); else job(); k.bared = [...now].join(' '); this.save();
+    this.unlisted(() => s.getState().addFogOperations(fog)); k.bared = [...now].join(' '); this.save();
   }
   /** Brings party and token together again: whichever left the hex they last shared is followed, the token before the party. */
   private meet() {
@@ -272,8 +274,13 @@ export class AtlasScenes {
     const now = k.path === this.front() ? this.store.getState().background : (JSON.parse(await vault.read(file)) as SceneFile).state.background; if (k.pictures.length < 3) k.pictures = [k.pictures[0], ...[2, 3].map(n => k.pictures[0].replace(/\.\w+$/, `-${n}.jpg`))];
     const next = k.pictures.slice(1).find(p => p !== now), old = vault.getFileByPath(next); if (old) await vault.modifyBinary(old, image); else await vault.createBinary(next, image);
     const fresh = vault.getFileByPath(next); const release = fresh && k.path === this.front() ? await this.cut(fresh) : null;
-    const state = this.store?.getState(); if (k.path === this.front() && state?.setBackground) { this.still(300); state.setBackground(next); } else await vault.process(file, text => { const f = JSON.parse(text) as SceneFile; f.state.background = next; return JSON.stringify(f, null, 2); });
+    const state = this.store?.getState(); if (k.path === this.front() && state?.setBackground) { this.still(300); k.drawn = k.pictures.indexOf(next); this.unlisted(() => state.setBackground(next)); } else { await vault.process(file, text => { const f = JSON.parse(text) as SceneFile; f.state.background = next; return JSON.stringify(f, null, 2); }); k.drawn = k.pictures.indexOf(next); }
     k.explored = explored; this.save(); if (release) window.setTimeout(release, 3000);
+  }
+  /** Atlas counts a picture that comes while the GM drags something as part of that step. So undoing it brings an older one back, and the latest is put in its place. A picture of the GM's own stays. */
+  private renew() {
+    const k = this.keptAt(this.front()), s = this.store?.getState(), last = k?.pictures[k.drawn ?? -1]; if (!last || !s?.setBackground || s.background === last || !k.pictures.includes(s.background)) return;
+    this.still(300); this.unlisted(() => s.setBackground(last));
   }
   /** Has Atlas cut a picture into its tiles before the scene takes it, and hold them until it has, or the scene would be black meanwhile. Gives what lets them go. */
   private async cut(file: TFile): Promise<(() => void) | null> {
@@ -335,11 +342,11 @@ export class AtlasScenes {
   }
   /** Under the map nothing of Atlas takes the mouse or a key, except its scene tabs: they lie above it, for they are the way to another scene, and what the map has at its top makes room. An Atlas without them is covered whole. */
   private build(host: NonNullable<Awaited<ReturnType<Atlas['views']['overlayHost']>>>, view: HTMLElement) {
-    const el = host.el.createDiv({ cls: 'hexcrawl-stage' }), map = el.createDiv({ cls: 'hexcrawl-tab' }), flip = el.createDiv({ cls: 'hexcrawl-flip', attr: { role: 'group', 'aria-label': 'Show the map in' } }), store = this.store; let grid = store?.getState().grid;
+    const el = host.el.createDiv({ cls: 'hexcrawl-stage' }), map = el.createDiv({ cls: 'hexcrawl-tab' }), flip = el.createDiv({ cls: 'hexcrawl-flip', attr: { role: 'group', 'aria-label': 'Show the map in' } }), store = this.store; let grid = store?.getState().grid, ground = store?.getState().background;
     const words = flip.createEl('button', { cls: 'hexcrawl-omen', attr: { type: 'button', 'aria-live': 'polite' } }); words.hide(); // in 3D the sky dial says it
     const omen = (o: Omen | null) => { const f = o?.front; words.setText(o?.words ?? ''); words.title = [o?.effect, f && 'Show it on the map'].filter(Boolean).join('\n'); words.toggleClass('is-there', !!f); words.onclick = f ? () => this.look(f.x, f.z) : null; words.toggle(!!o && !this.solid); };
     const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === solid))); words.toggle(!solid && !!words.textContent); below(); };
-    const unwatch = store?.subscribe(() => { const now = store.getState().grid; if (now === grid) return; const other = now?.type !== grid?.type; grid = now; this.rule(); if (other) window.setTimeout(() => this.hold(), 0); }) ?? (() => {});
+    const unwatch = store?.subscribe(() => { const { grid: now, background } = store.getState(); if (background !== ground) { ground = background; window.setTimeout(() => this.renew(), 0); } if (now === grid) return; const other = now?.type !== grid?.type; grid = now; this.rule(); if (other) window.setTimeout(() => this.hold(), 0); }) ?? (() => {});
     const hush = createDiv({ attr: { inert: '', hidden: '' } }); let bar: HTMLElement | null = null; // Atlas runs no key of its own while something inert lies right in its leaf
     const room = () => { if (bar) el.style.setProperty('--head', `${Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`); }, sized = new ResizeObserver(room);
     // The party's clock lies to the right of them, or where there is no room for that, below.
