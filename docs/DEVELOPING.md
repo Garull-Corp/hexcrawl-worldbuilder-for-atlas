@@ -55,8 +55,8 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/rings.ts` | in what order the sheets are made, and how many rings round the party they are enough for. No DOM and no three.js |
 | `src/map/charting.ts` | makes the sheets one after another, and takes what is asked for later. A sheet that fails keeps its place and holds up the rest until it is tried again |
 | `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
-| `src/map/weather.ts` | the weather: where fronts form, how they travel and when they die, and what the party sees and feels of them. No DOM and no three.js |
-| `src/map/omen.ts` | the weather of one journey, and the words for it. The 3D map and the flat one both ask here, so that they always agree |
+| `src/map/weather.ts` | the weather: where fronts form, their outlines, how they travel and when they die, and what the party sees and feels of them. See [Weather](#weather). No DOM and no three.js |
+| `src/map/omen.ts` | the weather of one journey, the land as it feels it, the ice, and the words for all of it. The 3D map and the flat one both ask here, so that they always agree |
 | `src/map/sky.ts` | its looks: clouds with depth, rain, snow, dust, fog, lightning, and the shade they cast. `smoke.ts` does chimneys and molten rock |
 | `src/data/` | made by the scripts in `tools/` from the exports in `sources/`; not edited by hand |
 | `src/map/markup.ts` | the only place that puts markup into the page. It lets through a fixed list of elements, and `esc` is for every name that comes from a map or a note |
@@ -105,6 +105,19 @@ Land is grown in one frame, whose hexes have a pointy top, and everything in the
 A journey is saved as a seed and a list of charted sheets, and the land is grown again from them. Changing the generator therefore changes the land under journeys already begun, which is what `npm test` watches for. So does growing the sheets in another order: `inOrder` in `src/map/rings.ts` sees to it that the saved ones come first, as they were saved. The continent of a generated world is the exception: its chart says what every hex is, so its sheets come in the order the rings need, and only its coasts keep theirs. When a sheet fails, the map says so and offers to try again. The journey keeps it, later sheets wait for it, and the generator first goes back to the world as it was (`mark` in `src/generator/world.ts`), or the names and roads the failed try had taken would make it other land.
 
 Of the weather nothing is saved but the party's `sky` seed: it follows from that and the clock. Changing `weather.ts` changes the weather of journeys already begun.
+
+## Weather
+
+Everything about a front is a sum over its age, from numbers drawn at its birth. Nothing is worked out step by step, and nothing knows where the party is: undo, reloads and other devices depend on the first, and the game on the second.
+
+- `bear` draws what one square of the world brings forth in three hours. Size, shape, path, speed and duration are drawn apart. A storm in its rain, and the two halves of a split, are fronts of their own with the same path and the same `kin`. What they will do is settled at birth.
+- **One sum for the outline.** `deep` says how deep a spot lies in a front, 0 in its middle and 1 on its outline. The tint, the dial, the forecast and the culling all ask it. The shader in `sky.ts` has the same sum under the same name: change both, or clouds and tinted hexes drift apart.
+- A front is always felt in the whole hex its middle is in, so one of a single hex never falls between three. `reach` and `feltAt` both see to it, and must agree hex for hex.
+- **The land** (`groundOf` in `omen.ts`) is only what is known from the start: all of a generated world, and the drawn maps of the others. Never use land as it is charted, or the weather would change with it.
+- **How much there is** hangs on the chances in `bear`. `test/weather-amount.test.ts` holds the average for a party that stays put at 5 to 12 hours in a hundred.
+- `LONGEST` is how far back births are looked for. Nothing may live longer.
+- **Ice** is water under a front of the kind `frost` (`frozen`, `iceOver`), whatever else is felt there. `wet()` in `hexcrawl.ts` is false for it, so to travel it is land. `State.ice` says that the party walked onto it; without that, a map that is opened again would take a party on thawed water for one whose land has changed, and put it ashore.
+- `State.braved` has the `kin` of the storms that have already stopped the journey.
 
 ## Rings
 

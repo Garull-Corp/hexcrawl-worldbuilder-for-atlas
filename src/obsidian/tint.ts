@@ -13,6 +13,9 @@ export interface Mark { q: number; r: number; color: string }
 
 // Atlas shows the GM what is hidden at half its strength, and grey fog lies over it as well. So it is drawn stronger and brighter, to look much the same in the end.
 const LINE = 5, SHOWN = { fill: .2, line: .8 }, VEILED = { fill: .8, line: 1 };
+/** The ice on frozen water. It hides the water, for players must see where they can walk. */
+export const ICE = '#e3f3f8';
+const FIRM = { shown: .78, veiled: .6 };
 /** The same hue, much nearer to its purest. */
 export const veiled = (color: string) => { const c = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16)), low = Math.min(...c), high = Math.max(...c); return '#' + c.map(v => Math.round(mix(v, (v - low) * 255 / (high - low || 1), .7)).toString(16).padStart(2, '0')).join(''); };
 
@@ -45,10 +48,11 @@ function inward(L: Lattice, loop: Bend[], by: number): Point[] {
 export function tints(L: Lattice, marks: Iterable<Mark>, seen: ReadonlySet<string>): Drawing[] {
   const kinds = new Map<string, Set<string>>(), fills: Drawing[] = [], lines: Drawing[] = []; for (const { q, r, color } of marks) { const all = kinds.get(color); if (all) all.add(key(q, r)); else kinds.set(color, new Set([key(q, r)])); }
   for (const [color, hexes] of kinds) {
-    const known = (hex: string) => seen.has(hex), look = (on: boolean) => ({ type: 'line' as const, color: on ? color : veiled(color), layer: 'map' as const, locked: true as const, ...on ? {} : { hidden: true as const } });
+    const known = (hex: string) => seen.has(hex), ice = color === ICE, look = (on: boolean) => ({ type: 'line' as const, color: on || ice ? color : veiled(color), layer: 'map' as const, locked: true as const, ...on ? {} : { hidden: true as const } });
     for (const on of [true, false]) for (const piece of pieces(L, new Set([...hexes].filter(k => known(k) === on)))) {
-      const rings = outlines(L, piece).map(l => l.map(b => neat(place(L, b)))), edge = rings.find(clockwise), holes = rings.filter(r => r !== edge); fills.push({ ...look(on), points: [...edge, edge[0]], ...holes.length && { holes }, width: 0, opacity: (on ? SHOWN : VEILED).fill, fill: 'solid' });
+      const rings = outlines(L, piece).map(l => l.map(b => neat(place(L, b)))), edge = rings.find(clockwise), holes = rings.filter(r => r !== edge); fills.push({ ...look(on), points: [...edge, edge[0]], ...holes.length && { holes }, width: 0, opacity: ice ? on ? FIRM.shown : FIRM.veiled : (on ? SHOWN : VEILED).fill, fill: 'solid' });
     }
+    if (ice) continue; // the freeze has a line of its own
     for (const loop of outlines(L, hexes)) {
       const p = inward(L, loop, LINE / 2), n = loop.length, draw = (points: Point[], on: boolean) => lines.push({ ...look(on), points, width: LINE, opacity: (on ? SHOWN : VEILED).line }), first = loop.findIndex((b, i) => known(b.hex) !== known(loop.at(i - 1).hex));
       if (first < 0) { draw([...p, p[0]], known(loop[0].hex)); continue; }
@@ -61,7 +65,7 @@ export function tints(L: Lattice, marks: Iterable<Mark>, seen: ReadonlySet<strin
 /* ---------- Atlas's own weather ---------- */
 /** What Atlas lets move over a whole scene. direction: where the wind blows to, in degrees clockwise from up the map. speed, density: 0 to 1. */
 export interface SceneWeather { kind: 'rain' | 'snow' | 'sand' | 'mist' | 'embers'; direction: number; speed: number; density: number }
-const KINDS: Partial<Record<Weathers, SceneWeather['kind']>> = { Storm: 'rain', Rain: 'rain', Blizzard: 'snow', Snow: 'snow', Sandstorm: 'sand', 'Blowing dust': 'sand', Fog: 'mist', Firestorm: 'embers' };
+const KINDS: Partial<Record<Weathers, SceneWeather['kind']>> = { Storm: 'rain', Rain: 'rain', Blizzard: 'snow', Snow: 'snow', Sandstorm: 'sand', 'Blowing dust': 'sand', Fog: 'mist', Firestorm: 'embers', 'Deep freeze': 'snow' };
 const GALE = 95; // the fastest front, in world units an hour
 /** The one that looks most like what the party stands in. In coarse steps, or every hour would change it. */
 export function sceneWeather(L: Lattice, felt: Felt | null): SceneWeather | null {

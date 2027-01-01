@@ -8,7 +8,7 @@ export const LANDS = { plains: 'Grassland', arctic: 'Arctic', desert: 'Desert', 
 export type LandKind = keyof typeof LANDS;
 export const LINES = { navigation: 'Navigation', foraging: 'Foraging', searching: 'Searching', encounters: 'Encounters at' } as const;
 /** The weather that does something to those inside it, by its name in weather.ts. */
-export const SKIES = ['Storm', 'Blizzard', 'Sandstorm', 'Rain', 'Snow', 'Blowing dust', 'Fog', 'Firestorm'] as const;
+export const SKIES = ['Storm', 'Blizzard', 'Sandstorm', 'Rain', 'Snow', 'Blowing dust', 'Fog', 'Firestorm', 'Deep freeze'] as const;
 export type Sky = typeof SKIES[number];
 
 /** Over what a means of travel can go. Whoever goes by air crosses everything. */
@@ -51,7 +51,7 @@ export interface Rules {
 }
 
 const ground = (pace: Best, navigation: number, foraging: number, searching: number, encounters: string): Ground => ({ pace, navigation: `DC ${navigation}`, foraging: `DC ${foraging}`, searching: `DC ${searching}`, encounters: `${encounters} × 10 ft` });
-const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Lightly obscured, disadvantage on Perception checks that rely on sight', FOG = 'Heavily obscured: hard to see more than a few steps ahead.', EMBERS = 'Embers set dry things alight.';
+const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Lightly obscured, disadvantage on Perception checks that rely on sight', FOG = 'Heavily obscured: hard to see more than a few steps ahead.', EMBERS = 'Embers set dry things alight.', FREEZE = 'Extreme cold: each hour a DC 10 Constitution save, or 1 Exhaustion level. Warm clothes or resistance to cold spare it. Water freezes, and bears a party on foot.';
 /** The 2024 rules. The book has one row for forests, and none for molten rock. */
 export const RULES: Rules = {
   hex: 6, free: false,
@@ -63,7 +63,7 @@ export const RULES: Rules = {
     swamp: ground(0, 15, 10, 20, '2d8'), mountain: ground(0, 15, 20, 20, '4d10'), water: ground(1, 10, 15, 15, '6d6'), lava: ground(0, 10, 30, 10, '6d6'),
   },
   effects: true,
-  skies: { Storm: `${LIGHT} and on ranged weapon attacks. Open flames go out.`, Blizzard: `${LIGHT} and on ranged weapon attacks.`, Sandstorm: `${LIGHT} and on ranged weapon attacks.`, Rain: `${LIGHT}.`, Snow: `${LIGHT}.`, 'Blowing dust': `${LIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, Disadvantage on Perception checks. ${EMBERS}` },
+  skies: { Storm: `${LIGHT} and on ranged weapon attacks. Open flames go out.`, Blizzard: `${LIGHT} and on ranged weapon attacks.`, Sandstorm: `${LIGHT} and on ranged weapon attacks.`, Rain: `${LIGHT}.`, Snow: `${LIGHT}.`, 'Blowing dust': `${LIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, Disadvantage on Perception checks. ${EMBERS}`, 'Deep freeze': FREEZE },
   creature: 'ac, hp', about: '{species} {class} {level}, CR {cr}, AC {ac}, HP {hp}, Passive Perception {passive_perception}',
 };
 
@@ -73,7 +73,7 @@ const all = <K extends string, V>(keys: readonly K[], f: (k: K) => V) => Object.
 const HARD: LandKind[] = ['arctic', 'forest-dark', 'swamp', 'mountain'];
 const OLD: Rules = {
   ...RULES, roads: 'clear', lands: all(KINDS, k => ({ ...RULES.lands[k], pace: HARD.includes(k) ? 'half' : 2, searching: '', ...k === 'water' && { encounters: '' } })),
-  skies: { Storm: `${SIGHT} or hearing and on ranged weapon attacks. Open flames go out.`, Blizzard: `${SIGHT} or hearing and on ranged weapon attacks.`, Sandstorm: `${SIGHT} or hearing and on ranged weapon attacks.`, Rain: `${SIGHT} or hearing.`, Snow: `${SIGHT}.`, 'Blowing dust': `${SIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, disadvantage on Perception checks that rely on sight. ${EMBERS}` },
+  skies: { Storm: `${SIGHT} or hearing and on ranged weapon attacks. Open flames go out.`, Blizzard: `${SIGHT} or hearing and on ranged weapon attacks.`, Sandstorm: `${SIGHT} or hearing and on ranged weapon attacks.`, Rain: `${SIGHT} or hearing.`, Snow: `${SIGHT}.`, 'Blowing dust': `${SIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, disadvantage on Perception checks that rely on sight. ${EMBERS}`, 'Deep freeze': FREEZE },
 };
 // No rules text at all. What is switched off here has plain words too, for whoever switches it on.
 const PLAIN: Rules = {
@@ -126,6 +126,8 @@ export function rulesOf(saved: unknown): Rules {
   }
   for (const k in lands) { const was = part(part(from.lands)[k]); if (PACES.includes(was.pace as Best)) lands[k as LandKind].pace = was.pace as Best; for (const l in LINES) if (rightText(was[l])) lands[k as LandKind][l as keyof typeof LINES] = was[l]; }
   for (const k in skies) { const was = part(from.skies)[k]; if (rightText(was)) skies[k as Sky] = was; }
+  // Rules saved before there was a kind of weather get the text their own game system has for it, or they would no longer count as that system's.
+  const late = SKIES.filter(k => !(k in part(from.skies))); if (late.length && late.length < SKIES.length) for (const s of Object.values(SYSTEMS)) { const as = { ...out, skies: { ...skies, ...Object.fromEntries(late.map(k => [k, s.rules.skies[k]])) } } as unknown as Rules; if (alike(as, s.rules)) { Object.assign(skies, as.skies); break; } }
   return out as unknown as Rules;
 }
 

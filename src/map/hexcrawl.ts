@@ -27,10 +27,10 @@ import { readout } from './readout';
 import { LANDS, LINES as TOLD, aboard, bestPace, brief as short, canGo, distance, height, hoursInto, inUnit, UNIT, many, meansOf, mid, miles, one, overland, type Best, type LandKind, type Means, type Rules, type Unit } from './rules';
 import { PACE, byNow, stepTo, toldNow, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
-import { frontsOver, omenOf } from './omen';
+import { footing, frontsOver, iceOver, omenOf } from './omen';
 import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, type Front } from './weather';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
-import { stepOf, type Journey, type State } from '../party/journey';
+import { back as stepBack, meetStorm, stepOf, type Journey, type State } from '../party/journey';
 import { SCALE, flatOf } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
 import { ARM, DASH, LINES } from './pen';
@@ -124,7 +124,7 @@ try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.f
   Object.assign(S, s); } } catch { /* a journey that cannot be read begins anew */ }
 S.sheets = S.sheets.filter(k => LIMIT(...unkey(k)) && !drawn(k)); // a map now drawn may lie where land was once charted
 // The first sheet is the drawn map the party stands on, or else the first map; it unrolls from the party's own hex.
-const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water'); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water') return; // the land has changed since this was saved: step ashore
+const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water' && !S.ice); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water' || S.ice) return; // the land has changed since this was saved: step ashore
   const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [L.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).map(n => key(...n))])]; } };
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
@@ -167,7 +167,8 @@ const digits = createEl('canvas'); digits.width = 396; digits.height = 64;
 const figures = () => { const g = digits.getContext('2d'); g.clearRect(0, 0, 396, 64); g.fillStyle = '#fff'; g.font = '58px "Share Tech Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 11; i++) g.fillText(i < 10 ? String(i) : '-', i * 36 + 18, 35); }; figures();
 const digTex = new THREE.CanvasTexture(digits); digTex.flipY = false; digTex.anisotropy = 8;
 digits.ownerDocument.fonts?.load('40px "Share Tech Mono"').then(() => { figures(); digTex.needsUpdate = true; }).catch(() => {}); // the map does not wait for its typeface
-const U = { uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(.045, .045, .025) }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: 0 }, uTable: { value: new THREE.Color(0x7f95a9) }, ...veilUniforms() };
+const iceData = new Uint8Array(SPAN * SPAN), iceTex = new THREE.DataTexture(iceData, SPAN, SPAN, THREE.RedFormat); iceTex.unpackAlignment = 1; iceTex.needsUpdate = true;
+const U = { uIce: { value: iceTex }, uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(.045, .045, .025) }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: 0 }, uTable: { value: new THREE.Color(0x7f95a9) }, ...veilUniforms() };
 
 const DEEP = 60; // new land comes up from as far down as the table lies
 const GL = `
@@ -232,8 +233,8 @@ const material = (opts: THREE.MeshStandardMaterialParameters, low: number, frag?
   const m = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, ...opts });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, frag?.uniforms); bend(low, only)(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + '\nvarying vec3 vW; varying float vF,vUp; uniform vec3 uTable;' + WEATHERED.head + (frag?.head || ''))
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + WEATHERED.white).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + WEATHERED.shade);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + '\nvarying vec3 vW; varying float vF,vUp; uniform vec3 uTable; uniform sampler2D uIce; float iceAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?0.:texelFetch(uIce,i,0).r; }' + WEATHERED.head + (frag?.head || ''))
+      .replace('#include <color_fragment>', `#include <color_fragment>\nfloat rime=iceAt(hexOf(vW.xz))*(1.-vF); if(rime>0.) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.88,.95),rime*(.34+.3*smoothstep(.35,.75,vn(vW.xz*.07)*.6+vn(vW.xz*.31)*.4)));\n` + WEATHERED.white).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + WEATHERED.shade);
     for (const [a, b] of frag?.put || []) sh.fragmentShader = sh.fragmentShader.replace(`#include <${a}>`, `#include <${a}>\n${b}`);
     // New land fades in from the color of the table it comes up from. Just before the light falls on it, so that both are lit alike.
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `{ float in1=${low === THINGS ? 'vUp' : 'up(cell(hexOf(vW.xz)).g)'}; if(in1<1.){ diffuseColor.rgb=mix(uTable,diffuseColor.rgb,in1); diffuseColor.a*=in1; totalEmissiveRadiance*=in1; normal=normalize(mix((viewMatrix*vec4(0.,1.,0.,0.)).xyz,normal,in1)); } }\n#include <lights_physical_fragment>`);
@@ -304,9 +305,12 @@ const waterFrag = (s: Sheet): Paint => ({ id: 'sea', uniforms: { uSdf: s.uSdf, u
    float wob=vn(vW.xz*.05)*9.+vn(vW.xz*.16+uTime*.12)*3.; float ph=(dd+wob)/13.-uTime*.09, ln=abs(fract(ph)-.5)*13., fw=max(fwidth(dd)*1.1,.35);
    wc=mix(wc,vec3(.86,.91,.93),(1.-smoothstep(.45,.45+fw,ln))*smoothstep(58.,4.,dd)*.6); wc=mix(wc,vec3(.9,.94,.95),smoothstep(3.2,.6,dd+vn(vW.xz*.4+uTime*.3)*2.4)*.75);
    float heat=0.; if(melt>.01){ float m=vn(vW.xz*.045+uTime*.03)+.6*vn(vW.xz*.12-uTime*.05)+.25*vn(vW.xz*.4), crust=smoothstep(.95,1.2,m); vec3 lava=mix(vec3(1.,.42,.05),vec3(.75,.09,.01),smoothstep(.55,.95,m)); lava=mix(lava,vec3(.07,.035,.03),crust*.9); wc=mix(wc,lava,melt); heat=melt*(1.-crust*.92); }
-   diffuseColor.rgb=hexInk(wc,vW.xz,.42); diffuseColor.a=mix(mix(.62,.96,smoothstep(0.,55.,dd)),1.,melt);`],
+   float ice=iceAt(sh)*(1.-melt)*(1.-vF); if(ice>0.){ float n1=vn(vW.xz*.035+7.), n2=vn(vW.xz*.11), far=1.-smoothstep(500.,2200.,distance(cameraPosition,vW)), cr=min(abs(vn(vW.xz*.045+3.)-.5),abs(vn(vW.xz*.03+vec2(40.,9.))-.5)); // drifts of snow on it, and cracks
+     vec3 floe=mix(vec3(.19,.47,.72),vec3(.52,.75,.93),smoothstep(.3,.7,n1*.65+n2*.35)); floe=mix(floe,vec3(.07,.22,.34),(1.-smoothstep(.006,.022,cr))*far*.75); wc=mix(wc,floe,smoothstep(.1,.5,ice)); }
+   diffuseColor.rgb=hexInk(wc,vW.xz,.42); diffuseColor.a=mix(mix(.62,.96,smoothstep(0.,55.,dd)),1.,max(melt,smoothstep(.1,.5,ice)));`],
+  ['roughnessmap_fragment', 'roughnessFactor=mix(roughnessFactor,.5,ice);'],
   ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*heat*.9*(1.-vF);'],
-  ['normal_fragment_maps', `float zz=1.-smoothstep(500.,2600.,distance(cameraPosition,vW)); vec2 q=vW.xz*.11; float e=.35, o=uTime*.35;
+  ['normal_fragment_maps', `float zz=(1.-smoothstep(500.,2600.,distance(cameraPosition,vW)))*(1.-.92*smoothstep(.1,.5,ice)); vec2 q=vW.xz*.11; float e=.35, o=uTime*.35;
    float a0=vn(q+o)+vn(q*1.9-o*.8)*.5, a1=vn(q+vec2(e,0.)+o)+vn((q+vec2(e,0.))*1.9-o*.8)*.5, a2=vn(q+vec2(0.,e)+o)+vn((q+vec2(0.,e))*1.9-o*.8)*.5;
    normal=normalize((viewMatrix*vec4(normalize(vec3((a0-a1)*.5*zz,1.,(a0-a2)*.5*zz)),0.)).xyz);`]] });
 const seaGeo = new THREE.PlaneGeometry(1990, 1990, 1, 1).rotateX(-Math.PI / 2);
@@ -496,34 +500,40 @@ const EXTRAS = ['fine', 'soft', 'weather', 'auto'] as const, extra = (k: typeof 
 // The weather follows from the clock, so it is known from the start, and travel and the dial reckon with it. It is only drawn later, and gathers in a few seconds.
 const GATHER = 2500, gathered = () => gathering < 1 ? fronts.map(f => ({ ...f, power: f.power * gathering })) : fronts;
 let fronts: Front[] = [], driftedTo = NaN, above: ReturnType<typeof skyOver> = null, halted = '';
-function drift(time: number) { if (time === driftedTo || !S.weather || !CENTRE) return; driftedTo = time; fronts = fronted(time); if (above) above.fronts = gathered(); mark(); if (!moving) omen(); else if (performance.now() - toldAt > 120) { toldAt = performance.now(); omen(pawn.position.x, pawn.position.z); } }
+function drift(time: number) { if (time === driftedTo || !S.weather || !CENTRE) return; driftedTo = time; fronts = fronted(time); if (above) above.fronts = gathered(); mark(); chill(); if (!moving) omen(); else if (performance.now() - toldAt > 120) { toldAt = performance.now(); omen(pawn.position.x, pawn.position.z); } }
 let toldAt = 0;
 // The hexes that have weather over them, one texel each: tinted, and outlined where it ends. This lies over the clouds, or a storm would hide it.
 const markData = new Uint8Array(SPAN * SPAN * 4), markTex = new THREE.DataTexture(markData, SPAN, SPAN, THREE.RGBAFormat);
 function mark() { markData.fill(0); if (above) for (const { q, r, front } of reach(L, fronts).values()) { if (!exists(q, r)) continue; const c = parseInt(markOf(front).slice(1), 16); markData.set([c >> 16, c >> 8 & 255, c & 255, 255], slot(q, r) * 2); } markTex.needsUpdate = true; }
+// The hexes a deep freeze has hold of, one texel each: their ground is white, and their water ice.
+function chill() { let some = false; const now = S.weather ? iced.then(driftedTo) : null; if (!now?.size && !frosty) return; iceData.fill(0); now?.forEach((v, k) => { const [q, r] = unkey(k); if (!exists(q, r)) return; iceData[slot(q, r) / 2] = 90 + 165 * clamp(v); some = true; }); frosty = some; iceTex.needsUpdate = true; }
+let frosty = false; const iced = iceOver(L, t => S.weather ? t === driftedTo ? fronts : fronted(t) : []), water = (q: number, r: number) => { const h = LAND.get(key(q, r)); return h?.t === 'water' && !h.molten; };
+/** Whether there is ice in a hex that bears the party. */
+const icy = (q: number, r: number, t = S.t) => !!S.weather && water(q, r) && iced.holds(q, r, t);
 const MARKS = { uniforms: { uFog: U.uFog, uMark: { value: markTex } }, head: GL + `
 uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec4(0.):texelFetch(uMark,i,0); }
 vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k.a<.5||p.y<-4.) return c; vec2 l=p.xz-hexC(h), m=hexC(h); float rim=1e3;
   for(int i=0;i<6;i++){ float g=float(i)*1.0471976; vec2 a=vec2(cos(g),sin(g)); vec4 n=markAt(hexOf(m+a*86.6)); if(n.a<.5||distance(n.rgb,k.rgb)>.01) rim=min(rim,43.30127-dot(l,a)); }
   float w=max(1.3,px*1.5); c=mix(c,k.rgb,.13+.2*exp(-max(rim,0.)/9.)); return mix(c,k.rgb,.8*(1.-smoothstep(w,w+px*1.2,rim))); }` };
-const harshHere = () => { if (!S.weather) return ''; drift(S.t); const f = feltAt(fronts, ...hexCentre(S.q, S.r)); return f && harsh(f.front) ? 'A ' + nameOf(f.front).toLowerCase() : ''; };
+/** The storm the party is in. */
+const harshHere = () => { if (!S.weather) return null; drift(S.t); const f = feltAt(L, fronts, ...hexCentre(S.q, S.r)); return f && harsh(f.front) ? f.front : null; };
 // The dial shows what lies over the party. Its words, for whoever points at it, also tell what can be seen coming, and a press goes there.
 let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
-  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(L, fronts, x, z, BOOK) : null, f = o?.front ?? null; sign = f;
+  const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(L, fronts, x, z, BOOK, moving ? '' : footing(S, icy, BOOK)) : null, f = o?.front ?? null; sign = f;
   dial.weather(o?.over ? nameOf(f) : S.weather && clouded(fronts, x, z) ? 'Clouds' : 'Clear', phone());
   const text = o ? `${o.words} ${o.effect}`.trim() : '';
   if (el.title !== text) { el.title = text; $('omen').textContent = text; } el.setAttribute('aria-disabled', String(!f));
 }
 $('dial').onclick = () => { if (sign) { fly(sign.x, sign.z, clamp(sign.r * 6, 1300, 2400)); hold(); } };
 function raiseSky() {
-  if (extra('weather') && !above) above = skyOver(renderer, scene, U, SMALL, calm); else if (!S.weather) { above?.off(); above?.free(); above = null; fronts = []; } driftedTo = NaN; litAt = -9; light(S.t); omen();
+  if (extra('weather') && !above) above = skyOver(renderer, scene, U, SMALL, calm); else if (!S.weather) { above?.off(); above?.free(); above = null; fronts = []; chill(); } driftedTo = NaN; litAt = -9; light(S.t); omen();
 }
 // Hearths in every settlement, and black smoke over molten rock.
 const hearths = smoke('(inMap(hexOf(spot))?fogAt(spot):1.)', GL, { uFog: U.uFog }); scene.add(hearths.mesh);
 function kindle() {
   const out: Plume[] = []; for (const s of SITES) if (s.kind !== 'danger') for (let i = 0, n = { city: 7, town: 4, village: 2 }[s.kind as string]; i < n; i++) { const a = HEX.hash(s.x, s.z, i) * 6.28, d = s.rad * .7 * Math.sqrt(HEX.hash(s.x, s.z, i + 20)), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; out.push({ x, y: T.heightAt(x, z) + 8, z, size: 4 + 2 * HEX.hash(s.x, s.z, i + 40) }); }
-  for (const h of HEXES.values()) if (h.molten && HEX.hash(h.q, h.r, 9) < .5) { const [x, z] = hexCentre(h.q, h.r); out.push({ x, y: 2, z, size: 17, ash: 1 }); } hearths.set(out.slice(0, 900)); mark(); // new land may lie under weather already
+  for (const h of HEXES.values()) if (h.molten && HEX.hash(h.q, h.r, 9) < .5) { const [x, z] = hexCentre(h.q, h.r); out.push({ x, y: 2, z, size: 17, ash: 1 }); } hearths.set(out.slice(0, 900)); mark(); chill(); // new land may lie under weather already
 }
 
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
@@ -589,16 +599,19 @@ async function grown(k: string, tell: Tell) {
   for (const at of DRAWN.map(seat)) if (!has(...at) && at.join() !== k && Math.abs(at[0] - a) < 2 && Math.abs(at[1] - b) < 2) await grown(at.join(), tell);
   addSheet(await (await builder)(a, b, tell));
 }
-const wet = (q: number, r: number) => HEXES.get(key(q, r)).t === 'water';
+/** Open water, which a party on foot cannot enter. Ice is as good as land. */
+const wet = (q: number, r: number, t = S.t) => HEXES.get(key(q, r)).t === 'water' && !icy(q, r, t), groundIn = (h: Hex) => icy(h.q, h.r) ? 'arctic' : kindOf(h);
 /** What the party travels by. */
-let by: Means | null = null; const means = () => by?.id === S.mode ? by : by = meansOf(BOOK, S.mode, wet(S.q, S.r)), ways = (at: boolean) => BOOK.means.filter(m => canGo(m, at)).map(m => esc(m.name)).join(', ');
+let by: Means | null = null; const means = () => by?.id === S.mode ? by : by = meansOf(BOOK, S.mode, wet(S.q, S.r) && !S.ice), ways = (at: boolean) => BOOK.means.filter(m => canGo(m, at)).map(m => esc(m.name)).join(', ');
 const byRoad = (a: Spot, b: Spot) => !BOOK.free && overland(means()) && roadPairs.has(key(...a) + '|' + key(...b));
 /** The best pace over a terrain, and what makes it better, for the hex card. */
 const paceLine = (k: LandKind, best: Best, road: boolean) => {
   if (best === 'half') return 'Any, at half speed' + (road && BOOK.roads !== 'none' ? ', or full speed by road' : ''); if (best === 2) return PACE[2];
   const how = [bestOn(k, true) !== best && 'with skis', road && BOOK.roads === 'fast' && 'by road'].filter(Boolean).join(' or '); return PACE[best] + (how && `, ${PACE[best + 1].toLowerCase()} ${how}`) + (road && BOOK.roads === 'clear' ? ', any by road' : '');
 };
-const legHours = (a: Spot, b: Spot): number => { const h = HEXES.get(key(...b)); return hoursInto(BOOK, means(), S.pace, wet(...a), { wet: h.t === 'water', molten: !!h.molten, best: bestOn(kindOf(h)), road: byRoad(a, b) }); };
+const legHours = (a: Spot, b: Spot): number => { const h = HEXES.get(key(...b)); return hoursInto(BOOK, means(), S.pace, wet(...a), { wet: wet(...b), molten: !!h.molten, best: bestOn(groundIn(h)), road: byRoad(a, b) }); };
+/** What keeps the party from the next hex of its way, though it was open when it set out: ice comes and goes. Ice must still hold when it gets there. */
+const barred = (a: Spot, b: Spot) => { if (BOOK.free || means().where === 'air') return ''; const h = legHours(a, b); return h === Infinity ? icy(...b) ? 'The water ahead has frozen over, and the party has stopped.' : 'The ice ahead has broken up, and the party has stopped.' : means().where === 'land' && icy(...b) && wet(...b, S.t + h) ? 'The ice ahead is cracking, and the party has stopped.' : ''; };
 // The quickest way. Of two that take as long, the one with fewer hexes and more road.
 function findRoute(to: Spot) {
   const from: Spot = [S.q, S.r], goal = key(...to), cost = new Map([[key(...from), 0]]), prev = new Map<string, Spot>(), open: [number, Spot][] = [[0, from]];
@@ -657,24 +670,24 @@ function drawInfo() {
     fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="btn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="btn" id="between">Chart the whole continent</button>` : ''}</div>`);
     $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; el.classList.remove('more'); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
-  const [q, r] = sel, h = HEXES.get(key(q, r)), kind = kindOf(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
+  const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
   route = here || moving ? null : findRoute(sel); drawRoute();
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
   let trip: string, brief = '', far = false; // far: more than the party can do today without a save. brief: what a phone shows of it at first
   if (here) trip = 'The party is here.';
-  else if (!route) trip = means().where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : means().where === 'both' ? 'No way there.' : 'No way there over land.';
+  else if (!route) trip = means().where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : means().where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !ice && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : means().where === 'both' ? 'No way there.' : 'No way there over land.';
   else {
     const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hrs = legs.reduce((a, b) => a + b), on = walk(S, legs, false, BOOK), dawn = () => clock(walk(S, legs, true, BOOK).t).day; far = tiring() && (BOOK.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, BOOK), BOOK) : on.pushed > S.pushed); brief = `${distance(unit, miles(BOOK, legs.length))}${BOOK.free ? '' : `, ${spell(hrs)}`}`;
     trip = `<b>${brief}</b><br>${legs.length} hex${legs.length > 1 ? 'es' : ''}.${BOOK.free ? ' No time goes by.' : far ? `${BOOK.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(BOOK.check))} up to ${esc(BOOK.target)} ${saveDC({ pushed: on.pushed - 1 }, BOOK)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${clock(S.t + hrs).day}.`}`;
   }
-  const felt = S.weather && feltAt(fronts, x, z);
+  const felt = S.weather && feltAt(L, fronts, x, z);
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
   const goes = `${route ? '<button class="btn main" id="go">Travel here</button>' : ''}<button class="btn" id="more"></button>`;
   const other = `${far ? `<button class="btn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="btn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${h.town ? `Open ${h.town.type} map` : 'Open dungeon map'}</a>` : ''}${S.fog ? `<button class="btn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
-  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
+  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
     (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site.${link ? ' Its dungeon map is ready to open.' : ''}`)}</p>` : '') +
     `<div id="trip" class="first">${halted ? `<strong>${halted}</strong><br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
-    (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
+    (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
   if (el.dataset.of !== key(q, r)) { el.dataset.of = key(q, r); el.classList.remove('more'); } // another hex begins short again
   const more = () => { const b = $('more'), all = el.classList.contains('more'); b.textContent = all ? 'Less' : 'Details'; b.ariaExpanded = String(all); }; more(); $('more').onclick = () => { el.classList.toggle('more'); more(); };
   listPlaces(); $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h);
@@ -761,7 +774,7 @@ const make = async (camp: Walk, on: (left: number) => Onward | null) => {
 /* ---------- encounters ---------- */
 // In free travel no time goes by, and nothing is met.
 const wary = () => !!meets?.checks.on && !BOOK.free;
-const rolled = async () => { const kind = kindOf(HEXES.get(key(S.q, S.r))), night = !dayTime(S.t); return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t: S.t } as Met; };
+const rolled = async () => { const kind = groundIn(HEXES.get(key(S.q, S.r))), night = !dayTime(S.t); return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t: S.t } as Met; };
 async function meet(on: Onward | null) { const met = await rolled(); if (gone()) return; S.met = on ? { ...met, on } : met; halted = 'The party has met something, and has stopped.'; }
 /** The GM is done with an encounter. It stays in the journey, so that Undo finds it again. */
 const parted = () => { if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; tellMet(); }, tellMet = () => meets?.tell(S.met && !S.met.gone && wary() ? S.met : null);
@@ -774,29 +787,31 @@ if (meets) Object.assign(meets, {
   },
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
-  if (!route || moving) return; const path = route, way = legsOf(path); let braved = !!harshHere(); if (halted) { halted = ''; drawInfo(); } moving = true;
+  if (!route || moving) return; const path = route, way = legsOf(path); { const f = harshHere(); if (f) meetStorm(S, f.kin); } if (halted) { halted = ''; drawInfo(); } moving = true;
   keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $('more').click(); // on a phone the map shows again
   const land = () => { moving = false; settle(); moving = true; drawBar(); }, on: Onward = { to: path.at(-1), rests };
   for (let i = 1; i < path.length; i++) {
+    const shut = barred(path[i - 1], path[i]); if (shut) { halted = shut; break; }
     const due = tiring() ? owed(S, legHours(path[i - 1], path[i]), BOOK) : 0;
     if (tiring() && worn(S, BOOK)) {
-      if (rests) { const met = await make(camped(S, BOOK), () => on); if (gone()) return; if (met) break; } else if (BOOK.tired === 'rest') { halted = 'The party is worn out, and goes no farther without ' + esc(one(LONG)) + '.'; break; } else if (due) { land(); const said = await rollSaves(due); if (gone()) return; if (said !== 'on') { if (said) await make(camped(S, BOOK), left => left > .01 ? { long: true } : null); if (gone()) return; break; } }
+      if (rests) { if (means().where === 'land' && icy(S.q, S.r) && !icy(S.q, S.r, camped(S, BOOK).t)) { halted = `The ice here will not last ${esc(one(LONG))}, and the party has stopped.`; break; } const met = await make(camped(S, BOOK), () => on); if (gone()) return; if (met) break; } else if (BOOK.tired === 'rest') { halted = 'The party is worn out, and goes no farther without ' + esc(one(LONG)) + '.'; break; } else if (due) { land(); const said = await rollSaves(due); if (gone()) return; if (said !== 'on') { if (said) await make(camped(S, BOOK), left => left > .01 ? { long: true } : null); if (gone()) return; break; } }
     }
+    const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
     const line = way[i - 1], h = legHours(path[i - 1], path[i]), tired = S.walked, set = S.t;
     const st = tiring() ? walk(S, [h], false, BOOK) : sailed(S, h, means().where === 'water' && S.crew !== false, BOOK), slept = st.rested !== S.rested; // where nobody tires, those on land count as a crew at work
     await pass(S.t, st.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
-    Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.miles = +(S.miles + BOOK.hex).toFixed(2); look(S.q, S.r); drawBar(); whereabouts();
-    const now = harshHere(), left = i < path.length - 1, storm = now && !braved && BOOK.storms && !BOOK.free && left ? `${now} has reached the party, and it has stopped.` : '';
-    if (wary() && metOnWay(meets.checks, set, S.t)) { await meet(left ? on : null); if (gone()) return; if (storm) halted = `${storm} ${halted}`; break; } if (storm) { halted = storm; break; } braved = !!now;
+    Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + BOOK.hex).toFixed(2); look(S.q, S.r); drawBar(); whereabouts();
+    const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && BOOK.storms && !BOOK.free && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '';
+    if (wary() && metOnWay(meets.checks, set, S.t)) { await meet(left ? on : null); if (gone()) return; if (storm) halted = `${storm} ${halted}`; break; } if (storm) { halted = storm; break; }
   }
   moving = false; settle(); drawInfo();
 }
 function place(x: number, z: number, turn?: number) {
-  const { where } = means(), air = where === 'air', over = T.sdAt(x, z) <= 0, w = !air && (over || (where === 'water' && wet(...hexAt(x, z)))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest
+  const { where } = means(), air = where === 'air', over = T.sdAt(x, z) <= 0, w = !air && (where === 'water' ? over || water(...hexAt(x, z)) : over && !icy(...hexAt(x, z))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest
   bridge?.placed(x, z, moving); pawn.position.set(x, standY(x, z) + (w ? .4 : .2), z); foot.visible = !w; ship.visible = w; if (w && turn != null) ship.rotation.y = -turn;
 }
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
-$('undo').onclick = () => { const o = past.pop(); if (!o) return; halted = ''; const p = JSON.parse(o) as State; S.met = undefined; Object.assign(S, p); // charted land stays charted, and settings as they are
+$('undo').onclick = () => { const o = past.pop(); if (!o) return; halted = ''; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; };
 async function rest(to: Walk, long = false) { if (moving) return; halted = ''; keep(); parted(); moving = true; drawBar(); await make(to, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK)); $('long').onclick = () => rest(camped(S, BOOK), true);
@@ -915,7 +930,7 @@ $('leave').onclick = leave; win.addEventListener('keydown', e => { const at = e.
 // The weather over a town is that of its hex: it falls evenly, greys the light and shortens the view.
 const indoors = { amount: 0, storm: false, ash: false, next: 0, last: -9 };
 function shelter(t: Open) {
-  const w = S.weather ? feltAt(fronts, t.at[0], t.at[1]) : null, f = w?.front, a = w?.amount || 0, rains = f && f.kind !== 'fog'; Object.assign(indoors, { amount: f ? a * (harsh(f) ? 1 : .6) : 0, ash: f?.kind === 'ash', storm: !!f && harsh(f) && f.dry < .5, last: -9, next: performance.now() / 1000 + 2 });
+  const w = S.weather ? feltAt(L, fronts, t.at[0], t.at[1]) : null, f = w?.front, a = w?.amount || 0, rains = f && f.kind !== 'fog' && f.kind !== 'frost'; Object.assign(indoors, { amount: f ? a * (harsh(f) ? 1 : .6) : 0, ash: f?.kind === 'ash', storm: !!f && harsh(f) && f.dry < .5, last: -9, next: performance.now() / 1000 + 2 });
   if (rains && !t.rain) { t.rain = downpour(U, SMALL ? 2500 : 7000); t.scene.add(t.rain.mesh); } if (t.rain) { t.rain.mesh.visible = !!rains; if (rains) t.rain.uniforms.uSoot.value = f.kind === 'ash' ? a : 0; if (rains) t.rain.uniforms.uEven.value.set(0, +(f.dry <= .5 && f.cold <= .5), +(f.dry <= .5 && f.cold > .5), +(f.dry > .5)).multiplyScalar(f.kind === 'ash' ? 0 : a * (f.kind === 'storm' ? 1 : .55)); }
   const [near, far] = !f ? [1e6, 2e6] : f.kind === 'fog' ? [15, 330] : f.dry > .5 ? [30, 500] : f.kind === 'ash' ? [40, 620] : f.kind === 'storm' ? [120, 1300] : [250, 2400]; const k = Math.max(1, t.half / 209); Object.assign(t.scene.fog, { near: near * k, far: far * k }); t.wind(1 + 1.2 * indoors.amount, -.3); townLit = -9;
 }
@@ -971,11 +986,11 @@ async function picture() {
 function go(q: number, r: number) {
   if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h)); arrived(); } // it does not wait for its ring
   if (!exists(q, r)) return 'Nobody has charted that land yet.';
-  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
+  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
-const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : wet(q, r) ? 'Open water' : 'Wild lands');
-const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
+const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : icy(q, r) ? 'Frozen water' : wet(q, r) ? 'Open water' : 'Wild lands');
+const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
 const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); banded = ''; title(town ? town.name : realm); omen(); measure(); };
@@ -1013,7 +1028,7 @@ function frame(now: number) {
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
   extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
 }
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; if (above) above.fronts = list; mark(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; iced.forget(); if (above) above.fronts = list; mark(); chill(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
 // The other parties take their places: again whenever one of them moves, and whenever more land is there to stand on.
 // The markers of the GM's notes, those the players do not see paler than the rest.
 function setMarks() {

@@ -36,6 +36,8 @@ export interface LiveMap {
   go(q: number, r: number): string | null;
   /** The name of the place there: a town, a region, or the open water. */
   where(q: number, r: number): string;
+  /** Whether there is water in that hex, frozen or not, that is no molten rock. */
+  water(q: number, r: number): boolean;
   /** The journey as it stands. */
   state(): State;
   /** The explored hexes and the markers players see on them, in one string: when it has changed, so has the picture. */

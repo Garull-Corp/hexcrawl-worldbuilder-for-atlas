@@ -3,17 +3,17 @@ import { describe, expect, it } from 'vitest';
 import { FLATTOP, POINTY, key } from '../src/generator/hex';
 import type { Lattice } from '../src/generator/hex';
 import { flatOf } from '../src/map/bridge';
-import { frontsOver, omenOf } from '../src/map/omen';
-import { markOf, reach, type Front } from '../src/map/weather';
+import { footing, frontsOver, omenOf } from '../src/map/omen';
+import { ROUND, markOf, reach, type Front } from '../src/map/weather';
 import { ATLAS } from '../src/maps';
 import { Skies, aired, redrawn } from '../src/obsidian/skies';
 import type { SkyStore } from '../src/obsidian/skies';
-import { sceneWeather, tints, veiled } from '../src/obsidian/tint';
+import { ICE, sceneWeather, tints, veiled } from '../src/obsidian/tint';
 import type { Drawing, Mark, SceneWeather } from '../src/obsidian/tint';
 import { RULES } from '../src/map/rules';
 import { setOut } from '../src/party/journey';
 
-const RED = '#c0261c', BLUE = '#1f63b8', front = (f: Partial<Front>): Front => ({ id: 'a', kind: 'storm', x: 0, z: 0, r: 200, power: 1, vx: 0, vz: 0, seed: .5, cold: 0, dry: 0, ...f });
+const RED = '#c0261c', BLUE = '#1f63b8', front = (f: Partial<Front>): Front => ({ id: 'a', kin: 'a', kind: 'storm', x: 0, z: 0, r: 200, shape: ROUND, power: 1, vx: 0, vz: 0, wanders: false, seed: .5, cold: 0, dry: 0, ...f });
 type P = { x: number; y: number };
 const inside = (p: P[], x: number, y: number) => { let on = false; p.forEach((a, i) => { const b = p[(i || p.length) - 1]; if (a.y > y !== b.y > y && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) on = !on; }); return on; };
 const aroundOn = (L: Lattice, q: number, r: number) => [[q, r], ...L.neighbours(q, r)].map(([a, b]) => key(a, b)), marks = (keys: Iterable<string>, color = RED): Mark[] => [...keys].map(k => { const [q, r] = k.split(',').map(Number); return { q, r, color }; });
@@ -41,7 +41,10 @@ describe.each([POINTY, FLATTOP].map(L => [L.tops, L] as const))('the tint over h
     const storm = around(5, 7), all = lines(tints(L, marks(storm), new Set(around(4, 7)))), long = all.reduce((sum, d) => sum + d.points.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - d.points[i].x, p.y - d.points[i].y), 0), 0), whole = lines(tints(L, marks(storm), new Set())), alone = whole[0].points.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - whole[0].points[i].x, p.y - whole[0].points[i].y), 0);
     expect(whole).toHaveLength(1); expect(whole[0].points.at(-1)).toEqual(whole[0].points[0]); expect(long).toBeCloseTo(alone, 0); expect(new Set(all.map(d => !!d.hidden))).toEqual(new Set([true, false]));
   });
-  it('is brighter under the fog, and no two kinds look alike there', () => { const all = ['#ff6a00', RED, '#7d3fc4', BLUE, '#2aa3cf', '#a8590c'].map(veiled); expect(new Set(all).size).toBe(6); for (const c of all) expect(c).toMatch(/^#[0-9a-f]{6}$/); expect(veiled('#808080')).toMatch(/^#[0-9a-f]{6}$/); });
+  it('hides the water where it is ice, without a line of its own', () => {
+    const seen = new Set(around(4, 7)), all = tints(L, marks(around(5, 7), ICE), seen); expect(lines(all)).toEqual([]); for (const k of around(5, 7)) { const [d] = over(all, ...k.split(',').map(Number) as [number, number]); expect(d.color).toBe(ICE); expect(d.opacity).toBeGreaterThan(.5); expect(!!d.hidden).toBe(!seen.has(k)); }
+  });
+  it('is brighter under the fog, and no two kinds look alike there', () => { const all = ['#ff6a00', RED, '#7d3fc4', BLUE, '#2aa3cf', '#a8590c', '#5fe0e6'].map(veiled); expect(new Set(all).size).toBe(7); for (const c of all) expect(c).toMatch(/^#[0-9a-f]{6}$/); expect(veiled('#808080')).toMatch(/^#[0-9a-f]{6}$/); });
   it('lies on the floor, locked, and is nothing where there is no weather', () => { const all = tints(L, marks(['1,1']), new Set()); expect(all.every(d => d.layer === 'map' && d.locked && d.hidden)).toBe(true); expect(fills(all)[0]).toMatchObject({ width: 0, fill: 'solid' }); expect(tints(L, [], new Set(['1,1']))).toEqual([]); });
   it('takes a real sky in few drawings, hex for hex as 3D marks it', () => {
     const all = frontsOver([ATLAS[0]], { sky: 77, wild: 5 })(40), marked = reach(L, all), d = tints(L, [...marked.values()].map(({ q, r, front }) => ({ q, r, color: markOf(front) })), new Set(marked.keys())); expect(marked.size).toBeGreaterThan(100); expect(d.length).toBeLessThan(300);
@@ -88,5 +91,10 @@ describe('the words', () => {
   it('name what is over the party with what it does, and else what is coming', () => {
     const o = omenOf(POINTY, [front({})], 0, 0, RULES); expect(o.words).toBe('Storm over the party.'); expect(o.effect).toBe(RULES.skies.Storm); expect(omenOf(POINTY, [front({})], 0, 0, { ...RULES, effects: false }).effect).toBe('');
     expect(omenOf(POINTY, [front({ x: -560, vx: 50 })], 0, 0).words).toBe('Storm 5 hexes west. Coming this way, about 8 h off.'); expect(omenOf(POINTY, [front({ x: -560, vz: 50 })], 0, 0).words).toBe('Storm 5 hexes west. Heading south, passing by.'); expect(omenOf(POINTY, [], 0, 0)).toMatchObject({ front: null, words: 'No bad weather in sight.' });
+  });
+  it('give no hours and no way for one that wanders', () => { expect(omenOf(POINTY, [front({ x: -560, vx: 50, wanders: true })], 0, 0).words).toBe('Storm 5 hexes west. It wanders, and nobody can tell where to.'); });
+  it('tell a party on the ice how long it holds', () => {
+    const S = { q: 0, r: 0, t: 10, mode: 'foot', ice: true }, until = (h: number) => (_q: number, _r: number, t: number) => t < h; expect(footing(S, until(99))).toBe('The party stands on ice.'); expect(footing(S, until(15))).toMatch(/cracking/); expect(footing(S, until(5))).toMatch(/broken up/);
+    expect(footing({ ...S, ice: undefined }, until(5))).toBe(''); expect(footing({ ...S, mode: 'ship' }, until(5))).toBe(''); expect(omenOf(POINTY, [], 0, 0, RULES, footing(S, until(99))).words).toBe('No bad weather in sight. The party stands on ice.');
   });
 });
