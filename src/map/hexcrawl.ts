@@ -47,8 +47,8 @@ import { metOnWay, rest as rested, stay } from '../party/encounters';
 import type { Met, Onward } from '../party/encounters';
 import type { MeetDesk } from '../party/encounters-panel';
 
-/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. */
-export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined }
+/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
+export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
@@ -687,14 +687,14 @@ function drawInfo() {
   const felt = S.weather && feltAt(L, fronts, x, z);
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
   const goes = `${route ? '<button class="btn main" id="go">Travel here</button>' : ''}<button class="btn" id="more"></button>`;
-  const other = `${far ? `<button class="btn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="btn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${h.town ? `Open ${h.town.type} map` : 'Open dungeon map'}</a>` : ''}${S.fog ? `<button class="btn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
+  const other = `${far ? `<button class="btn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="btn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">${h.town ? `Open ${h.town.type} map` : 'Open dungeon map'}</a>` : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="btn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="btn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
   fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
     (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site.${link ? ' Its dungeon map is ready to open.' : ''}`)}</p>` : '') +
     `<div id="trip" class="first">${halted ? `<strong>${halted}</strong><br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
     (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
   if (el.dataset.of !== key(q, r)) { el.dataset.of = key(q, r); el.classList.remove('more'); } // another hex begins short again
   const more = () => { const b = $('more'), all = el.classList.contains('more'); b.textContent = all ? 'Less' : 'Details'; b.ariaExpanded = String(all); }; more(); $('more').onclick = () => { el.classList.toggle('more'); more(); };
-  listPlaces(); $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h);
+  listPlaces(); $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
   const notes = el.querySelector<HTMLElement>('.hexnotes'); if (notes) pins.fill(notes, sel);
   el.querySelectorAll('[data-party]').forEach((b: HTMLElement) => b.onclick = () => desk.openParty(b.dataset.party));
   if ($('veil')) $('veil').onclick = () => { hid ? seen.add(key(q, r)) : seen.delete(key(q, r)); save(); drawInfo(); $('veil')?.focus(); };
@@ -912,12 +912,12 @@ async function ready(t: Inner): Promise<Open> {
   for (const p of pictures) { if (gone()) return t; await handOver(renderer, p); await drained(gl); } if (!gone()) await renderer.compileAsync(t.scene, camera); return t;
 }
 async function enter(h: Hex) {
-  if (busy || moving || town) return; busy = true; const { name } = h.town, s = SITES.find(s => s.name === h.town.name);
+  if (busy || moving || town) return; busy = true; const { name } = h.town, s = SITES.find(s => s.q === h.q && s.r === h.r);
   back = { x: cam.goal.x, z: cam.goal.z, d: cam.goal.d, yaw: cam.goal.yaw, tilt: cam.goal.tilt };
   if (!calm) { Object.assign(cam.goal, { x: s.x, z: s.z, d: 130, tilt: .8 }); await wait(620); }
   await mist(true, name); await wait(30);
   try {
-    const V = await land.village?.(h.town)?.(), t = TOWNS[name] ||= await ready(V ? await buildVillage(V, renderer, SMALL, U) : await buildCity(await land.city(h.town)(), renderer, SMALL, U)); if (gone()) return;
+    const V = await land.village?.(h.town)?.(), t = TOWNS[key(h.q, h.r)] ||= await ready(V ? await buildVillage(V, renderer, SMALL, U) : await buildCity(await land.city(h.town)(), renderer, SMALL, U)); if (gone()) return;
     if (!t.flag) { t.flag = foot.clone(); t.flag.scale.setScalar(V ? .17 : .34); const [x, z] = t.stand || (V.squares[0] || [0, 8]).slice(0, 2).map(v => v * .55); t.flag.position.set(x, t.heightAt(x, z) + .05, z); t.flag.traverse((o: THREE.Object3D & { isMesh?: boolean }) => o.castShadow = o.isMesh); t.scene.add(t.flag); }
     town = t; t.flag.visible = S.q === h.q && S.r === h.r; $('party').hidden = !t.flag.visible;
     townHour = townGoal = S.t % 24; townLit = -9; $(dayTime(S.t) ? 'tday' as const : 'tnight' as const).checked = true;
@@ -925,7 +925,7 @@ async function enter(h: Hex) {
     title(name); root.classList.add('town'); hover = null; held.clear(); ptr.clear();
     Object.assign(cam, { x: 0, z: 0, d: calm ? townD() : townD() * 1.7, yaw: back.yaw, tilt: calm ? .86 : 1.25 }); cam.goal.yaw = back.yaw; wide(); Object.assign(cam.goal, { d: Math.min(330, 210 / Math.min(1, camera.aspect)) * Math.sqrt(vast()), tilt: .62, z: 8 });
     t.at = [s.x, s.z]; shelter(t); await wait(120); $('leave').focus({ preventScroll: true });
-  } catch (e) { console.error(e); town = null; root.classList.remove('town'); Object.assign(cam.goal, back); }
+  } catch (e) { console.error(e); town = null; root.classList.remove('town'); Object.assign(cam.goal, back); drawInfo(); }
   busy = false; await mist(false);
 }
 async function leave() {

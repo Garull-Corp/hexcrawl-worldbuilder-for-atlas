@@ -64,7 +64,24 @@ The plugin starts with the page where a world is [generated](#generated-worlds).
 - A map that is added, moved or removed changes the land around it, also where parties have been.
 - Each first map has journeys of its own, one for every [party](#parties-as-notes) and one for no party. With another one first, the old journeys wait until their map is first again.
 - The maps, the name of the world, the rules and the journeys are in the plugin's `data.json`, so they belong to the vault. Three maps are about 230 KB, and each generated world adds about 140 KB.
-- Towns link to Watabou's drawing of them. That opens in your browser.
+- Towns link to Watabou's drawing of them. That opens in your browser. With two files of it a place [opens in 3D](#villages-towns-and-cities-in-3d) too.
+
+## Villages, towns and cities in 3D
+
+Watabou's generators draw every village, town and city. "Open town map" on the card of its hex shows the drawing in your browser. With two files of that drawing the place opens in 3D in the plugin. This works in generated worlds and on maps of your own.
+
+1. In the 3D map, choose the hex and press "Add 3D map". Only the GM has this button.
+2. Save the two files, as the window tells you. For a town or city there is a link for each. For a village, open its drawing, right-click it and choose "Export as", "JSON", then the same with "SVG". Change nothing about the drawing first.
+3. Press "Add files" and choose both.
+4. The plugin reads them and tells how much room the place takes in your vault, where it is kept and how to remove it. Nothing is saved until you press "Add". Then the place opens, and "Open town map" opens it from then on.
+
+- The plugin never goes online for this. The links open in your browser, and the files are read on your computer.
+- Of the ones measured, villages take 20 to 40 KB and towns and cities 30 to 170 KB. The files you saved are much larger, and are not needed afterwards.
+- The plugin notices files of another kind of place, damaged files, and a `.json` and `.svg` that do not belong together. It cannot tell one village from another: if you add the files of the wrong one, remove it in the settings and add the right ones.
+- No lights burn in the houses of an added village after dark: the two files do not tell where they would.
+- The places are in the folder `places` in the plugin's folder in your vault. The settings list them under "Places in 3D", with their size, and remove them. Deleting a world removes its places, and so does uninstalling the plugin.
+- A copy of the vault has them too. Obsidian Sync takes only a plugin's own files along, and not these: add them again on the other device.
+- Watabou allows use of the maps as you like. Credit is welcome, and selling the maps themselves is not.
 
 ## Settings
 

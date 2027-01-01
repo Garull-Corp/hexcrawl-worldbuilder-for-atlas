@@ -34,7 +34,7 @@ export interface Options {
 
 /** land: the maps, by which rules they are travelled, and what they are called together, which is the first one's name if nothing else is said. player: shows the short settings panel, without what only the GM needs. It hides those controls and guards nothing. bridge: hears from the map, and can move its party. */
 export function mountHexcrawl(element: HTMLElement, land: Pick<Land, 'maps' | 'village' | 'city'> & Partial<Land>, { player = false, perf = false, bridge, own = local, worlds, keeps = true }: Options = {}): Hexcrawl {
-  let end = new AbortController(); const whole: Land = { ...land, name: land.name || land.maps[0].name, rules: land.rules || RULES, ...player && { shards: undefined } }; // only the GM adds to the world
+  let end = new AbortController(); const whole: Land = { ...land, name: land.name || land.maps[0].name, rules: land.rules || RULES, ...player && { shards: undefined, adds: undefined } }; // only the GM adds to the world
   const again = () => { if (end.signal.aborted) return; end.abort(); end = new AbortController(); start(); };
   const start = () => {
     const root = createDiv(), { signal } = end; signal.addEventListener('abort', () => bridge?.gone()); root.className = ['hexcrawl', player && 'player', perf && 'perf'].filter(Boolean).join(' '); fill(root, markup.replace(/\{name\}/g, () => esc(whole.name))); element.replaceChildren(root);

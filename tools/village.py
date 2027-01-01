@@ -61,7 +61,7 @@ for h in houses:
     for p, a, _ in drawn:
         if len(p) != 5 or a.get('fill', ' ')[0] != '#' or math.dist(mid(p[:4]), c) > size * .6:
             continue
-        area = abs(sum(p[i][0] * p[i - 1][1] - p[i - 1][0] * p[i][1] for i in range(4))) / 2
+        area = abs(sum(p[i][0] * p[i + 1][1] - p[i + 1][0] * p[i][1] for i in range(4))) / 2
         if area > 8 and all(inside((v[0] + (c[0] - v[0]) * .1, v[1] + (c[1] - v[1]) * .1), h['p']) for v in p[:4]) and (best is None or sum(rgb(a['fill'])) > sum(rgb(best))):
             best = a['fill']
     h['roof'] = best or '#BD9D87'

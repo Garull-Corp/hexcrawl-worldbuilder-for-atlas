@@ -18,6 +18,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 - **Parties as notes.** Each party is a note with its members and its hex. Bands of monsters can stand on the map too.
 - **Notes on hexes.** Any note with the number of a hex belongs to it. Only what stands in a `> [!players]` callout is for the players.
 - **Random encounters** from your own tables, or from encounters made in Atlas.
+- **Towns in 3D.** Save two files of a village, town or city from Watabou's website, add them to the plugin, and walk through the place in 3D.
 - **Maps of your own**, drawn in Watabou's Perilous Shores, with wild land grown around them.
 
 ## Install
@@ -48,6 +49,7 @@ The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-
 - **It looks through the whole vault** for notes with the number of a hex or a party among their properties, for the notes that can be members of a party, for tables of encounters, and for the PDF of a book an encounter names. Of the other notes it reads names and properties only, since any of these may lie in any folder.
 - **It writes** the notes of your parties (their properties only), the three properties `hex`, `marker` and `marker-shown` of notes you link to a hex, new notes when you ask for them, and its own scenes and pictures in Atlas. It never touches other scenes.
 - **It keeps** worlds, journeys and settings in its own `data.json`, inside your vault.
+- **It can keep villages, towns and cities** that you add files of, to open them in 3D. It first tells how much room each takes, 20 to 170 KB in those measured, and saves nothing until you agree. They lie in the folder `places` of the plugin's own folder, inside your vault, and the settings list and remove them.
 - **It can keep the finished land** of the 3D map, so that it opens faster. It asks first. The land then lies in Obsidian's own storage on your computer, outside the vault, and the settings show how much it is and remove it.
 - **It steps into Atlas VTT and into how Obsidian opens a scene**, where neither has a call for it: to lay the 3D map over a scene, and to open scenes in the map tab that is there already. It undoes this when it is switched off.
 
@@ -55,7 +57,7 @@ The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-
 
 The plugin sends nothing and loads nothing: worlds are made on your computer, there is no account, no telemetry and no advertising. It has links that open in your browser when you press them:
 
-- `watabou.github.io` and `watabou.itch.io`: Watabou's drawings of the towns, villages and dungeons on your map, and the tool for drawing maps of your own. Such a link holds the name of the place, its size and a seed.
+- `watabou.github.io` and `watabou.itch.io`: Watabou's drawings of the towns, villages and dungeons on your map, and the tool for drawing maps of your own. Such a link holds the name of the place, its size and a seed. For a 3D map of a place you save two files there yourself. The plugin only reads the files you choose, on your computer.
 - `azgaar.github.io` and `github.com`: the generator the worlds come from, and its licence.
 
 `json-schema.org` stands in the code as the name of a format, in a library, and is never opened.
