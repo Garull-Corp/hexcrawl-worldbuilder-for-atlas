@@ -20,9 +20,12 @@ import type { Chart } from '../generator/chart';
 import type { MapSheet } from '../generator/types';
 import { shownAs, shownOn } from '../party/hexnotes';
 import type { HexNote } from '../party/hexnotes';
+import type { Encounters } from '../party/encounters';
 import type { Journey, State } from '../party/journey';
 import type { Party, Side } from '../party/roster';
+import { ClockBar } from './clockbar';
 import { flatMap } from './flat';
+import type { FlatMap } from './flat';
 import { fogFor, fogOver } from './fog';
 import type { Fog } from './fog';
 import type { PartyNotes } from './notes';
@@ -55,8 +58,8 @@ export interface Kept extends Topped { path: string; pictures: string[]; explore
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
-/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. grid: how the hexes of the world stand. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; readonly grid: Lattice; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
+/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. grid: how the hexes of the world stand. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; readonly grid: Lattice; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -76,9 +79,10 @@ const flag = (color = COLOR.party) => {
 };
 
 export class AtlasScenes {
-  private live: { map: LiveMap; home: Home } | null = null;
+  /** flat: the map, while it is that of a generated world in 2D. */
+  private live: { map: LiveMap; home: Home; flat?: FlatMap } | null = null;
   /** solid (below): the 3D map covers the scene. */
-  private stage: { el: HTMLElement; map: HTMLElement; tell(solid: boolean): void; omen(o: Omen | null): void; cover(on: boolean): void; unwatch(): void } | null = null;
+  private stage: { el: HTMLElement; map: HTMLElement; tell(solid: boolean): void; omen(o: Omen | null): void; clock: ClockBar; cover(on: boolean): void; unwatch(): void } | null = null;
   private mounted: Hexcrawl | null = null;
   /** away: the map went over to a tab of its own. */
   private away = false; private staging = false; private solid = false; private walking = false; private stepped = 0; private wanted = false; private opening = false; private centred = '';
@@ -170,8 +174,10 @@ export class AtlasScenes {
   }
   /** Brings party and token together again: whichever left the hex they last shared is followed, the token before the party. */
   private meet() {
-    this.turned(); this.muster(); this.brew(0);
-    if (!this.live) this.wake(); if (!this.live || this.walking || !this.met) return; const k = this.kept, { map } = this.live, token = this.api?.tokens.list().find(t => t.id === TOKEN);
+    this.turned(); this.muster(); this.brew(0); if (!this.live) this.wake(); this.join(); this.time();
+  }
+  private join() {
+    if (!this.live || this.walking || !this.met) return; const k = this.kept, { map } = this.live, token = this.api?.tokens.list().find(t => t.id === TOKEN);
     if (token) {
       const hex = this.under(token);
       if (!same(hex, map.at())) { if (!same(hex, k.at)) { const no = map.go(...hex); if (no && this.leap(hex)) return; if (no) { new Notice(no); this.set(); } } else this.set(); }
@@ -179,6 +185,9 @@ export class AtlasScenes {
     }
     this.lift(); if (k.explored !== this.sight()) void this.queue(() => this.repaint());
   }
+
+  /** The party's clock lies over the flat map of a generated world, and nowhere else. */
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, grid, rules, encounters); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */
@@ -234,7 +243,7 @@ export class AtlasScenes {
   /** A generated world needs no 3D map to be travelled: its flat one is alive by itself. */
   private lay() {
     const { chart } = this.tabs; if (!chart || this.live || this.mounted) return; const p = this.notes.followed();
-    this.live = { map: flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules), home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
+    const flat = flatMap(chart, p ? this.notes.journey() : this.tabs.own(), p && { id: p.id, name: p.name }, this.tabs.rules, this.tabs.encounters, () => this.soon(0)); this.live = { map: flat, flat, home: 'scene' }; this.walking = false; this.notes.arrive(this.live.map);
   }
   /** In a generated world the 3D map is there only while it is looked at: it knows no more than the sheets it has charted, and the flat one all of the land. A party that was on its way stands where the journey has it. */
   private rest() { if (!this.tabs.chart || !this.mounted) return; const was = this.walking; this.mounted.dispose(); this.mounted = null; this.live = null; this.lay(); if (was && this.met) this.set(); }
@@ -244,7 +253,7 @@ export class AtlasScenes {
     this.rest(); this.live.map.go(...hex); if (this.solid) this.raise(); return true;
   }
   /** It makes way for a 3D map, or for another party or world. */
-  private fold() { if (this.live && !this.mounted && this.live.home === 'scene') { this.live = null; this.notes.live = null; } }
+  private fold() { if (this.live && !this.mounted && this.live.home === 'scene') { this.live.flat?.end(); this.live = null; this.notes.live = null; this.time(); } }
   /** The token was moved, or the note changed, with no map alive to follow. On drawn maps a 3D one comes up behind the scene, unseen. It needs a size to begin with. */
   private wake() {
     if (this.tabs.chart) { if (worldIn(this.keyAt(this.front()) ?? '') === this.world) this.lay(); return; }
@@ -332,17 +341,25 @@ export class AtlasScenes {
     const unwatch = store?.subscribe(() => { const now = store.getState().grid; if (now === grid) return; const other = now?.type !== grid?.type; grid = now; this.rule(); if (other) window.setTimeout(() => this.hold(), 0); }) ?? (() => {});
     const hush = createDiv({ attr: { inert: '', hidden: '' } }); let bar: HTMLElement | null = null; // Atlas runs no key of its own while something inert lies right in its leaf
     const room = () => { if (bar) el.style.setProperty('--head', `${Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`); }, sized = new ResizeObserver(room);
-    const below = () => { const tabs = view.querySelector('.atlas-scene-tab-bar'); flip.style.top = `${Math.max(0, (tabs?.getBoundingClientRect().bottom ?? 0) - el.getBoundingClientRect().top) + 10}px`; flip.toggleClass('beside', el.clientWidth <= 1020); }, seen = new ResizeObserver(below); seen.observe(el); // the buttons keep their place in 2D and 3D
+    // The party's clock lies to the right of them, or where there is no room for that, below.
+    const beside = () => {
+      clock.el.toggleClass('phone', el.clientWidth <= 640 || el.clientHeight <= 480); const { bar } = clock; if (!bar) { flip.style.removeProperty('--under'); return; }
+      const all = el.getBoundingClientRect(), at = flip.getBoundingClientRect(), w = bar.offsetWidth, room = all.right - at.right >= w + 20, left = at.left - all.left + at.width / 2 - w / 2;
+      bar.style.left = `${room ? at.right - all.left + 8 : Math.max(8, Math.min(left, all.width - w - 8))}px`; bar.style.top = `${room ? at.top - all.top : at.bottom - all.top + 6}px`;
+      flip.style.setProperty('--under', room ? '0px' : `${bar.offsetHeight + 6}px`); clock.el.style.setProperty('--from', `${at.top - all.top}px`);
+    };
+    const below = () => { const tabs = view.querySelector('.atlas-scene-tab-bar'); flip.style.top = `${Math.max(0, (tabs?.getBoundingClientRect().bottom ?? 0) - el.getBoundingClientRect().top) + 10}px`; flip.toggleClass('beside', el.clientWidth <= 1020); beside(); }, seen = new ResizeObserver(below); seen.observe(el); // the buttons keep their place in 2D and 3D
     const cover = (on: boolean) => {
       sized.disconnect(); bar = on ? view.querySelector<HTMLElement>('.atlas-scene-tab-bar') : null; view.toggleClass('hexcrawl-under', !!bar); host.setModal(on && !bar);
       if (bar) { host.el.after(hush); sized.observe(bar); room(); } else { hush.remove(); el.style.removeProperty('--head'); }
     };
-    this.stage = { el, map, tell, omen, cover, unwatch: () => { seen.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
+    const clock = new ClockBar(el, () => below());
+    this.stage = { el, map, tell, omen, clock, cover, unwatch: () => { seen.disconnect(); unwatch(); } }; host.onGone(() => this.strike());
   }
   private strike() { const s = this.stage; this.stage = null; this.solid = false; this.inFront = ''; this.mounted?.dispose(); this.mounted = null; s?.unwatch(); s?.cover(false); s?.el.remove(); }
   private async show(solid: boolean) {
     const s = this.stage; if (!s) return;
-    this.solid = solid; s.tell(solid); s.map.removeClass('hexcrawl-unseen'); s.map.toggle(solid); s.cover(solid);
+    this.solid = solid; s.tell(solid); this.time(); s.map.removeClass('hexcrawl-unseen'); s.map.toggle(solid); s.cover(solid);
     if (!solid) { this.rest(); this.leaf?.view.containerEl.focus(); this.centre(); this.soon(0); return; }
     this.raise(); s.map.querySelector<HTMLElement>('canvas')?.focus({ preventScroll: true });
   }

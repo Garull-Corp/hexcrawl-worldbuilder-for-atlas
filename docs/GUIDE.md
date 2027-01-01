@@ -98,12 +98,23 @@ A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. Fo
 
 Atlas VTT and Atlas Online show flat maps only, so a generated world is one first. "Begin the journey" makes a scene of the whole world, and it opens in 2D, with all of Atlas at hand. At the table and online the players see that map and can move their token on it. "3D" lays the 3D map over it for the GM.
 
-- What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores, and Atlas's undo does not bring it back. More of it can be laid or lifted with Atlas's fog tool.
+- What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores. Undo in [the bar beside "2D" and "3D"](#time-in-2d) lays it back, Atlas's own undo does not. More of it can be laid or lifted with Atlas's fog tool.
 - The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party.
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
 - The picture is a JPEG of 8850 by 9036 pixels, about 13 MB, beside a small one in Atlas's library. It is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
 - Without Atlas, a generated world opens in 3D in a tab.
+
+#### Time in 2D
+
+Beside "2D" and "3D" the GM has the party's clock: the day, the hour and the stamina left. Players do not see it, at the table or online.
+
+- "Rest" opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
+- A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
+- Moving the token takes no time and costs no stamina. To travel by the clock, go to 3D.
+- The arrow is Undo. It takes back the last rest, wait or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
+- With free travel there is no stamina and nothing is met, but time can still pass.
+- Scenes of maps of your own do not have this bar. Time passes there in 3D.
 
 ## Parties as notes
 
@@ -163,7 +174,7 @@ The stones are a lich's.
 While the party travels or rests, the map can roll whether it meets something, and then on a table of the GM's own. The plugin comes with no tables. It is off until "Random encounters" is switched on in the settings.
 
 - **When.** Every 4 hours of the party's clock with a chance of 15 in 100, both of which can be changed. The checks fall at 0:00, 4:00, 8:00 and so on. Or once for each hex the party enters, and once in each long rest. The 2014 Dungeon Master's Guide has 18 or higher on a d20, which is 15 in 100, and every 4 to 8 hours among its suggestions. The 2024 one gives no number.
-- **What happens.** On its way, the party finishes the hex it is in and stops there. A rest or a wait breaks off at that hour, and the hours it has rested still count. A card on the map says what was met. "Go on" takes up the journey or the rest again, "Roll again" rolls anew on the same table, and "Show in Atlas" opens Atlas's asset manager on an encounter that was made there.
+- **What happens.** On its way, the party finishes the hex it is in and stops there. A rest or a wait breaks off at that hour, and the hours it has rested still count. A card on the map says what was met. "Go on" takes up the journey or the rest again (a journey only in 3D), "Roll again" rolls anew on the same table, and "Show in Atlas" opens Atlas's asset manager on an encounter that was made there.
 - Where it names a book and a page, as in "Heliana's Guide to Monster Hunting, p. 33", and that book's PDF is in the vault, "Book, p. 33" opens it there: in Atlas with the plugin Atlas VTT - Books, if the book is in its library, or else in Obsidian. The file has to have the book's name, and may end in a version. The page is the one with that number printed on it, if the PDF numbers its pages. If not, it is counted from the first.
 - To put it on a battle map, open that scene first: Atlas places an encounter on the scene in front, which may be the world map.
 - Undo takes the encounter back with the journey or rest that led to it. The same way again is rolled anew.
@@ -228,6 +239,7 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
 - To let any other time pass, the GM types the hours in the GM panel, behind the button at the bottom right.
+- A generated world has the clock, the rests and the waits [in 2D too](#time-in-2d).
 
 ## Weather
 
@@ -248,7 +260,7 @@ The [Atlas scene](#in-an-atlas-vtt-scene) shows the same weather, for maps of yo
 
 - The same hexes are tinted and outlined in the same colors, on the floor below the grid and the tokens. Players see it only on hexes the party has explored, at the table and online. You see all of it.
 - A line under "2D" and "3D" tells you what is over the party, or what is coming and about when. Point at it to read what the weather does. A press goes to it on the map.
-- It moves with the party's clock. Time passes only in 3D for now, so in 2D the weather stands still; while you travel in 3D, players who watch the 2D scene see it move.
+- It moves with the party's clock, when you [rest or wait in 2D](#time-in-2d) and while you travel in 3D. Players who watch the 2D scene see it move.
 - "Moving weather in 2D", in the settings, is off at first. With it, Atlas lets its own rain, snow, sand, mist or embers move while the party stands in such weather. Atlas can only do that over the whole scene, not over a part of it. It leaves alone any weather you have set in Atlas yourself, and if you take its weather away, it stays away until other weather comes.
 - The tint is made of Atlas drawings. They are locked, they do not enter Atlas's undo, and your own drawings are left alone. A click on a tinted hex selects the tint, which does nothing, and a box to select tokens with has to begin on a hex without one. Moving the map with the right mouse button works everywhere.
 

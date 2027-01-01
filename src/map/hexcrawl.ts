@@ -1,13 +1,13 @@
 // Scene, hex grid, settlements, camera and travel for the 3D hexcrawl map.
 import * as THREE from 'three';
 import * as HEX from '../generator/hex';
-import { REALMS, STYLES, newWorld } from '../generator/world';
+import { REALMS, STYLES, kindOf, newWorld } from '../generator/world';
 import { workshop } from '../generator/workshop';
 import BuilderWorker from '../generator/worker?worker';
 import { buildCity } from './city';
 import { buildVillage } from './village';
 import { Charting } from './charting';
-import { camped, clock, hours as inHours, idled, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
+import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { dot } from './dots';
 import { banner } from './ribbon';
@@ -35,7 +35,7 @@ import { markAt, shownAs, shownOn } from '../party/hexnotes';
 import { stamp } from './flat';
 import { drawnSign } from '../party/hexnotes-panel';
 import type { HexDesk } from '../party/hexnotes-panel';
-import { metAtRest, metOnWay } from '../party/encounters';
+import { metOnWay, rest as rested, stay } from '../party/encounters';
 import type { Met, Onward } from '../party/encounters';
 import type { MeetDesk } from '../party/encounters-panel';
 
@@ -479,9 +479,7 @@ sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; sc
 const DAY: [number, string, number, string, string, number, string][] = [ // hour, sun colour, strength, sky, ground bounce, sky strength, backdrop
   [0, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a'], [5, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#2c3850'], [6.5, '#ffb37a', 2.0, '#b7a9b8', '#6b5a4a', 1.25, '#8f8794'], [8, '#ffe8c6', 3.3, '#cfdcec', '#9b8763', 1.45, '#8ba0b3'], [12, '#fff3dc', 3.5, '#dbe6f2', '#a8956e', 1.6, '#93a8ba'], [16, '#ffe2b0', 3.3, '#d3dbe6', '#9b8763', 1.45, '#8fa1b1'], [18.5, '#ff9a5c', 2.3, '#c3a5a8', '#6b5a4a', 1.2, '#a08a8c'], [20, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#33405a'], [24, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a']];
 let litAt = -9, posing = false; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-// Every day has its own hours: light comes between 5 and 6, and it is dark again between 21 and 22. S.sky makes them this party's own.
-const sunup = (day: number): number => 5 + Math.floor(HEX.hash(day, S.sky, 71) * 60) / 60, sundown = (day: number): number => 21 + Math.floor(HEX.hash(day, S.sky, 72) * 60) / 60;
-const hours = { sunup, sundown }, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours);
+const hours = daylight(S.sky), { sunup, sundown } = hours, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours);
 // Takes the full clock, days and all, and stretches that day onto the table above, where night ends at 5 and falls at 20.
 function skyAt(time: number): Daylight {
   const d = Math.floor(time / 24), h = time - d * 24, P = [[0, 0], [sunup(d), 5], [sunup(d) + 1.4, 6.5], [12, 12], [sundown(d) - 2, 18], [sundown(d), 20], [24, 24]], n = P.findIndex(p => p[0] > h), [u, v] = [P[n - 1], P[n]];
@@ -511,7 +509,7 @@ addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 
 /* ---------- travel (by a list of means of travel, each with a speed; that list, the paces, and what each terrain allows and asks for are in rules.ts) ---------- */
 // Open ground in the snow is arctic: quick to cross only for a party with skis or the like, and there is little to eat.
-const kindOf = (h: Hex): LandKind => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t, bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
+const bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
 root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
@@ -556,7 +554,7 @@ function findRoute(to: Spot) {
   const path = [to]; while (key(...path[0]) !== key(...from)) path.unshift(prev.get(key(...path[0])));
   return path.length > 1 ? path : null;
 }
-const canRest = () => S.t > S.rested + BOOK.gap - .01, LONG = mid(BOOK.longName);
+const LONG = mid(BOOK.longName);
 // Every hour goes by at the same speed, by day and by night, on the road and in camp.
 const HOUR = 250;
 const pass = (from: number, to: number, each?: (k: number) => void, least = 1) => calm ? null : new Promise<void>(done => { const s = performance.now(), D = Math.max(least, (to - from) * HOUR); const f = (now: number) => { const k = clamp((now - s) / D); each?.(k); light(mix(from, to, k)); k < 1 ? onFrame(f) : done(); }; onFrame(f); window.setTimeout(done, D + 1500); });
@@ -592,7 +590,7 @@ function unfold(k: keyof typeof MENUS) {
 function drawBar() {
   drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
   const by = means(), told = toldNow(by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; $('by').dataset.tip = told; fill(b.firstElementChild, byNow(by, S.pace)); }
-  $('short').title = inHours(BOOK.short); const left = camped(S, BOOK).t - S.t; $('long').title = canRest() ? left > BOOK.long - .01 ? inHours(BOOK.long) : `${spell(left)} more: the party has already been resting` : `${one(LONG)[0].toUpperCase()}${one(LONG).slice(1)} can begin ${inHours(BOOK.gap)} after the last one ended. The party waits until then, and sleeps ${inHours(BOOK.long)}`;
+  $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
 function drawInfo() {
   const el = $('info'); el.hidden = !sel; U.uSel.value.fromArray(sel || [-999, -999]); if (!sel) { route = null; drawRoute(); listPlaces(); return; }
@@ -703,8 +701,8 @@ const rollSaves = (n = 1) => new Promise<'on' | 'rest' | ''>(done => {
 });
 // The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; on: what there is then still to do, given the hours that are left.
 const make = async (camp: Walk, on: (left: number) => Onward | null) => {
-  const met = wary() ? metAtRest(meets.checks, S, camp, BOOK, S.met?.t) : null, to = met == null || met > camp.t - 1e-6 ? camp : idled(S, met - S.t, BOOK), from = S.t, tired = S.walked, long = to.rested !== S.rested;
-  await pass(from, to.t, k => long && drain(tired * (1 - k))); Object.assign(S, to); drawBar(); if (met == null || gone()) return false; await meet(on(camp.t - to.t)); return true;
+  const { to, met, left } = stay(S, camp, wary() ? meets.checks : null, BOOK), from = S.t, tired = S.walked, long = to.rested !== S.rested;
+  await pass(from, to.t, k => long && drain(tired * (1 - k))); Object.assign(S, to); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
 };
 
 /* ---------- encounters ---------- */
@@ -747,7 +745,7 @@ function place(x: number, z: number, turn?: number) {
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
 $('undo').onclick = () => { const o = past.pop(); if (!o) return; halted = ''; const p = JSON.parse(o) as State; S.met = undefined; Object.assign(S, p); // charted land stays charted, and settings as they are
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; };
-async function rest(to: Walk, long = false) { if (moving) return; halted = ''; keep(); parted(); moving = true; drawBar(); await make(to, left => left < .01 ? null : long ? { long: true } : { hours: left }); if (gone()) return; moving = false; settle(); drawInfo(); }
+async function rest(to: Walk, long = false) { if (moving) return; halted = ''; keep(); parted(); moving = true; drawBar(); await make(to, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK)); $('long').onclick = () => rest(camped(S, BOOK), true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };

@@ -32,6 +32,9 @@ export const REALMS: Record<string, Realm> = {
   glow: { title: 'Amber dunes', at: .94, s: { desert: 1, water: -.35, 'forest-dark': -.6, 'forest-dead': .1 }, leaf: 0, light: .5, palm: .15, words: 'Amber,Dust,Scorpion,Mirage,Salt' },
   lava: { title: 'Burning lands', at: .7, rare: .75, s: { mountain: .65, 'forest-dead': .7, plains: .2, desert: -4, swamp: -2 }, leaf: 0, light: 0, crater: 1, vein: '#f24e18', shard: '#2b2523', words: 'Ash,Ember,Cinder,Scorch,Black' },
 };
+/** The terrain of a hex as the rules and the tables of encounters have it. */
+export const kindOf = (h: Hex) => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t;
+
 /* Which country lies where. The wild is cut into patches some 14 hexes across with ragged borders; cold kinds lie to the north
    and hot ones to the south. Around the drawn maps it fades into their own country, "home". Returns [name, share] pairs. */
 /** One patch of the wild: its middle, and its kind of country. */
