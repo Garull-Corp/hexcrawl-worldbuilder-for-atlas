@@ -272,16 +272,40 @@ These are the 2024 rules. [The settings](#settings) can change them.
 
 ## Weather
 
-Storms, rain and fog are round fronts. Each forms somewhere by chance, travels on a course and at a speed of its own, and dies out after 6 to 30 hours.
-They move with the party's clock and wait when it does, so players can see a storm coming and decide whether to set out.
+Storms, rain, fog and deep freezes form somewhere by chance, and die out again. They move with the party's clock and wait when it does, so players can see a storm coming and decide whether to set out.
 
-- The sky dial shows the weather over the party. Point at it to read what that does, or what is coming and about when. It goes by the front's present course: a front may still turn aside or die on the way. A press shows it on the map.
+Everything about them is chance, and nothing looks at where the party is. A party may see no weather for days, or sit under one cloud for that cloud's whole life.
+
+- **Size:** from a single hex to some 25 hexes across. Small ones are far more common.
+- **Shape:** no two have the same outline, and it changes slowly as they age.
+- **Duration:** from an hour or so to four days, whatever their size. A deep freeze lasts three to eight days.
+- **Path:** about half travel on. The others wander: they stall, go in loops, or come back the way they went.
+- **Storms** often have rain around them, so the party gets wet before it gets dangerous. Rain can also grow into a storm. Some storms are long, narrow lines: hard to go around, but soon over.
+- **Splitting and merging:** one can become two, or two can become one.
+- **Wind:** most weather comes from one side, which is different for each journey. Players can learn which.
+- **Land:** rain is held up at mountains, and it is drier behind them. Storms are stronger over the sea. In a world made from your own maps, only the mountains on those maps count, not those of the wild land between them.
+- **Spells:** there are days of calm, and then days of bad weather.
+
+- The sky dial shows the weather over the party. Point at it to read what that does, or what is coming and about when. It goes by the front's present course: a front may still turn aside or die on the way. Of one that wanders it says just that, and gives no hours. A press shows it on the map.
 - A firestorm of ash and embers is born only of volcanic land (the Burning lands). It circles that land for 8 to 26 hours, now over its heart and now along its rim, and its middle never strays as much as a hex beyond it. One burns at a time to a volcanic region. It counts as a storm.
-- The hexes it affects are tinted and outlined, over the clouds: red for storms of every kind, blue for rain, light blue for snow, brown for dust, violet for fog, orange for firestorms. These are the very hexes where the dial would show it.
-- A journey stops when a storm reaches the party, so that the GM can ask what they do. Travelling on from inside the storm is not stopped again.
+- The hexes it affects are tinted and outlined, over the clouds: red for storms of every kind, blue for rain, light blue for snow, brown for dust, violet for fog, orange for firestorms, turquoise for a deep freeze. These are the very hexes where the dial would show it.
+- A journey stops when a storm reaches the party, so that the GM can ask what they do. The same storm does not stop it again, even if it comes back or has split in two.
 - The country changes what falls: snow in cold lands, dust in dry ones. Fog lingers on the moors, and storm crags breed more storms.
 - Nothing is saved but the party's `sky` seed. The weather follows from it and the clock, so it is the same on every device, and Undo takes it back too.
 - The "Weather" switch in the 3D map's GM panel turns all of it off, on the dial and in 2D too, and the stops included. It is off at first on phones. Those who ask their system for less motion get a still sky without lightning.
+
+### Deep freeze and ice
+
+A deep freeze is rare, wide and slow. It lasts for days, and the sky over it is clear. The ground turns white, and **its water turns to ice that the party can walk on**, so it can cross a wide lake or a stretch of sea on foot.
+
+- Any hex of water inside the freeze is ice. In 3D it looks like ice, and the card of the hex says "Frozen water". In 2D it is covered in white.
+- On foot, ice counts as arctic land: for the pace, for the lines on the card of the hex and for encounters. Skis help.
+- Ships cannot sail through ice. One that is caught in it stays there until the thaw, or the party goes on by foot.
+- The ice goes from the rim inwards. A journey stops before a hex whose ice will not hold until the party gets there, and before a long rest on ice that will not last through it.
+- The dial, and the line in 2D, tell a party that stands on ice whether it holds. They warn when it will be gone within 8 hours.
+- If the ice breaks up under a party that stayed, nothing is done to the party: what happens is the GM's to say. It can still step onto land or ice beside it, change to a ship, or be moved by its token.
+- Storms and rain that cross a deep freeze bring snow. Molten rock never freezes, and burning and desert lands bring forth no freeze.
+- With "Weather" switched off there is no ice either.
 
 ### Weather in 2D
 
