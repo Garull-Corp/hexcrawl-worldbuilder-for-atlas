@@ -18,11 +18,11 @@ const sign = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d
 const markup = (r: Rules, shards: boolean) => `<div class="mapcard hexcrawl-clock" role="group" aria-label="The party's clock">
   <p role="status"><b></b><span></span></p>
   <div class="tire" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100"><span></span><i class="gauge"></i></div>
-  <div class="pick"><button type="button" class="btn camp" aria-expanded="false">${sign(TENT)}Rest</button>
+  <div class="pick"><button type="button" class="hexbtn camp" aria-expanded="false">${sign(TENT)}Rest</button>
     <div class="mapcard menu" role="group" aria-label="Rest or wait" hidden><button type="button" class="short" title="${esc(hours(r.short))}">${esc(r.shortName)}</button><button type="button" class="long">${esc(r.longName)}</button>
-      <form><input type="number" aria-label="Hours to wait" value="4" min="${WAIT.least}" max="${WAIT.most}" step="0.5" required inputmode="decimal"><span>hours</span><button type="submit" class="btn">Wait</button></form></div></div>
-  <button type="button" class="btn back" aria-label="Undo" title="Undo">${sign(BACK)}</button>${shards ? `
-  <div class="pick"><button type="button" class="btn shard" aria-expanded="false" title="Opens one more piece of this world">${sign(MORE)}Add shard</button><div class="mapcard menu asks" hidden></div></div>` : ''}
+      <form><input type="number" aria-label="Hours to wait" value="4" min="${WAIT.least}" max="${WAIT.most}" step="0.5" required inputmode="decimal"><span>hours</span><button type="submit" class="hexbtn">Wait</button></form></div></div>
+  <button type="button" class="hexbtn back" aria-label="Undo" title="Undo">${sign(BACK)}</button>${shards ? `
+  <div class="pick"><button type="button" class="hexbtn shard" aria-expanded="false" title="Opens one more piece of this world">${sign(MORE)}Add shard</button><div class="mapcard menu asks" hidden></div></div>` : ''}
 </div><section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section>`;
 
 export class ClockBar {

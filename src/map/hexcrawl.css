@@ -38,10 +38,10 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 #trip{margin-top:12px;padding:10px 12px;border-radius:4px;background:var(--field)}
 #trip b{font-size:19px}
 .act{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:2px solid var(--redink);border-radius:5px;background:var(--paper);cursor:pointer;text-decoration:none;font-weight:700}
-.btn:hover{background:var(--field)}
-.btn.main{background:var(--red);color:#f7f4eb;flex:1}.btn.main:hover{background:#6f2119}
-#go{white-space:nowrap}#camp{flex:1 1 100%}#chart{flex:1 0 auto}#info .go+.body .other{margin-top:8px}.act:empty{display:none}.btn:disabled,label:has(:disabled){opacity:.5;cursor:default}
+.hexbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:2px solid var(--redink);border-radius:5px;background:var(--paper);cursor:pointer;text-decoration:none;font-weight:700}
+.hexbtn:hover{background:var(--field)}
+.hexbtn.main{background:var(--red);color:#f7f4eb;flex:1}.hexbtn.main:hover{background:#6f2119}
+#go{white-space:nowrap}#with{flex:1 0 auto;white-space:nowrap}#camp{flex:1 1 100%}#chart{flex:1 0 auto}#info .go+.body .other{margin-top:8px}.act:empty{display:none}.hexbtn:disabled,label:has(:disabled){opacity:.5;cursor:default}
 #close,#met .shut{position:absolute;right:8px;top:8px;width:40px;height:40px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer}
 #bar,#tbar{position:absolute;left:16px;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;max-width:calc(100% - 92px)}
 #tclock{min-width:112px;white-space:nowrap;line-height:1.15}#tclock b{display:block;font:22px Neucha,cursive}#tclock span{display:block;color:var(--soft);font-size:15px}
@@ -55,11 +55,11 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 .seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
 .seg label:has(:checked){background:var(--red);color:#f7f4eb}
 .seg label:has(:focus-visible){outline:3px solid #1d4f86;outline-offset:-3px}
-#bar .btn,#tbar .btn{min-height:44px;padding:6px 12px;white-space:nowrap}
-.btn svg,#places>summary svg{flex:none;width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#bar .hexbtn,#tbar .hexbtn{min-height:44px;padding:6px 12px;white-space:nowrap}
+.hexbtn svg,#places>summary svg{flex:none;width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The travel bar: buttons with an icon, which tell their name when pointed at. Two of them open a menu above the bar. */
-.pick{position:relative}#bar .pick>.btn{gap:8px;height:44px;padding:0 10px}#bar .pick svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#bar #undo{width:44px;padding:0}
-#bar .btn .to{width:12px;height:12px;stroke-width:2}.btn[aria-expanded=true] .to{transform:scaleY(-1)}#bar .pick>.btn[aria-expanded=true]{background:var(--field)}#bar .btn:disabled:hover{background:var(--paper)}
+.pick{position:relative}#bar .pick>.hexbtn{gap:8px;height:44px;padding:0 10px}#bar .pick svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#bar #undo{width:44px;padding:0}
+#bar .hexbtn .to{width:12px;height:12px;stroke-width:2}.hexbtn[aria-expanded=true] .to{transform:scaleY(-1)}#bar .pick>.hexbtn[aria-expanded=true]{background:var(--field)}#bar .hexbtn:disabled:hover{background:var(--paper)}
 #mode>span{display:flex;align-items:center;gap:8px;min-width:0}#mode b{overflow:hidden;max-width:180px;text-overflow:ellipsis}#mode small{font-size:16px;font-weight:400;color:var(--soft)}
 &:not(.phone) :is(#mode svg+b,#mode small,#rest b){display:none}
 .menu{position:absolute;left:0;bottom:calc(100% + 18px);z-index:2;width:max-content;min-width:180px;max-width:min(400px,calc(100cqw - 60px));max-height:calc(100cqh - 110px - var(--head,0px));overflow:hidden auto;scrollbar-width:thin;scrollbar-color:#5d5c4999 transparent}#ways{min-width:300px}
@@ -70,19 +70,19 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 #tbar,&.town #dial,&.town #travel,&.town #bar,&.town #places,&.town .gm,&.town #info,&.town #met,&.town :is(#note,#keepland){display:none}&.town #tbar{display:flex}&.town :is(#ribbon,#tails){top:calc(16px + var(--head,0px))}&.town #labels{visibility:hidden}[hidden]{display:none!important}
 #perf{position:absolute;left:50%;top:calc(76px + var(--head,0px));z-index:1;transform:translateX(-50%);margin:0;padding:10px 14px;border-radius:6px;background:#1b202ae0;color:#f7f4eb;font:14px/1.35 "Share Tech Mono",monospace;white-space:pre;pointer-events:none}
 #mist{position:absolute;inset:0;z-index:2;display:grid;place-content:center;background:radial-gradient(#f7f4eb,#d9dcd6);color:var(--redink);font:44px/1.1 Neucha,cursive;opacity:0;pointer-events:none;transition:opacity .45s}#mist.on{opacity:1;pointer-events:auto}
-#note{position:absolute;left:50%;top:calc(16px + var(--head,0px));transform:translateX(-50%);padding:9px 16px 13px;overflow:hidden;white-space:nowrap}#note:has(.btn){display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px}#note .btn{flex:none}#note i{position:absolute;left:0;bottom:0;height:5px;background:var(--red);transition:width .3s}
+#note{position:absolute;left:50%;top:calc(16px + var(--head,0px));transform:translateX(-50%);padding:9px 16px 13px;overflow:hidden;white-space:nowrap}#note:has(.hexbtn){display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px}#note .hexbtn{flex:none}#note i{position:absolute;left:0;bottom:0;height:5px;background:var(--red);transition:width .3s}
 /* The question whether to keep the land, below the bar that tells how far it is. */
 #keepland{position:absolute;left:50%;top:calc(72px + var(--head,0px));z-index:1;transform:translateX(-50%);width:min(400px,calc(100% - 20px));padding:12px 16px 14px}#keepland h2{margin:0 0 4px;font-size:24px;line-height:1.15}#keepland p{margin:0 0 12px}#keepland div{display:flex;gap:8px}
 #settings{position:absolute;right:16px;bottom:16px;width:44px;height:44px;padding:0}#settings[aria-expanded=true],#travel[aria-expanded=true]{background:var(--field)}#travel{display:none}
-#tools{position:absolute;right:16px;bottom:66px;display:grid;gap:6px}#tools .btn{width:44px;height:44px;padding:0}
+#tools{position:absolute;right:16px;bottom:66px;display:grid;gap:6px}#tools .hexbtn{width:44px;height:44px;padding:0}
 #layers{position:absolute;right:66px;bottom:16px;width:236px;max-height:calc(100% - 32px - var(--head,0px));overflow-y:auto;padding:10px 12px 8px}&:not(.settings) :is(#tools,#layers){display:none}
 #layers h2{margin:0 0 8px;font-size:22px;line-height:1.2}#layers h2::before{content:"GM panel"}&:is(.player,.town) #layers h2::before{content:"Map settings"}&.player .gm{display:none}
 .gm{margin-bottom:8px;padding-bottom:9px;border-bottom:1px solid var(--line)}
-.gm>.btn{width:100%;min-height:42px;margin-top:8px}.gm>#journey{min-height:46px;margin-top:0}
+.gm>.hexbtn{width:100%;min-height:42px;margin-top:8px}.gm>#journey{min-height:46px;margin-top:0}
 /* Which way to add a shard: a compass, in the GM's panel and over the flat map. */
-.asks p{margin:8px 0 6px;text-align:center;line-height:1.25}.asks .act{display:flex;gap:8px}.asks .act .btn{flex:1;width:auto;min-height:42px;border:2px solid var(--redink)}.asks .act .main{background:var(--red);color:#f7f4eb}
+.asks p{margin:8px 0 6px;text-align:center;line-height:1.25}.asks .act{display:flex;gap:8px}.asks .act .hexbtn{flex:1;width:auto;min-height:42px;border:2px solid var(--redink)}.asks .act .main{background:var(--red);color:#f7f4eb}
 .rose{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.rose :is(button,span){min-height:52px}.rose button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:auto;padding:2px;border:1px solid var(--line);border-radius:5px;background:none;color:inherit;font-weight:700;font-size:15px;line-height:1.1;cursor:pointer}.rose button:hover{background:var(--field)}.rose svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#waiting{display:flex;align-items:center;gap:8px;margin:8px 0}#waiting .btn{flex:1}#hours{width:62px;height:44px;padding:4px;border:2px solid var(--redink);border-radius:5px;background:#fff;text-align:center}
+#waiting{display:flex;align-items:center;gap:8px;margin:8px 0}#waiting .hexbtn{flex:1}#hours{width:62px;height:44px;padding:4px;border:2px solid var(--redink);border-radius:5px;background:#fff;text-align:center}
 #layers label{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer}
 #layers [type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--red)}
 #pen{margin:0 0 4px 27px}#pen[hidden]{display:none}#pen label{justify-content:space-between}#pen :is(input,select){width:112px;margin:0;accent-color:var(--red)}#pen :is([type=color],select){height:28px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit;font:inherit;cursor:pointer}
@@ -117,7 +117,7 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 /* An encounter, over the list of places. */
 #met{position:absolute;left:43px;top:calc(204px + var(--grow) + var(--head,0px));z-index:1;width:340px;max-height:calc(100% - 296px - var(--grow) - var(--head,0px));overflow-y:auto;padding:14px 16px 16px;border-left-width:8px;overflow-wrap:anywhere}#met h2{margin:0 34px 0 0;font-size:27px;line-height:1.1}#met .where{margin:4px 0 10px}#met .hexnotes{font-size:18px}#met .hexnotes p{margin:0 0 8px}
 #load{position:absolute;inset:0;z-index:2;display:grid;place-content:center;gap:14px;justify-items:center;background:#72889e;color:#f7f4eb;text-align:center;padding:24px;transition:opacity .7s}
-#load p{margin:0;font:40px/1.05 Neucha,cursive}#load small{font-size:18px}#load .btn{color:var(--redink);justify-self:center}
+#load p{margin:0;font:40px/1.05 Neucha,cursive}#load small{font-size:18px}#load .hexbtn{color:var(--redink);justify-self:center}
 #load div{width:min(300px,70cqw);height:8px;border-radius:4px;background:#4e6278;overflow:hidden}#load i{display:block;height:100%;width:3%;background:#f7f4eb;transition:width .25s}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @container (min-width:1020px){&.settings:not(.phone) #info{right:318px}&.settings:not(.phone) :is(#note,#keepland){left:388px;transform:none}}
