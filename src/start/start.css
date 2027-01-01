@@ -12,6 +12,9 @@ main{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify
 .kept li{display:flex;align-items:center;border-top:1px solid #cfc8b0}.kept li:last-child{border-bottom:1px solid #cfc8b0}
 .kept a{flex:1;min-width:0;padding:11px 8px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}.kept a:hover{background:#ebe4d0}
 .kept button{min-height:44px;padding:0 10px;border:0;background:none;color:#5d5c49;cursor:pointer}.kept button:hover{color:#892b21;text-decoration:underline}.kept button.sure{color:#892b21;font-weight:700}
+.lands{width:min(380px,100%)}.lands h2{margin:0;font-size:17px}.lands p{margin:2px 0 10px;color:#5d5c49;font-size:15px}.lands ul{list-style:none;margin:0;padding:0}
+.lands li{display:flex;align-items:center;border-top:1px solid #cfc8b0}.lands li:last-child{border-bottom:1px solid #cfc8b0}.lands span{flex:1;min-width:0;padding:8px;overflow-wrap:anywhere}.lands small{display:block;color:#5d5c49;font-size:15px}
+.lands button{min-height:44px;padding:0 10px;border:0;background:none;color:#5d5c49;cursor:pointer}.lands button:hover{color:#892b21;text-decoration:underline}
 .lost{margin:0;text-align:center}
 .home{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center}
 canvas{position:absolute;inset:0;width:100%;height:100%}

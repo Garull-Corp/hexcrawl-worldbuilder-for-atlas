@@ -2,12 +2,15 @@
 import * as THREE from 'three';
 import * as HEX from '../generator/hex';
 import { REALMS, STYLES, kindOf, newWorld } from '../generator/world';
-import { workshop } from '../generator/workshop';
+import { logOf, sizeOf } from '../generator/book';
+import type { Title } from '../generator/book';
+import { keeper, opened } from '../generator/keeper';
+import type { Log } from '../generator/keeper';
 import BuilderWorker from '../generator/worker?worker';
 import { buildCity } from './city';
 import { buildVillage } from './village';
 import { Charting } from './charting';
-import { SHEETS as WHOLE, coastsBefore, inOrder, ringsReady, ringsTo } from './rings';
+import { SHEETS as WHOLE, coastsBefore, inOrder, isCoast, ringsReady, ringsTo } from './rings';
 import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { dot } from './dots';
@@ -80,7 +83,7 @@ type Saved = State & Walk;
 type Open = Inner & { flag?: THREE.Group; note?: string; at?: number[]; rain?: ReturnType<typeof downpour> };
 
 // Runs one map inside root, which already holds its markup. Everything it starts ends with the signal; again() starts it afresh.
-export async function runHexcrawl(root: HTMLElement, end: AbortSignal, again: () => void, journey: Journey, land: Land, bridge?: Bridge, party: { id: string; name: string } = null, desk?: Desk, pins?: HexDesk, meets?: MeetDesk) {
+export async function runHexcrawl(root: HTMLElement, end: AbortSignal, again: () => void, journey: Journey, land: Land, bridge?: Bridge, party: { id: string; name: string } = null, desk?: Desk, pins?: HexDesk, meets?: MeetDesk, whose?: Title) {
 const on = { signal: end }, gone = () => end.aborted;
 // The map may stand in a second window of Obsidian's, whose frames count time from another start: every frame is told the one clock.
 const win = root.ownerDocument.defaultView, onFrame = (f: (now: number) => void) => win.requestAnimationFrame(() => f(performance.now()));
@@ -125,15 +128,17 @@ const ashore = (hexes: Hex[]) => { const here = hexes.find(h => h.q === S.q && h
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
 const FROM: Spot = sheetOf(S.q, S.r).join() === START.join() ? [S.q, S.r] : [home.q, home.r], parts: Round[] = []; let ring: (value?: unknown) => void = null;
+/** Whether this land is to be kept on this device: answers what the builder asked. */
+let decide: (keep: boolean) => void = () => {}, asks = () => {}, lost: (full: boolean) => void = () => {}, unsaid = false; const kept = S.sheets.slice();
 const builder = (async () => {
   let W: Worker, job: { no(why: Error): void; part?(p: Round): unknown; ok(s: PackedSheet): void; tell: Tell }, asked = true; try { // the first sheet is asked for at once, before the page gets busy with its graphics
     W = new BuilderWorker(); end.addEventListener('abort', () => W.terminate());
     // Some hosts forbid workers, and say so only through an error event: wait for a sign of life before relying on it.
     await new Promise<void>((ok, no) => {
-      W.onerror = e => { no(Error('no worker')); job?.no(Error(e.message)); }; W.onmessage = ({ data: d }: MessageEvent<{ up?: 1; p?: Round; s?: PackedSheet; x?: string; t?: string; f?: number }>) => d.up ? ok() : d.p ? job.part(d.p) : d.s ? job.ok(d.s) : d.x ? job.no(Error(d.x)) : job.tell(d.t, d.f);
-      W.onmessageerror = () => job?.no(Error('the land could not be handed over')); window.setTimeout(no, 9000); W.postMessage({ maps: ATLAS, wild: S.wild }); W.postMessage({ sx: START[0], sy: START[1], at: FROM });
+      W.onerror = e => { no(Error('no worker')); job?.no(Error(e.message)); }; W.onmessage = ({ data: d }: MessageEvent<{ up?: 1; ask?: 1; lost?: 1; full?: boolean; p?: Round; s?: PackedSheet; x?: string; t?: string; f?: number }>) => d.up ? ok() : d.ask ? (unsaid = true, asks()) : d.lost ? lost(d.full) : d.p ? job.part(d.p) : d.s ? job.ok(d.s) : d.x ? job.no(Error(d.x)) : job.tell(d.t, d.f);
+      W.onmessageerror = () => job?.no(Error('the land could not be handed over')); window.setTimeout(no, 9000); decide = keep => W.postMessage({ keep }); W.postMessage({ maps: ATLAS, wild: S.wild, saved: kept, title: whose }); W.postMessage({ sx: START[0], sy: START[1], at: FROM });
     });
-  } catch { W?.terminate(); const make = workshop(ATLAS, S.wild); const rest = () => new Promise(r => window.setTimeout(r, 12)); return (sx: number, sy: number, tell: Tell, at?: Spot, part?: (p: Round) => unknown): Promise<PackedSheet> => make(sx, sy, (t, f) => (tell(t, f), rest()), at, p => (part(p), rest())); }
+  } catch { W?.terminate(); const { make, decide: say } = keeper(ATLAS, S.wild, kept, whose ? logOf(whose, ATLAS, S.wild) : Promise.resolve<Log | null>(null), { ask: () => { unsaid = true; asks(); }, lost: full => lost(full) }); decide = say; const rest = () => new Promise(r => window.setTimeout(r, 12)); return (sx: number, sy: number, tell: Tell, at?: Spot, part?: (p: Round) => unknown): Promise<PackedSheet> => make(sx, sy, (t, f) => (tell(t, f), rest()), at, p => (part(p), rest())); }
   return (sx: number, sy: number, tell: Tell, at?: Spot, part?: (p: Round) => unknown) => new Promise<PackedSheet>((ok, no) => { job = { ok, no, tell, part }; if (!asked) W.postMessage({ sx, sy, at }); asked = false; });
 })();
 const opening = builder.then(b => b(...START, say, FROM, p => { parts.push(p); ring?.(); })), nextPart = async () => { while (!parts.length) await Promise.race([new Promise(r => ring = r), opening.then(() => { if (!parts.length) throw Error('the map ended early'); })]); return parts.shift(); };
@@ -383,7 +388,7 @@ const PICS = ['col', 'nrm', 'sdf'] as const, REACH = 3.2, SHARP = [2.2, 5.5], RO
 function show(s: Sheet, p: Page) { const o = s.page; s.page = p; s.uNrm.value = p.nrm; s.uSdf.value = p.sdf; if (s.mat) s.mat.map = p.col; if (o && o !== s.low) for (const k of PICS) o[k].dispose(); }
 async function sharpen(s: Sheet, lvl: number) {
   loading = true; try {
-    const b = await s.sharp[lvl].arrayBuffer(), n = [N, G][lvl], a = n * n * 4, p = page(lvl, new Uint8Array(b, 0, a), new Uint8Array(b, a, a), new Uint16Array(b, a * 2, n * n));
+    const b = await opened(s.sharp[lvl]), n = [N, G][lvl], a = n * n * 4, p = page(lvl, new Uint8Array(b, 0, a), new Uint8Array(b, a, a), new Uint16Array(b, a * 2, n * n));
     for (const k of PICS) p[k].onUpdate = () => { p[k].image.data = null; }; show(s, p); // once the graphics card has it, the page's own copy can go
   } catch (e) { console.error(e); s.tired = performance.now() + 20000; } loading = false;
 }
@@ -455,8 +460,15 @@ function addPart(p: Round) {
   chart(p.hexes, p.sites); s.hexes.push(...p.hexes); s.sites.push(...p.sites); s.grown.push(...plant(Object.entries(p.kinds), new THREE.Sphere(new THREE.Vector3(s.ox, 0, s.oz), 1500)));
   dim = true; spread();
 }
+/** Whether the first sheet was kept on this device: then it comes in one piece, and is laid out here at once. */
+async function entire() {
+  const o = await Promise.race([opening.then(o => o.hexes ? o : null), new Promise<null>(r => { if (parts.length) r(null); else ring = () => r(null); })]); if (!o) return false;
+  const s = first, { H, shore, sharp, clusters, hexes, sites, low } = o; Object.assign(s, { H, shore, sharp, clusters, hexes, sites, total: hexes.length }); chart(hexes, sites); REGIONS.push(...lore(o)); scene.add(ribbon(o.rivers));
+  s.low = page(2, low.col, low.nrm, low.sdf); show(s, s.low); raise(s); settleSheet(s); s.grown = null; dim = true; return true;
+}
 // Takes in the rounds as they come, never two at once. After the last one the sheet is held like any other, and what stands on it comes and goes by the cluster.
 async function unroll(each: (f: number) => void) {
+  if (first.whole) return;
   while (first.hexes.length < first.total) { const p = await nextPart(), t = performance.now(); addPart(p); each(first.hexes.length / first.total); if (first.hexes.length < first.total) await new Promise(r => window.setTimeout(r, Math.max(16, (calm ? 0 : 110) - performance.now() + t))); }
   const s = first, o = await opening; Object.assign(s, { H: o.H, shore: o.shore, sharp: o.sharp, clusters: o.clusters }); s.low = page(2, o.low.col, o.low.nrm, o.low.sdf); settleSheet(s);
   behind = true; for (let i = 0; open && behind && i < 200 || i < 12; i++) await new Promise(r => window.setTimeout(r, 16)); fell(s.grown); s.grown = null; dim = true;
@@ -543,7 +555,7 @@ function shade(force?: boolean) {
 
 // One frame of blank paper, while the first hexes are still being made, so the graphics card has everything ready for them.
 { const stand = [ribbon([[[0, 0, 1, 0], [1, 0, 1, 0]]]), ...plant([['fir', [0, -900, 0, 1, 1, 1, 0, 0, 0]], ['box', [0, -900, 0, 1, 1, 1, 0, 0, 0]]], new THREE.Sphere(new THREE.Vector3(), 2600))]; scene.add(stand[0]); renderer.setSize(vw, vh, false); camera.position.set(0, 1500, 1500); camera.lookAt(0, 0, 0); light(S.t); await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => window.setTimeout(r, 4000))]); renderer.render(scene, camera); for (const m of stand) scene.remove(m); }
-addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
+if (!await entire()) addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 
 /* ---------- travel (by a list of means of travel, each with a speed; that list, the paces, and what each terrain allows and asks for are in rules.ts) ---------- */
 // Open ground in the snow is arctic: quick to cross only for a party with skis or the like, and there is little to eat.
@@ -1026,4 +1038,14 @@ if (!open) {
   catch (e) { console.error(e); $('note').textContent = 'The rest of the map could not be drawn. Reload the page to try again.'; return; }
   open = true; $('note').hidden = true; spread(); if (!moving && sel) drawInfo();
 } charting.run(); if (!gone()) cross();
+
+/* ---------- whether this land is kept on this device ---------- */
+// Nothing is written before somebody has said so. How much it will be is only known once it is all made; so much is a sheet of the continent, and one of coast and sea.
+const WEIGHS = [8e6, 5e6], card = $('keepland'), put = (markup: string) => { fill(card, markup); card.hidden = false; };
+lost = full => { put(`<p>${full ? 'This device has no room to keep more of this land.' : 'No more of this land could be kept on this device.'} What is kept stays, and the rest is made again each time.</p><div><button class="btn" id="kept-ok">OK</button></div>`); $('kept-ok').onclick = () => { card.hidden = true; }; };
+asks = () => {
+  if (gone() || root.classList.contains('player')) return; const all = new Set([...SHEETS.map(s => s.sx + ',' + s.sy), ...jobs]), size = [...all].reduce((n, k) => n + WEIGHS[+isCoast(k)], 0);
+  put(`<h2>Keep this land on this device?</h2><p>It opens much faster next time. It takes about ${sizeOf(Math.ceil(size / 1e7) * 1e7).replace(' ', '\u00a0')}, and you can remove it ${bridge ? 'in the plugin settings' : 'on the page with your worlds'}.</p><div><button class="btn main" id="kept-yes">Keep</button><button class="btn" id="kept-no">Not now</button></div>`);
+  for (const [id, yes] of [['kept-yes', true], ['kept-no', false]] as const) $(id).onclick = () => { card.hidden = true; logOf(whose, ATLAS, S.wild).then(l => l?.decide(yes)).catch(e => console.error(e)); decide(yes); /* written here, for the worker only hears of it after the sheet it is at */ view.focus({ preventScroll: true }); };
+}; if (unsaid) asks();
 }

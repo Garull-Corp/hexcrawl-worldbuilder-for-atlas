@@ -54,6 +54,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
 - Notes on hexes: whether [they](#notes-on-hexes) are shown, and the folder for new ones. No part of the game system.
 - Encounters: whether [the party meets something](#random-encounters), how often that is rolled, and the tables for it. No part of the game system.
+- Land on this device: the [finished land](#keeping-the-land-on-this-device) that is kept for each journey, and how much room it takes. No part of the game system.
 
 ## Game systems
 
@@ -120,6 +121,18 @@ The 3D map opens over the party, and grows from there in rings of hexes until al
 - A phone has less room, and makes only the land around the party. More is added when the party gets near its edge, or when you choose a place past it.
 
 It is the same on a map of your own. The wild land around it is made too, all the way to the coast.
+
+#### Keeping the land on this device
+
+The first time the 3D map of a journey opens, it asks whether to keep the land on this device, and says about how much room that takes. A kept map fills in within seconds from then on.
+
+- "Keep" writes each piece of land once it is made. If you close the map halfway, what was finished is there the next time and the rest is made then.
+- "Not now" writes nothing, and that journey is not asked about again. Each party has land of its own, so each is asked about once.
+- There is no limit. The plugin's settings list every journey under "Land on this device", with the room its land takes. "Remove" frees that room, and the next opening asks again. "Keep" turns it on after all, from the next opening. On the web page the same list is below your worlds.
+- Kept land lies in Obsidian's own storage, or the browser's, and not in the vault. It is not synced: another device makes the land itself and asks for itself.
+- It is only a copy. Without it the same land is made again, and worlds, journeys and notes are never touched. Deleting a world takes its kept land along.
+- Land is made anew after an update that changes how it is made, and after you change the maps. The old copy is then replaced.
+- If the device runs out of room, the map says so and goes on without keeping more.
 
 #### Time in 2D
 

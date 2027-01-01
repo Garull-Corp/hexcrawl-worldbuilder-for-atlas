@@ -1,6 +1,8 @@
 // The plugin's page in Obsidian's settings: the game system, the world, the size of its hexes and the rules it is travelled by.
 import { AbstractInputSuggest, Notice, PluginSettingTab, Setting, normalizePath, requireApiVersion } from 'obsidian';
 import type { DropdownComponent, SettingDefinitionRender } from 'obsidian';
+import { dropTrip, keepTrip, toldOf, trips } from '../generator/book';
+import type { Trip } from '../generator/book';
 import { BOUNDS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, UNIT, WHERE, WORDS, distance, inUnit, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
 import type { Best, LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
@@ -152,6 +154,19 @@ export class HexcrawlSettings extends PluginSettingTab {
     }
   }
 
+  /** The journeys whose finished land is on this device, and those it is not kept for. */
+  private stored(s: Setting) {
+    s.settingEl.querySelector('.hexcrawl-stored')?.remove(); const table = s.settingEl.createDiv({ cls: 'hexcrawl-stored' }); s.settingEl.addClass('hexcrawl-table');
+    const again = (f: Promise<void>): void => { void f.catch((e: Error) => { new Notice(`The kept land could not be changed: ${e.message}`); }).then(draw); }, draw = async (): Promise<void> => {
+      const all = await trips().catch((): Trip[] => []); table.empty(); if (!all.length) table.createDiv({ text: 'None yet. The 3D map asks when it opens.', cls: 'hexcrawl-care' });
+      for (const t of all) {
+        const line = table.createDiv({ cls: 'hexcrawl-by' }), about = line.createDiv({ cls: 'hexcrawl-whose' }); about.createDiv({ text: t.name }); about.createDiv({ text: toldOf(t), cls: 'hexcrawl-care' });
+        const b = line.createEl('button', { text: t.keep ? 'Remove' : 'Keep' }); b.ariaLabel = `${b.textContent} the land of ${t.name}`; b.onclick = () => again(t.keep ? dropTrip(t.id) : keepTrip(t.id));
+      }
+      if (all.filter(t => t.order.length).length > 1) table.createEl('button', { text: 'Remove all' }).onclick = () => again(dropTrip());
+    }; void draw();
+  }
+
   /** Obsidian before 1.13 only. */
   display() { this.draw(); }
   private draw() {
@@ -227,6 +242,9 @@ export class HexcrawlSettings extends PluginSettingTab {
     if (plugin.hexNotes) all.push(this.place('Folder for new ones', 'For notes that are made on the map. A note can be linked wherever it is.', HEXES, () => plugin.hexFolder, to => { plugin.hexFolder = to; }));
 
     all = part('Encounters'); all.push(...this.encounters());
+
+    all = part('Land on this device');
+    all.push(row('Kept land', 'Finished land of the 3D map, kept in Obsidian\'s own storage and not in the vault, so it is not synced. It makes a map open much faster. Without it the land is made again, and worlds and journeys stay as they are.', s => this.stored(s)));
 
     all = part('Advanced');
     all.push(row('Rules of the book', 'Puts everything the game system fills in back to D&D 2024, and forgets your own rules.',

@@ -4,6 +4,8 @@ import './start.css';
 import MakerWorker from '../azgaar/worker?worker';
 import type { Overview } from '../azgaar/overview';
 import { SEA } from '../azgaar/portrait';
+import { toldOf } from '../generator/book';
+import type { Trip } from '../generator/book';
 import { MAP, homeOf, type Chart } from '../generator/chart';
 import { WIDE, flatOf } from '../map/bridge';
 import { smallOf } from '../map/flat';
@@ -41,10 +43,12 @@ export interface Start {
   ready: (chart: Chart, id: string | null) => void | Promise<void>; missing?: boolean;
   /** Another way to a world, below the button. */
   also?: { text: string; press: () => void };
+  /** The finished land that is kept on this device, where this is the page to see it. */
+  lands?: { list(): Promise<Trip[]>; drop(id?: string): Promise<void>; keep(id: string): Promise<void> };
 }
-export function startPage(element: HTMLElement, { shelf, licence, address = () => '#', open, ready, missing, also }: Start) {
+export function startPage(element: HTMLElement, { shelf, licence, address = () => '#', open, ready, missing, also, lands }: Start) {
   const root = createDiv(), $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s); root.className = 'start';
-  fill(root, `<canvas role="img" aria-hidden="true"></canvas><div class="home"><main><p class="lost" role="status"${missing ? '' : ' hidden'}>That world is not in this browser.</p><button class="make" type="button">Generate world</button><ul class="kept" aria-label="Your worlds"></ul><button class="other also" type="button" hidden></button></main>
+  fill(root, `<canvas role="img" aria-hidden="true"></canvas><div class="home"><main><p class="lost" role="status"${missing ? '' : ' hidden'}>That world is not in this browser.</p><button class="make" type="button">Generate world</button><ul class="kept" aria-label="Your worlds"></ul><button class="other also" type="button" hidden></button><section class="lands" aria-labelledby="start-lands" hidden><h2 id="start-lands">Land kept on this device</h2><p>It makes a map open much faster. Without it the map is made again, and the world and its journey stay as they are.</p><ul></ul><button class="all" type="button">Remove all</button></section></main>
     <footer>Worlds are made with <a href="https://azgaar.github.io/Fantasy-Map-Generator/" target="_blank" rel="noopener">Azgaar's Fantasy Map Generator</a> (<a href="${licence}" target="_blank">licence</a>). The hexes follow <a href="https://watabou.itch.io/perilous-shores" target="_blank" rel="noopener">Perilous Shores</a> by Watabou, whose generators also draw the towns and dungeons.</footer></div>
     <div class="making" hidden><p role="status"></p><div class="bar"><i></i></div><button class="other" type="button">Cancel</button></div>
     <section class="popup" role="dialog" aria-labelledby="start-asks" aria-describedby="start-tells" hidden><ol class="steps" aria-label="Steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><h1 id="start-asks" tabindex="-1"></h1><p id="start-tells"></p><fieldset class="tops" hidden><legend>Hexes</legend>${TOPS.map(([v, text, points]) => `<label><input type="radio" name="tops" value="${v}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="${points}"/></svg>${text}</label>`).join('')}<small>A world keeps the kind it is made with.</small></fieldset><div class="does"></div></section>`);
@@ -53,7 +57,13 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   let now = new AbortController(); const turn = () => { now.abort(); return (now = new AbortController()).signal; }; // whatever the page was busy with stops when it turns to something else
   const only = (part?: string) => { for (const s of ['.home', '.making', '.popup']) $(s).hidden = s !== part; }, see = (label: string) => { canvas.ariaHidden = label ? 'false' : 'true'; canvas.setAttribute('aria-label', label); };
 
+  const held = async (): Promise<void> => {
+    const all = await lands?.list().catch((): Trip[] => []) ?? [], box = $('.lands'); box.hidden = !all.length; $('.lands .all').hidden = all.filter(t => t.order.length).length < 2; const again = (f: Promise<void>): void => { void f.catch(e => console.error(e)).then(held); };
+    fill($('.lands ul'), all.map(t => `<li><span><b>${esc(t.name)}</b><small>${esc(toldOf(t))}</small></span><button type="button" data-id="${esc(t.id)}" aria-label="${t.keep ? 'Remove the land of' : 'Keep the land of'} ${esc(t.name)}">${t.keep ? 'Remove' : 'Keep'}</button></li>`).join(''));
+    for (const b of root.querySelectorAll<HTMLButtonElement>('.lands li button')) { const t = all.find(t => t.id === b.dataset.id); b.onclick = () => again(t.keep ? lands.drop(t.id) : lands.keep(t.id)); } $('.lands .all').onclick = () => again(lands.drop());
+  };
   const list = () => {
+    void held();
     fill($('.kept'), shelf.list().map(w => `<li><a href="${esc(address(w.id))}" data-id="${esc(w.id)}">${esc(w.name)}</a>${w.stays ? '' : `<button type="button" data-id="${esc(w.id)}" aria-label="Delete ${esc(w.name)}">Delete</button>`}</li>`).join(''));
     for (const b of root.querySelectorAll<HTMLButtonElement>('.kept button')) { b.onclick = () => { if (b.classList.toggle('sure')) { b.textContent = 'Delete it and its journey?'; return; } shelf.forget(b.dataset.id); list(); }; b.onblur = () => { b.classList.remove('sure'); b.textContent = 'Delete'; }; }
     if (open) for (const a of root.querySelectorAll<HTMLElement>('.kept a')) a.onclick = e => { e.preventDefault(); open(a.dataset.id); };
