@@ -29,7 +29,7 @@ export const partyOf = (s: Partial<State> | null) => pick(s, PARTY) as State, st
 export const same = (a: Partial<State> | null, b: Partial<State> | null) => JSON.stringify(partyOf(a)) === JSON.stringify(partyOf(b));
 
 /** A journey that begins in this hex, on the first morning, in land of its own. */
-export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(Math.random() * 1e6); return { q: at[0], r: at[1], t: 8, walked: 0, rested: 8, pushed: 0, still: 8, miles: 0, pace: 1, mode: 'foot', fog: false, seen: [], sheets: [sheetOf(...at).join()], v: 3, wild: seed(), sky: seed() }; };
+export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(Math.random() * 1e6); return { q: at[0], r: at[1], t: 8, walked: 0, rested: 8, pushed: 0, still: 8, miles: 0, pace: 1, mode: 'foot', fog: true, seen: [], sheets: [sheetOf(...at).join()], v: 3, wild: seed(), sky: seed() }; };
 
 // Named after the first map there was. Journeys and settings are saved under it, so the name stays.
 const STORE = 'bano-fjord-3d', VIEWS = STORE + ':view';

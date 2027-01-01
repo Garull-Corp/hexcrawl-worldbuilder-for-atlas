@@ -41,7 +41,7 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:2px solid var(--redink);border-radius:5px;background:var(--paper);cursor:pointer;text-decoration:none;font-weight:700}
 .btn:hover{background:var(--field)}
 .btn.main{background:var(--red);color:#f7f4eb;flex:1}.btn.main:hover{background:#6f2119}
-#go{white-space:nowrap}#camp{flex:1 1 100%}#chart{flex:1 0 auto}#info .go+.body .other{margin-top:8px}.act:empty{display:none}.btn:disabled{opacity:.5;cursor:default}
+#go{white-space:nowrap}#camp{flex:1 1 100%}#chart{flex:1 0 auto}#info .go+.body .other{margin-top:8px}.act:empty{display:none}.btn:disabled,label:has(:disabled){opacity:.5;cursor:default}
 #close,#met .shut{position:absolute;right:8px;top:8px;width:40px;height:40px;border:0;background:none;font-size:26px;line-height:1;cursor:pointer}
 #bar,#tbar{position:absolute;left:16px;bottom:16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;max-width:calc(100% - 92px)}
 #tclock{min-width:112px;white-space:nowrap;line-height:1.15}#tclock b{display:block;font:22px Neucha,cursive}#tclock span{display:block;color:var(--soft);font-size:15px}

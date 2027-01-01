@@ -50,7 +50,8 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/dial.ts` | the sky dial: sun, moon, the number of the day and the weather over the party, coloured from the same light as the land. `clock.ts` does its sums, and those of travel and rest |
 | `src/map/rules.ts` | the rules of travel, the list of what a party can travel by, and what the map says of them, what each may be, and the [game systems](GUIDE.md#game-systems). The 2024 ones count where nobody sets any. Also miles and kilometres |
 | `src/map/travelbar.ts` | what the travel bar shows of how the party travels: its button, the rows of its menu, and where the arrow keys lead in one. No three.js |
-| `src/map/charting.ts` | the order in which land is charted: what was saved first, then what is asked for. A sheet that fails keeps its place and holds up the rest until it is tried again |
+| `src/map/rings.ts` | in what order the sheets are made, and how many rings round the party they are enough for. No DOM and no three.js |
+| `src/map/charting.ts` | makes the sheets one after another, and takes what is asked for later. A sheet that fails keeps its place and holds up the rest until it is tried again |
 | `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
 | `src/map/weather.ts` | the weather: where fronts form, how they travel and when they die, and what the party sees and feels of them. No DOM and no three.js |
 | `src/map/omen.ts` | the weather of one journey, and the words for it. The 3D map and the flat one both ask here, so that they always agree |
@@ -79,7 +80,7 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 
 1. `src/azgaar/make.ts` has Azgaar's generator make coasts, heights, climate, rivers, peoples, realms, towns and roads. It chooses the shape of the land and tries again if most of it would be sea.
 2. `chartOf` in `src/generator/chart.ts` reads from that what every hex is. Climate decides the ground, the woods and which kinds of country there may be; the highest land becomes mountains; rivers are laid along hex edges near their course, roads from hex to hex by Azgaar's own where there are any. Dungeons are Azgaar's ruins, caves and the like, and more of our own where there are few.
-3. The 3D map draws the sheets with the same code as every other land, from the party outward.
+3. The 3D map draws the sheets with the same code as every other land, and shows them [in rings](#rings) from the party outward.
 
 The chart itself is saved, so a later change to `chart.ts` or a newer Azgaar leaves worlds already made as they are.
 
@@ -99,9 +100,19 @@ Land is grown in one frame, whose hexes have a pointy top, and everything in the
 
 ## Journeys
 
-A journey is saved as a seed and a list of charted sheets, and the land is grown again from them. Changing the generator therefore changes the land under journeys already begun, which is what `npm test` watches for. So does growing the sheets in another order: `src/map/charting.ts` sees to it that the saved ones come first, as they were saved. When a sheet fails, the map says so and offers to try again. The journey keeps it, later sheets wait for it, and the generator first goes back to the world as it was (`mark` in `src/generator/world.ts`), or the names and roads the failed try had taken would make it other land.
+A journey is saved as a seed and a list of charted sheets, and the land is grown again from them. Changing the generator therefore changes the land under journeys already begun, which is what `npm test` watches for. So does growing the sheets in another order: `inOrder` in `src/map/rings.ts` sees to it that the saved ones come first, as they were saved. The continent of a generated world is the exception: its chart says what every hex is, so its sheets come in the order the rings need, and only its coasts keep theirs. When a sheet fails, the map says so and offers to try again. The journey keeps it, later sheets wait for it, and the generator first goes back to the world as it was (`mark` in `src/generator/world.ts`), or the names and roads the failed try had taken would make it other land.
 
 Of the weather nothing is saved but the party's `sky` seed: it follows from that and the clock. Changing `weather.ts` changes the weather of journeys already begun.
+
+## Rings
+
+Land is made a sheet of 22 by 26 hexes at a time, and shown a ring of hexes at a time round the place where the party stood when the map opened.
+
+- `src/map/rings.ts` has the sums: how many hexes away each sheet begins, in what order to make them, and how many rings are complete while some are still to come. A coast is matched to the land beside it, so it waits for the sheets of the continent that it touches.
+- In `hexcrawl.ts`, `LAND` has every hex that is made and `HEXES` only those that are shown. `exists()` asks `HEXES`, so travel, labels, markers and the cut edge know nothing of land that is still waiting. `spread` shows the next ring; `arrived` refreshes the lists and labels once the rings have come as far as they can.
+- The green channel of the fog texture says which hexes are on the map, and how far each has come up: 0 is not there, 1 to 255 is the second in which it rises and fades in from the color of the table (`rising`, `up` and `below`). The shaders leave out the ground, water and roads of hexes that are not there, and put away what stands on them. The sea does not rise, for one sheet of it lies under many hexes.
+- `complete` is set once all rings are up, or a sheet has failed. Until then `extra()` keeps fine detail, soft shadows, weather and automatic quality off, whatever `S` says. What is saved does not change. Where the weather is follows from the clock, so the rules and the dial ask it at any time.
+- A phone asks only for the sheets around the party, and for more as it travels.
 
 ## Speed
 
