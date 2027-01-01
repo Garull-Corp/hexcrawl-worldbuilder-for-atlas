@@ -41,6 +41,7 @@ import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell,
 import { back as stepBack, stepOf, type Journey, type State } from '../party/journey';
 import { SCALE, flatOf } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
+import { delves, delvesTold, watabou } from './dungeons';
 import { ARM, DASH, LINES } from './pen';
 import type { Pen } from './pen';
 import type { Desk } from '../party/roster-panel';
@@ -623,7 +624,7 @@ const legsOf = (path: Spot[]): Point[][] => {
 function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) => l.slice(i ? 1 : 3)).map(([x, z]) => [x, Math.max(standY(x, z), S.fog ? 2 : 0) + 3.6, z])); }
 
 /* ---------- panels ---------- */
-const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
+const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = watabou;
 const vigor = staminaBar(root), drain = (walked = S.walked) => vigor(worn({ walked }, BOOK) ? 0 : stamina({ walked }, BOOK), worn({ walked }, BOOK), phone());
 // Three buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
 const MENUS = { mode: 'ways', rest: 'rests', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'places'] as const;
@@ -655,7 +656,7 @@ function drawInfo() {
     fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p class="tag">${busy ? charting.stuck ? 'The land before this one could not be charted.' : 'This land is still being charted.' : onContinent(...unkey(k)) ? 'Nobody has mapped this land yet.' : 'The continent ends around here.'}</p>${act}<div class="body"><p class="first">${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act other">${rest.length > 1 ? `<button class="hexbtn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div></div>`);
     show(); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
-  const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
+  const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = h.town && linkOf(h.town), delve = !h.town && !hid && !root.classList.contains('player') ? h.danger : undefined, atlas = bridge?.dungeons; // a dungeon's map tells its secrets: only the GM gets it
   route = here || moving ? null : findRoute(sel); drawRoute();
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
   let trip: string, brief = '', soon = '', far = false; el.classList.remove('wild'); // far: more than the party can do today without a save. brief: what a phone shows of it at first
@@ -669,11 +670,12 @@ function drawInfo() {
   const felt = S.weather && feltAt(L, fronts, x, z);
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
   const goes = `${route ? '<button class="hexbtn main" id="go">Travel here</button>' : ''}<button class="hexbtn" id="more"></button>`;
-  const other = `${far ? `<button class="hexbtn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="hexbtn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="hexbtn" href="${esc(link)}" target="_blank" rel="noopener">${h.town ? `Open ${h.town.type} map` : 'Open dungeon map'}</a>` : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="hexbtn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="hexbtn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
+  const other = `${far ? `<button class="hexbtn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="hexbtn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="hexbtn" href="${esc(link)}" target="_blank" rel="noopener">Open ${h.town.type} map</a>` : ''}${delve ? delves(delve, atlas) : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="hexbtn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="hexbtn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
   fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><p class="tag">${tag}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
-    (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site.${link ? ' Its dungeon map is ready to open.' : ''}`)}</p>` : '') +
+    (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site. ${delve ? delvesTold(delve, atlas) : ''}`.trim())}</p>` : '') +
     `<div id="trip" class="first">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
     (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}${(v => v < 1 ? `, travel at ${+(v * 100).toFixed(1)}% speed` : '')(speedIn(felt.front, BOOK))}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
+  if ($('delve')) $('delve').onclick = () => void atlas.open(delve).then(() => { if (!gone()) drawInfo(); });
   listPlaces(); if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
   const notes = el.querySelector<HTMLElement>('.hexnotes'); if (notes) pins.fill(notes, sel);
   show(); el.querySelectorAll('[data-party]').forEach((b: HTMLElement) => b.onclick = () => desk.openParty(b.dataset.party));

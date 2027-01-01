@@ -4,6 +4,8 @@ import type { Lattice } from '../generator/hex';
 import type { Shards } from '../generator/shards';
 import { clock, daylight, hours, spell } from '../map/clock';
 import { lightOf } from '../map/daylight';
+import { delves, delvesTold } from '../map/dungeons';
+import type { Delve, Dungeons } from '../map/dungeons';
 import { skyDial } from '../map/dial';
 import { esc, fill } from '../map/markup';
 import type { Omen } from '../map/omen';
@@ -34,7 +36,7 @@ const markup = (r: Rules, shards: boolean) => `<div id="tails"></div><button typ
   ${opener('places', 'Places', PIN, '<div id="groups" class="mapcard menu" role="group" aria-label="Places" hidden></div>')}
   <div class="pick" data-tip="Undo"><button type="button" class="hexbtn" id="undo" aria-label="Undo">${sign(BACK)}</button></div>
   ${shards ? opener('shard', 'Add shard', MORE, '<div id="rose" class="mapcard menu asks" hidden></div>') : ''}
-</div><div class="cards"><section class="mapcard way-card" aria-label="Journey" aria-live="polite" hidden></section><section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section></div>`;
+</div><div class="cards"><section id="site" class="mapcard way-card" aria-label="Dungeon" hidden></section><section id="way" class="mapcard way-card" aria-label="Journey" aria-live="polite" hidden></section><section id="met" class="mapcard" aria-label="Encounter" aria-live="polite" hidden></section></div>`;
 const SHUT = '<button type="button" class="shut" aria-label="Close">×</button>', DOWN = '<svg class="to" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';
 /** The card of a journey: the offer to count the last move, the saves it waits for, or why it stopped. */
 export function wayCard(way: Way, r: Rules): string {
@@ -46,8 +48,11 @@ export function wayCard(way: Way, r: Rules): string {
     ${trip ? `<div class="act"><button type="button" class="hexbtn main count">Count the time</button>${trip.far ? `<button type="button" class="hexbtn camps">Count it with ${esc(many(mid(r.longName)))}</button>` : ''}</div>` : ''}`;
 }
 
+/** The card of a dungeon: the choice between Atlas's generator and Watabou's map. Nothing where there is neither. */
+export function siteCard(d: Delve, dungeons?: Dungeons): string { const ways = delves(d, dungeons); return ways && `${SHUT}<h2>${esc(d.name)}</h2><p>${esc(delvesTold(d, dungeons))}</p><div class="act">${ways}</div>`; }
+
 /** What the bar needs of the world it is for. look: brings a spot of it into view. */
-export interface Ground { grid: Lattice; rules: Rules; encounters: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void }
+export interface Ground { grid: Lattice; rules: Rules; encounters: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons }
 
 export class ClockBar {
   readonly el: HTMLElement;
@@ -74,7 +79,7 @@ export class ClockBar {
   /** The map is a small one now, or no longer. */
   fit(small: boolean) { if (small === this.small) return; this.el.toggleClass('phone', small); if (this.map) this.draw(this.map); }
 
-  private wire(map: FlatMap, { shards, look }: Ground) {
+  private wire(map: FlatMap, { shards, look, dungeons }: Ground) {
     const { signal } = this.gone, doc = this.el.ownerDocument, button = (q: string) => this.find<HTMLButtonElement>(q), form = this.find<HTMLFormElement>('form'), groups = this.find('#groups'), rose = this.find('#rose');
     const menus = [[button('#rest'), this.find('#rests')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
     /** back: whether the button it came from takes the keyboard again. */
@@ -85,11 +90,17 @@ export class ClockBar {
     };
     const spend = (how: Parameters<FlatMap['rest']>[0]) => { fold(true); void map.rest(how).catch(e => console.error(e)); };
     button('#short').onclick = () => spend('short'); button('#long').onclick = () => spend('long'); button('#undo').onclick = () => map.undo(); form.onsubmit = e => { e.preventDefault(); spend(form.querySelector('input').valueAsNumber); };
-    groups.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const at = map.places()[Number(b.dataset.i)]; fold(true); if (at) look(at.x, at.z); };
+    groups.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const at = map.places()[Number(b.dataset.i)]; fold(true); if (!at) return; look(at.x, at.z); this.site(at.kind === 'Dungeon' ? at : null, dungeons); };
     button('#dial').onclick = () => { const f = this.omened?.front; if (f) look(f.x, f.z); };
     doc.addEventListener('pointerdown', e => { const at = e.target as Node; if (!menus.some(([b]) => b.parentElement.contains(at))) fold(false); }, { capture: true, signal });
     // What is typed here is no key of Atlas's: Delete would take away the token that is selected.
     for (const kind of ['keydown', 'keyup'] as const) this.el.addEventListener(kind, e => { if (kind === 'keydown' && e.key === 'Escape' && menus.some(([, menu]) => !menu.hidden)) { e.preventDefault(); fold(true); } e.stopPropagation(); }, { signal });
+  }
+  /** Shows the card of a dungeon, or puts it away. */
+  private site(d: Delve | null, dungeons?: Dungeons) {
+    const card = this.find('#site'), text = d ? siteCard(d, dungeons) : ''; if (!card) return; card.hidden = !text; fill(card, text); if (!text) return;
+    card.querySelector<HTMLElement>('.shut').onclick = () => { this.site(null); this.find('#places').focus(); };
+    const b = card.querySelector<HTMLButtonElement>('#delve'), { signal } = this.gone; if (b) b.onclick = () => void dungeons.open(d).then(() => { if (!signal.aborted && !card.hidden) this.site(d, dungeons); });
   }
   /** Lists the places there are to go to. Groups that are unfolded stay so. */
   private list(map: FlatMap) {
@@ -98,7 +109,7 @@ export class ClockBar {
   }
   private journey(map: FlatMap, way: Way | null, busy: boolean) {
     this.find<HTMLButtonElement>('#rest').disabled = busy; if (busy) this.find<HTMLButtonElement>('#undo').disabled = true;
-    if (way === this.way) return; this.way = way; const card = this.find('.way-card'), held = card.contains(this.el.ownerDocument.activeElement); card.hidden = !way; if (!way) { card.empty(); return; }
+    if (way === this.way) return; this.way = way; const card = this.find('#way'), held = card.contains(this.el.ownerDocument.activeElement); card.hidden = !way; if (!way) { card.empty(); return; }
     fill(card, wayCard(way, this.rules)); const on = (q: string, job: () => void) => { const b = card.querySelector<HTMLButtonElement>(q); if (b) b.onclick = job; }, go = (job: Promise<void>) => { void job.catch(e => console.error(e)); };
     on('.shut', () => map.leave()); on('.count', () => go(map.count(false))); on('.camps', () => go(map.count(true))); on('.on', () => map.answer('on')); on('.instead', () => map.answer('rest'));
     const by = card.querySelector<HTMLButtonElement>('.by'), ways = card.querySelector<HTMLElement>('.ways'); if (held) (by ?? card.querySelector<HTMLElement>('.shut')).focus({ preventScroll: true }); if (!by) return;

@@ -14,6 +14,6 @@ export interface AtlasRenderer {
   getGridSystem?(): { setGridType?(type: string): void } | null;
 }
 /** A scene's file. */
-export interface SceneFile { state: { background?: string | null; grid: Record<string, unknown>; objects: { tokens: Record<string, unknown>; fog?: Record<string, unknown> } } }
+export interface SceneFile { state: { background?: string | null; grid: Record<string, unknown>; objects: { tokens: Record<string, unknown>; fog?: Record<string, unknown> }; levels?: { id: string; elevation?: { bottom: number } }[] } }
 /** A note's properties. Anybody may have written them, so nothing is known of what they hold. */
 export type Props = Record<string, unknown>;

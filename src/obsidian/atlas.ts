@@ -14,6 +14,7 @@ import type { AtlasGrid } from '../map/pen';
 import type { Omen } from '../map/omen';
 import { inUnit } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
+import type { Dungeons } from '../map/dungeons';
 import { slices } from '../map/slices';
 import { charted } from '../generator/chart';
 import type { Chart } from '../generator/chart';
@@ -29,6 +30,7 @@ import { flatMap } from './flat';
 import type { FlatMap } from './flat';
 import { fogFor, fogOver } from './fog';
 import type { Fog } from './fog';
+import type { Digs, Host } from './dungeons';
 import type { PartyNotes } from './notes';
 import { pluginsOf } from './inside';
 import type { AtlasEvents, AtlasView, SceneFile } from './inside';
@@ -60,7 +62,7 @@ export interface Kept extends Topped { path: string; pictures: string[]; drawn?:
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
 /** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. plain: whether a world is played in 2D only. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. logging: whether there is a travel log. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean }
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -79,14 +81,14 @@ const flag = (color = COLOR.party) => {
   g.fillStyle = '#3b2a1c'; g.fillRect(138, 88, 14, 232); g.fillStyle = color; g.beginPath(); for (const [x, y] of [[152, 92], [296, 92], [258, 144], [296, 196], [152, 196]]) g.lineTo(x, y); g.fill(); return bytes(c);
 };
 
-export class AtlasScenes {
+export class AtlasScenes implements Host {
   /** flat: the map, while it is that of a generated world in 2D. */
   private live: { map: LiveMap; home: Home; flat?: FlatMap } | null = null;
   /** solid (below): the 3D map covers the scene. */
   private stage: { el: HTMLElement; map: HTMLElement; tell(solid: boolean): void; omen(o: Omen | null): void; clock: ClockBar; cover(on: boolean): void; unwatch(): void } | null = null;
   private mounted: Hexcrawl | null = null;
   /** away: the map went over to a tab of its own. */
-  private away = false; private staging = false; private solid = false; private walking = false; private stepped = 0; private wanted = false; private opening = false; private centred = '';
+  private away = false; private staging = false; private solid = false; private walking = false; private stepped = 0; private wanted = false; private opening = false; private cleared = false; private centred = '';
   private inFront = ''; private timer = 0; private brewing = 0; private skies: Skies; private work: Promise<unknown> = Promise.resolve(); private unwatch: (() => void) | null = null;
 
   constructor(private plugin: Plugin, private notes: PartyNotes, private scenes: Scenes, private save: () => void, private tabs: Rest) {
@@ -192,7 +194,7 @@ export class AtlasScenes {
   }
 
   /** The sky dial and the party's bar lie over the flat map of a generated world, and nowhere else. */
-  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, look: (x, z) => this.look(x, z) }); }
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards, dungeons } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, dungeons, look: (x, z) => this.look(x, z) }); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */
@@ -324,6 +326,22 @@ export class AtlasScenes {
     await leaf.loadIfDeferred(); if (this.front() !== k.path) await leaf.openFile(file); await workspace.revealLeaf(leaf); workspace.setActiveLeaf(leaf, { focus: true }); await this.attend(); if (this.solid === !!k.flat && this.front() === k.path) await this.show(!k.flat);
   }
 
+  /* ---------- Atlas's dungeon generator ---------- */
+  get digs(): Digs | null { return this.store as Digs | null; }
+  async collection() { return this.api.collections.defaultId(); }
+  /** The generator lies over Atlas's view, so there has to be one, with a scene in it: the one it has, or else the party's. Meanwhile the 3D map makes way, for it would cover the generator. */
+  async clear(): Promise<Digs | null> {
+    this.cleared = true; await this.leaf?.loadIfDeferred(); const { workspace } = this.plugin.app, { leaf } = this;
+    if (!leaf || !this.store?.getState().mapPath) { if (!await this.open() || !this.store?.getState().mapPath) return null; } else { await workspace.revealLeaf(leaf); workspace.setActiveLeaf(leaf, { focus: true }); await this.attend(); }
+    if (this.solid) await this.show(false); return this.digs;
+  }
+  back(scene: boolean) { this.cleared = false; const k = this.keptAt(this.front()); if (!scene && k && this.stage && this.solid === !!k.flat) void this.show(!k.flat); }
+  /** Another scene of Atlas's comes to the front, in the tab Atlas has. */
+  async visit(file: TFile, level?: string) {
+    const { workspace } = this.plugin.app, leaf = this.leaf ?? workspace.getLeaf('tab'); await leaf.loadIfDeferred();
+    if (this.front() !== file.path) await leaf.openFile(file, level ? { state: { level } } : undefined); await workspace.revealLeaf(leaf); workspace.setActiveLeaf(leaf, { focus: true }); await this.attend();
+  }
+
   /* ---------- the 3D map over the scene ---------- */
   /** Lays the map over a scene made here. Over any other scene there is nothing. */
   private async attend() {
@@ -371,7 +389,7 @@ export class AtlasScenes {
   }
   private strike() { const s = this.stage; this.stage = null; this.solid = false; this.inFront = ''; this.mounted?.dispose(); this.mounted = null; s?.unwatch(); s?.cover(false); s?.el.remove(); }
   private async show(solid: boolean) {
-    const s = this.stage; if (!s) return; if (solid && this.plain) { solid = false; this.keptAt(this.front()).flat = true; this.save(); } // it was last seen in 3D, before the GM chose 2D only
+    const s = this.stage; if (!s) return; if (this.cleared) solid = false; if (solid && this.plain) { solid = false; this.keptAt(this.front()).flat = true; this.save(); } // it was last seen in 3D, before the GM chose 2D only
     this.solid = solid; s.tell(solid); this.time(); s.map.removeClass('hexcrawl-unseen'); s.map.toggle(solid); s.cover(solid);
     if (!solid) { this.rest(); this.leaf?.view.containerEl.focus(); this.centre(); this.soon(0); return; }
     this.raise(); s.map.querySelector<HTMLElement>('canvas')?.focus({ preventScroll: true });
