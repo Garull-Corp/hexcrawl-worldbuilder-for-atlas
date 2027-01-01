@@ -99,11 +99,27 @@ A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. Fo
 Atlas VTT and Atlas Online show flat maps only, so a generated world is one first. "Begin the journey" makes a scene of the whole world, and it opens in 2D, with all of Atlas at hand. At the table and online the players see that map and can move their token on it. "3D" lays the 3D map over it for the GM.
 
 - What the party has not explored lies under Atlas's own fog: black for the players, see-through for the GM. The fog lifts as the party explores. Undo in [the bar beside "2D" and "3D"](#time-in-2d) lays it back, Atlas's own undo does not. More of it can be laid or lifted with Atlas's fog tool.
-- The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party.
+- The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party. The rest of the world [follows in rings](#how-the-3d-map-fills-in).
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
 - The picture is a JPEG of 8850 by 9036 pixels, about 13 MB, beside a small one in Atlas's library. It is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
 - Without Atlas, a generated world opens in 3D in a tab.
+
+#### How the 3D map fills in
+
+The 3D map opens over the party, and grows from there in rings of hexes until all of the map is there, its coasts and sea too. This takes a few minutes, less on a faster computer. A bar at the top shows how far it is.
+
+- Each ring comes up from the table in about a second.
+- The land is made in large pieces, and a ring waits until all of it is ready. So the rings come in bursts, with a pause of some seconds between them. Where the party stands close to the edge of a piece, the first burst is small.
+- "Fine detail", "Soft shadows", "Weather" and "Automatic quality" are off and cannot be chosen until all of the map is there, so that nothing slows it down. Then those that you have on come on by themselves, and the clouds gather. The dial shows the weather from the start, and travel reckons with it.
+- The party can travel on all land that is shown, while the rest is still being made.
+- If a piece of land cannot be made, the rings stop there and the bar says so. "Try again" goes on. The four settings above come on meanwhile.
+- "Hide unexplored" in the GM panel is on for a new journey, so the rings come as blank paper except where the party has been. Turn it off to see the land itself. A journey begun before this keeps what it had.
+- "See the whole map", the button under the zoom buttons while the GM panel is open, draws back until everything is in view.
+- With reduced motion set on your device the rings appear at once, without moving.
+- A phone has less room, and makes only the land around the party. More is added when the party gets near its edge, or when you choose a place past it.
+
+It is the same on a map of your own. The wild land around it is made too, all the way to the coast.
 
 #### Time in 2D
 
