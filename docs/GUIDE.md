@@ -93,9 +93,9 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - Miles and feet, or kilometres and metres. That changes only what is shown: distances are kept in miles, so no journey and no travel time changes. It is no part of the game system.
 - The size of a hex. An Atlas scene keeps the size it was made with.
 - The way of travelling: by the rules, or free. In free travel the party goes straight to any charted hex, no time goes by and nobody tires.
-- The [means of travel](#means-of-travel) the party can choose from, how fast Slow and Fast are, and whether storms stop the party.
+- The [means of travel](#means-of-travel) the party can choose from, how fast Slow and Fast are, [what each pace does](#what-a-pace-does) besides, and whether storms stop the party.
 - Terrain: whether it slows the party, and what a road does. The [terrain table](#the-terrain-table) has the rest.
-- Weather: the text the sky dial adds for each kind, or none at all.
+- Weather: the text the sky dial adds for each kind, or none at all. Also whether [weather slows the party](#weather-that-slows-the-party), and the speed in each kind.
 - When the party is worn out, and after how many hours of travel: a check for each further hour, a long rest before it goes on, or never. The check has a name ("Constitution save"), a word for its number ("DC"), a first number, what each further one adds, and what a failure costs.
 - Rests: the name and length of the short and the long one, and the hours between two long ones.
 - Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
@@ -107,6 +107,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 
 | | D&D 2024 | D&D 2014 | Generic |
 | --- | --- | --- | --- |
+| Pace | Slow: Advantage on Perception and Survival. Normal: Disadvantage on Stealth. Fast: Disadvantage on all three | Slow: able to use Stealth. Fast: −5 to passive Perception | tells nothing |
 | Hard terrain | a best pace for each | half speed at any pace, in dark forest, swamp, mountains and arctic land | as 2024 |
 | Roads | Fast, or Normal through mountains and swamps | spare the party hard terrain, no more | as 2024 |
 | Hex card | DCs for navigation, foraging and searching, and encounter distance | the same, without searching, and without encounters at sea | none of it |
@@ -300,6 +301,14 @@ The settings hold a list of what the party can travel by, and the travel bar on 
 
 Speeds you had set before there was a list are kept: they are the first three of it.
 
+### What a pace does
+
+The travel menu tells under its rows what each pace does besides the speed, with the one in use marked, and pointing at the button tells that one again. By the 2024 rules Slow gives Advantage on Wisdom (Perception or Survival) checks, for one.
+
+- "Rules in the travel menu" in the settings switches it off, and "Pace texts" below it is where you write your own. An empty one is not shown.
+- It goes by the pace you chose, also where a road or the terrain makes the party go at another speed.
+- The map only tells it. Nothing is rolled, and what goes at one speed has no effect.
+
 ## Travel and stamina
 
 These are the 2024 rules. [The settings](#settings) can change them.
@@ -340,6 +349,21 @@ Everything about them is chance, and nothing looks at where the party is. A part
 - The country changes what falls: snow in cold lands, dust in dry ones. Fog lingers on the moors, and storm crags breed more storms.
 - Nothing is saved but the party's `sky` seed. The weather follows from it and the clock, so it is the same on every device, and Undo takes it back too.
 - The "Weather" switch in the 3D map's GM panel turns all of it off, on the dial and in 2D too, and the stops included. It is off at first on phones. Those who ask their system for less motion get a still sky without lightning.
+
+### Weather that slows the party
+
+"Weather slows the party" in the settings is a house rule, and off in every game system. With it, each kind of weather has a speed, as a share of what it would be without. You can set each from 5% to 100%. To begin with:
+
+| | Speed |
+| --- | --- |
+| Storm, blizzard, sandstorm, firestorm | 50% |
+| Rain, snow, blowing dust, fog | 75% |
+| Deep freeze | 100% |
+
+- A hex takes as long as the weather over it says at the moment the party sets off into it, on foot, at sea and in the air alike. The longer hours cost stamina as any others do.
+- The time shown before a journey counts the weather **as it lies now**, and the card of the hex says how much of it that is. Nobody can know what comes, so on a longer way it may take more or less. Afterwards the card says what the weather did cost. Into the next hex the two are always the same.
+- The party takes the same way as ever, and does not go around weather.
+- With "Weather" switched off on the map, in free travel, and for a token that is moved in 2D, nothing is slowed.
 
 ### Deep freeze and ice
 

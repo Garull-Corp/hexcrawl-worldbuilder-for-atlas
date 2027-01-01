@@ -1,6 +1,6 @@
 // What the travel bar shows of how the party travels: the button, its menu, and the keys that move about in a menu. No three.js.
 import { esc } from './markup';
-import { RULES, mid, type Means } from './rules';
+import { RULES, mid, paceEffect, type Means, type Rules } from './rules';
 
 /** The paces a party can choose from, by their number in a journey. */
 export const PACE = ['Slow', 'Normal', 'Fast'];
@@ -18,10 +18,16 @@ export const byNow = (m: Means, pace: number) => `${signOf(m)}<b>${esc(m.name)}<
 /** The same in words. */
 export const toldNow = (m: Means, pace: number) => `Travel: ${mid(m.name)}${m.paces && pace !== 1 ? `, ${PACE[pace].toLowerCase()}` : ''}`;
 
+/** What each pace does, under the rows of the menu: to read before one is chosen. The one in use is marked. Nothing where no pace can be chosen, or the rules tell nothing. */
+export const effectsOf = (r: Rules, now: Means, pace: number) => {
+  const told = !r.means.some(m => m.paces) ? '' : PACE.map((name, p) => (text => text && `<p${now.paces && p === pace ? ' class="is"' : ''} id="does-${p}"><b>${name}</b> ${esc(text)}</p>`)(paceEffect(r, p))).join('');
+  return told && `<div class="does">${told}</div>`;
+};
+
 /** The menu: a row for each means of travel, its name between Slow and Fast. The name is Normal pace. What has one speed has its name alone. */
 export const waysOf = (all: Means[], mode: string, pace: number) => all.map((m, i) => {
   const is = m.id === mode, now = m.paces ? pace : 1;
-  const part = (p: number, inside: string) => `<button data-way="${i}" data-at="${p}" aria-pressed="${is && p === now}" aria-label="${esc(m.name)}${m.paces ? `, ${PACE[p]}` : ''}">${inside}</button>`;
+  const part = (p: number, inside: string) => `<button data-way="${i}" data-at="${p}" aria-pressed="${is && p === now}" aria-label="${esc(m.name)}${m.paces ? `, ${PACE[p]}` : ''}"${m.paces ? ` aria-describedby="does-${p}"` : ''}>${inside}</button>`;
   return `<div class="way${is ? ' is' : ''}">${m.paces ? part(0, PACE[0]) : ''}${part(1, `${signOf(m)}<b>${esc(m.name)}</b>`)}${m.paces ? part(2, PACE[2]) : ''}</div>`;
 }).join('');
 

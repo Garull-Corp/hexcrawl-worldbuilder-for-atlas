@@ -169,6 +169,8 @@ export type Weathers = Sky | 'Clouds';
 export const nameOf = (f: Look) => ({ storm: ['Storm', 'Blizzard', 'Sandstorm'], rain: ['Rain', 'Snow', 'Blowing dust'], fog: ['Fog'], cloud: ['Clouds'], ash: ['Firestorm'], frost: ['Deep freeze'] })[f.kind][form(f)] as Weathers;
 /** What it does to those inside it, in short, if the rules tell that at all. */
 export const effectOf = (f: Look, r: Pick<Rules, 'effects' | 'skies'> = RULES) => r.effects && r.skies[nameOf(f) as Sky]?.trim() || '';
+/** How fast a party is in it, as a share of what it would be without: 1 where weather slows nobody. */
+export const speedIn = (f: Look, r: Pick<Rules, 'free' | 'weatherSlows' | 'weatherSpeed'>) => !r.free && r.weatherSlows && r.weatherSpeed[nameOf(f) as Sky] || 1;
 /** The colour that marks its hexes on the map. */
 export const markOf = (f: Look) => f.kind === 'ash' ? '#ff6a00' : harsh(f) ? '#c0261c' : f.kind === 'fog' ? '#7d3fc4' : f.kind === 'frost' ? '#5fe0e6' : ['#1f63b8', '#2aa3cf', '#a8590c'][form(f)];
 /** Whether it is reason enough to stop and think. */
