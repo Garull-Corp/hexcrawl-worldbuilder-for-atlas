@@ -2,11 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import { makeWorld } from '../src/azgaar/make';
 import { sheetsOf } from '../src/generator/chart';
-import { COLS, FLATTOP, POINTY, ROWS, onContinent, sheetOf } from '../src/generator/hex';
+import { COLS, FLATTOP, POINTY, ROWS, sheetOf } from '../src/generator/hex';
 import type { Spot } from '../src/generator/types';
 import { growSheet, newWorld } from '../src/generator/world';
-import { SHEETS, coastsBefore, inOrder, isCoast, ringsReady, ringsTo } from '../src/map/rings';
+import * as rings from '../src/map/rings';
+import { ringsReady, ringsTo, sheetsIn } from '../src/map/rings';
 
+// The large continent, whose coasts are the same for both kinds of hexes.
+const SHEETS = sheetsIn(POINTY), { onContinent } = POINTY, isCoast = (k: string) => rings.isCoast(POINTY, k), coastsBefore = (k: string, saved: string[]) => rings.coastsBefore(POINTY, k, saved);
+const inOrder = (...a: [string[], string[], boolean, (k: string) => number]) => rings.inOrder(POINTY, ...a);
 const spot = (k: string) => k.split(',').map(Number) as Spot, hexesOf = (k: string) => { const [x, y] = spot(k), out: Spot[] = []; for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) out.push([x * COLS + q, y * ROWS + r]); return out; };
 const MIDDLE: Spot = [-11, -13], CORNER: Spot = [0, 0], WEST: Spot = [-42, -13], starts = [MIDDLE, CORNER, WEST];
 const beside = (k: string) => SHEETS.filter(o => !isCoast(o) && Math.abs(spot(o)[0] - spot(k)[0]) < 2 && Math.abs(spot(o)[1] - spot(k)[1]) < 2);
@@ -31,11 +35,11 @@ describe.each([POINTY, FLATTOP])('rings of hexes with $tops tops', L => {
 describe('the order of the sheets', () => {
   const orders = starts.map(at => inOrder(SHEETS, [], true, ringsTo(POINTY, at)));
   it('has each of them once', () => { for (const o of orders) { expect(o).toHaveLength(36); expect(new Set(o)).toEqual(new Set(SHEETS)); } });
-  it('has the continent beside a coast before it', () => { for (const o of orders) for (const k of o.filter(isCoast)) for (const b of beside(k)) expect(o.indexOf(b), `${b} before ${k}`).toBeLessThan(o.indexOf(k)); });
+  it('has the continent beside a coast before it', () => { for (const o of orders) for (const k of o.filter(k => isCoast(k))) for (const b of beside(k)) expect(o.indexOf(b), `${b} before ${k}`).toBeLessThan(o.indexOf(k)); });
   it('does not leave a coast close by for last', () => { expect(orders[2].findIndex(isCoast)).toBeLessThan(8); });
   it('keeps the saved coasts of a planned world in their order, wherever the party is by now', () => {
-    const saved = orders[1], coasts = saved.filter(isCoast); for (const at of starts) expect(inOrder(SHEETS, saved, true, ringsTo(POINTY, at)).filter(isCoast)).toEqual(coasts);
-    const some = coasts.slice(0, 5), again = inOrder(SHEETS, some, true, ringsTo(POINTY, WEST)).filter(isCoast); expect(again.slice(0, 5)).toEqual(some); expect(again).toHaveLength(20);
+    const saved = orders[1], coasts = saved.filter(k => isCoast(k)); for (const at of starts) expect(inOrder(SHEETS, saved, true, ringsTo(POINTY, at)).filter(k => isCoast(k))).toEqual(coasts);
+    const some = coasts.slice(0, 5), again = inOrder(SHEETS, some, true, ringsTo(POINTY, WEST)).filter(k => isCoast(k)); expect(again.slice(0, 5)).toEqual(some); expect(again).toHaveLength(20);
   });
   it('makes the continent of a planned world from the party outward, whatever was saved first', () => {
     const o = inOrder(SHEETS, orders[1], true, ringsTo(POINTY, WEST)); expect(o[0]).toBe(sheetOf(...WEST).join()); expect(o.slice(0, 4).every(k => !isCoast(k))).toBe(true);

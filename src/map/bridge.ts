@@ -1,13 +1,13 @@
 // What a map tells whoever put it on the page, and what they can ask of it. The web page uses none of this; the Obsidian plugin ties the map to an Atlas scene with it.
-import { COLS, FLATTOP, FRAME, HW, OX, OY, POINTY, ROWS, latticeOf } from '../generator/hex';
-import type { Lattice, Tops } from '../generator/hex';
+import { COLS, HW, OX, OY, ROWS, latticeOf } from '../generator/hex';
+import type { Lattice, Size, Tops } from '../generator/hex';
 import type { State } from '../party/journey';
 import type { Pen } from './pen';
 import type { Roster } from '../party/roster';
 import type { HexNotes } from '../party/hexnotes';
 import type { Encounters } from '../party/encounters';
 
-/** The flat map: the continent's four by four sheets from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
+/** The flat map: all the sheets of the continent from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
     Its first hex lies flush in the corner, and a hex is WIDE pixels from side to side. */
 export const WIDE = 100, SCALE = WIDE / HW;
 export interface Flat {
@@ -16,16 +16,17 @@ export interface Flat {
   to(x: number, z: number): [number, number]; from(x: number, y: number): [number, number];
 }
 function flat(L: Lattice): Flat {
-  const along = Math.ceil(((FRAME.x1 - FRAME.x0 + 1) * COLS + .5) * WIDE), across = Math.ceil((((FRAME.y1 - FRAME.y0 + 1) * ROWS - 1) * 75 + 100) * SCALE), west = HW * FRAME.x0 * COLS + OX - HW / 2;
-  const [left, top] = L.flat ? [-(75 * ((FRAME.y1 + 1) * ROWS - 1) + OY) - 50, west] : [west, 75 * FRAME.y0 * ROWS + OY - 50]; // turned a quarter, the last row is the first column
+  const { x0, y0, x1, y1 } = L.frame;
+  const along = Math.ceil(((x1 - x0 + 1) * COLS + .5) * WIDE), across = Math.ceil((((y1 - y0 + 1) * ROWS - 1) * 75 + 100) * SCALE), west = HW * x0 * COLS + OX - HW / 2;
+  const [left, top] = L.flat ? [-(75 * ((y1 + 1) * ROWS - 1) + OY) - 50, west] : [west, 75 * y0 * ROWS + OY - 50]; // turned a quarter, the last row is the first column
   return {
     width: L.flat ? across : along, height: L.flat ? along : across,
     to: (x, z) => { const [a, b] = L.toMap(x, z); return [(a - left) * SCALE, (b - top) * SCALE]; }, from: (x, y) => L.fromMap(x / SCALE + left, y / SCALE + top),
   };
 }
-const FLAT: Record<Tops, Flat> = { pointy: flat(POINTY), flat: flat(FLATTOP) };
-/** That of a world, a map or whatever else says how its hexes stand. */
-export const flatOf = (of?: { tops?: Tops } | null) => FLAT[latticeOf(of).tops];
+const FLAT = new Map<Lattice, Flat>();
+/** That of a world, a map or whatever else says how its hexes stand and how large it is. */
+export const flatOf = (of?: { tops?: Tops; size?: Size } | null) => { const L = latticeOf(of); let F = FLAT.get(L); if (!F) FLAT.set(L, F = flat(L)); return F; };
 
 export interface LiveMap {
   /** The party followed, or null for the journey of none. */

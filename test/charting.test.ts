@@ -1,6 +1,6 @@
 // Land is grown again each time a map opens. It must come back as it was charted, wherever the party stands by then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIMIT, key, sheetOf } from '../src/generator/hex';
+import { POINTY, key, sheetOf } from '../src/generator/hex';
 import { growSheet, newWorld } from '../src/generator/world';
 import { Charting } from '../src/map/charting';
 import { ATLAS } from '../src/maps';
@@ -16,7 +16,7 @@ function charting(saved: string[], there: string[] = [], bad: string[] = []) {
   });
   return { c, made, said, most: () => most };
 }
-const scout = (q: number, r: number) => [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => sheetOf(q + a, r + b)).filter(k => LIMIT(...k)).map(k => k.join());
+const scout = (q: number, r: number) => [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => sheetOf(q + a, r + b)).filter(k => POINTY.limit(...k)).map(k => k.join());
 
 describe('charting', () => {
   it('begins with the saved land, in its order, whatever the party looks at first', async () => {
