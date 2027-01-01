@@ -212,8 +212,8 @@ export class HexcrawlSettings extends PluginSettingTab {
     }
 
     all = part('Rests');
-    all.push(this.word('Name of the short rest', 'shortName', 'On its button.')); all.push(this.number('Length of the short rest', 'short', 'It moves the clock, and gives no stamina back by itself.', 'hours'));
-    all.push(this.word('Name of the long rest', 'longName', 'On its button, and wherever the map speaks of it.')); all.push(this.number('Length of the long rest', 'long', 'So many hours in a row without travel fill the stamina bar, whether anybody asked for a rest or not.', 'hours'));
+    all.push(this.word('Name of the short rest', 'shortName', 'In the rest menu of the travel bar.')); all.push(this.number('Length of the short rest', 'short', 'It moves the clock, and gives no stamina back by itself.', 'hours'));
+    all.push(this.word('Name of the long rest', 'longName', 'In the rest menu of the travel bar, and wherever the map speaks of it.')); all.push(this.number('Length of the long rest', 'long', 'So many hours in a row without travel fill the stamina bar, whether anybody asked for a rest or not.', 'hours'));
     all.push(this.number(`Time between ${many(mid(rules.longName))}`, 'gap', 'From the end of one to the start of the next. Asked for sooner, the party waits until then. 0 lets it rest at any time.', 'hours'));
 
     all = part('Parties');

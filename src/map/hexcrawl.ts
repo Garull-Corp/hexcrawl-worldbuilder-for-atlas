@@ -20,6 +20,7 @@ import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
 import { LANDS, LINES as TOLD, aboard, bestPace, brief as short, canGo, distance, height, hoursInto, inUnit, UNIT, many, meansOf, mid, miles, one, overland, type Best, type LandKind, type Means, type Rules, type Unit } from './rules';
+import { PACE, byNow, stepTo, toldNow, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { frontsOver, omenOf } from './omen';
 import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, type Front } from './weather';
@@ -43,8 +44,8 @@ export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Uni
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
-  view: HTMLCanvasElement; places: HTMLDetailsElement; save: HTMLDialogElement; mode: HTMLSelectElement; pace: HTMLFieldSetElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
-  undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
+  view: HTMLCanvasElement; places: HTMLDetailsElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
+  mode: HTMLButtonElement; rest: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
   tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
 }
@@ -505,7 +506,7 @@ addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 /* ---------- travel (by a list of means of travel, each with a speed; that list, the paces, and what each terrain allows and asks for are in rules.ts) ---------- */
 // Open ground in the snow is arctic: quick to cross only for a party with skis or the like, and there is little to eat.
 const kindOf = (h: Hex): LandKind => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t, bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
-const PACE = ['Slow', 'Normal', 'Fast']; root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
+root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
 const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) seen.add(key(...n)); };
@@ -574,8 +575,17 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
 const tiring = () => means().where !== 'water' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
 const drain = (walked = S.walked) => { const k = stamina({ walked }, BOOK), none = worn({ walked }, BOOK); root.style.setProperty('--stamina', k.toFixed(4)); root.classList.toggle('fresh', k > .995); root.classList.toggle('worn', none); const el = $('stamina'), t = none ? 'Worn out' : 'Stamina', v = Math.round(k * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? t : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; if (el.firstChild.textContent !== t) el.firstChild.textContent = t; };
+// Two buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
+const MENUS = { mode: 'ways', rest: 'rests' } as const;
+/** back: whether the button it came from takes the keyboard again. */
+function fold(back = false) { for (const k of ['mode', 'rest'] as const) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; $(k).ariaExpanded = 'false'; if (back) $(k).focus(); } }
+function unfold(k: keyof typeof MENUS) {
+  fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK.means, means().id, S.pace));
+  menu.hidden = false; $(k).ariaExpanded = 'true'; (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector('button')).focus();
+}
 function drawBar() {
-  drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait'] as const) $(k).disabled = moving; $('mode').value = S.mode; $('mode').disabled = moving; { const { paces } = means(); $('pace').disabled = !paces; $('pace').style.opacity = paces ? '1' : '.5'; }
+  drain(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
+  const by = means(), told = toldNow(by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; $('by').dataset.tip = told; fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); const left = camped(S, BOOK).t - S.t; $('long').title = canRest() ? left > BOOK.long - .01 ? inHours(BOOK.long) : `${spell(left)} more: the party has already been resting` : `${one(LONG)[0].toUpperCase()}${one(LONG).slice(1)} can begin ${inHours(BOOK.gap)} after the last one ended. The party waits until then, and sleeps ${inHours(BOOK.long)}`;
 }
 function drawInfo() {
@@ -626,10 +636,21 @@ $('groups').onclick = e => { const b = (e.target as Element).closest('button'); 
 
 /* ---------- what opens and closes ---------- */
 // On a phone the places, the travel bar and the settings are sheets over the map, of which one is open at a time.
-const turn = (which: 'travel' | 'settings', on: boolean) => { root.classList.toggle(which, on); $(which).ariaExpanded = String(on); };
+const turn = (which: 'travel' | 'settings', on: boolean) => { if (which === 'travel') fold(); root.classList.toggle(which, on); $(which).ariaExpanded = String(on); };
 const shut = (but = '') => { if (!phone()) return; if (but !== 'places') $('places').open = false; for (const k of ['travel', 'settings'] as const) if (but !== k) turn(k, false); };
 for (const k of ['travel', 'settings'] as const) $(k).onclick = () => { const on = !root.classList.contains(k); shut(k); turn(k, on); };
 $('places').addEventListener('toggle', () => { if ($('places').open) shut('places'); });
+for (const k of ['mode', 'rest'] as const) $(k).onclick = () => { if ($(MENUS[k]).hidden) unfold(k); else fold(true); };
+const within = (at: EventTarget | null) => (at as Element | null)?.closest?.('.pick');
+win.addEventListener('pointerdown', e => { if (!within(e.target)) fold(); }, on);
+$('bar').addEventListener('focusout', e => { const open = root.querySelector('.menu:not([hidden])'); if (open && e.relatedTarget && within(open) !== within(e.relatedTarget)) fold(); }); // the menu just opened may take the keyboard from the other button
+$('rests').addEventListener('click', () => fold(true), true);
+$('bar').addEventListener('keydown', e => {
+  const b = e.target as HTMLElement, menu = within(b)?.querySelector<HTMLElement>('.menu'); if (!menu || menu.hidden) return;
+  if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; }
+  const rows = [...menu.children].map(r => r.matches('button') ? [r as HTMLElement] : [...r.querySelectorAll('button')]), at = (x: HTMLElement) => Number(x.dataset.at ?? 1), row = rows.findIndex(r => r.includes(b)); if (row < 0) return;
+  const to = stepTo(e.key, { row, at: at(b) }, rows.map(r => r.map(at))); if (to) { rows[to.row].find(x => at(x) === to.at).focus(); e.preventDefault(); }
+});
 
 /* ---------- new land ---------- */
 const beside = (a: number, b: number) => SHEETS.some(s => Math.abs(s.sx - a) < 2 && Math.abs(s.sy - b) < 2), charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b);
@@ -724,8 +745,7 @@ async function rest(to: Walk, long = false) { if (moving) return; halted = ''; k
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK)); $('long').onclick = () => rest(camped(S, BOOK), true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
-for (const m of BOOK.means) { const o = createEl('option'); o.value = m.id; o.textContent = m.name; $('mode').append(o); } $('mode').onchange = () => { S.mode = $('mode').value; otherwise(); };
-root.querySelectorAll<HTMLInputElement>('[name=pace]').forEach(i => { i.checked = i.value === String(S.pace); i.onchange = () => { S.pace = +i.value; otherwise(); }; });
+$('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = BOOK.means[Number(b.dataset.way)]; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
 // In an Atlas scene the grid is Atlas's: it is drawn as set there, and what is changed here is changed there.
 let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
