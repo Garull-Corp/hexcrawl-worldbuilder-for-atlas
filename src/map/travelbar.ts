@@ -38,3 +38,8 @@ export function stepTo(key: string, from: { row: number; at: number }, rows: num
   if (across) { const own = rows[from.row]; return { row: from.row, at: own[Math.min(Math.max(own.indexOf(from.at) + across, 0), own.length - 1)] }; }
   const row = Math.min(Math.max(from.row + down, 0), rows.length - 1); return { row, at: rows[row].includes(from.at) ? from.at : rows[row].includes(1) ? 1 : rows[row][0] };
 }
+/** The button of a menu that such a key leads to from this one. */
+export function nextIn(menu: HTMLElement, from: HTMLElement, key: string): HTMLElement | undefined {
+  const rows = [...menu.children].map(r => r.matches('button') ? [r as HTMLElement] : [...r.querySelectorAll('button')]), at = (x: HTMLElement) => Number(x.dataset.at ?? 1), row = rows.findIndex(r => r.includes(from)); if (row < 0) return undefined;
+  const to = stepTo(key, { row, at: at(from) }, rows.map(r => r.map(at))); return to && rows[to.row].find(x => at(x) === to.at);
+}

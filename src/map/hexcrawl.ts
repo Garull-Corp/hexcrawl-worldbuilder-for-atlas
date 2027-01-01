@@ -12,7 +12,7 @@ import { buildVillage } from './village';
 import { Charting } from './charting';
 import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sheetsOpen } from './rings';
 import { askWay } from './rose';
-import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
+import { camped, clock, daylight, hours as inHours, idled, longTold, spanAt, spell, stamina, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { stripOf } from './strip';
 import { perch, type Rect, type Side } from './perch';
@@ -27,15 +27,16 @@ import { Idle, arrived as still } from './idle';
 import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
-import { LANDS, LINES as TOLD, aboard, bestPace, brief as short, canGo, distance, height, hoursInto, inUnit, UNIT, many, meansOf, mid, miles, one, overland, paceEffect, type Best, type LandKind, type Means, type Rules, type Unit } from './rules';
-import { PACE, byNow, effectsOf, stepTo, toldNow, waysOf } from './travelbar';
+import { LANDS, LINES as TOLD, aboard, distance, height, inUnit, UNIT, many, meansOf, miles, paceEffect, type Best, type LandKind, type Rules, type Unit } from './rules';
+import { PACE, byNow, effectsOf, nextIn, toldNow, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { footing, frontsOver, iceOver, omenOf } from './omen';
+import { MET, lateTold, pairsOf, savesTold, travels } from './travel';
 import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, speedIn, type Front } from './weather';
 import { SHUT } from '../generator/shards';
 import type { Shards } from '../generator/shards';
 import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
-import { back as stepBack, meetStorm, stepOf, type Journey, type State } from '../party/journey';
+import { back as stepBack, stepOf, type Journey, type State } from '../party/journey';
 import { SCALE, flatOf } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
 import { ARM, DASH, LINES } from './pen';
@@ -45,7 +46,7 @@ import { markAt, shownAs, shownOn } from '../party/hexnotes';
 import { stamp } from './flat';
 import { drawnSign } from '../party/hexnotes-panel';
 import type { HexDesk } from '../party/hexnotes-panel';
-import { metOnWay, rest as rested, stay } from '../party/encounters';
+import { rest as rested, stay } from '../party/encounters';
 import type { Met, Onward } from '../party/encounters';
 import type { MeetDesk } from '../party/encounters-panel';
 
@@ -387,7 +388,7 @@ function spread(atOnce = false) {
 function lore(s: Pick<PackedSheet, 'roadPaths' | 'roads' | 'riverHexes' | 'canyonHexes' | 'regions'>): Named[] { // roads, rivers, canyons and the names of regions
   layRoads(L, roads, s.roadPaths, s.roads);
   for (const k of s.riverHexes) riverHex.add(k); for (const k of s.canyonHexes) canyonHex.add(k);
-  for (const p of s.roadPaths) p.forEach((h, i) => { roadHex.add(key(...h)); if (i) { roadPairs.add(key(...p[i - 1]) + '|' + key(...h)); roadPairs.add(key(...h) + '|' + key(...p[i - 1])); } });
+  for (const p of s.roadPaths) for (const h of p) roadHex.add(key(...h)); pairsOf(s.roadPaths, roadPairs);
   return s.regions.map(g => { const keys = g.hexes.filter(h => lies(...h)).map(h => key(...h)); keys.forEach(k => regionOf.set(k, g.name)); return { name: g.name, keys, more: g.more }; }).filter(g => g.keys.length);
 }
 /* ---------- how closely each sheet is held ---------- */
@@ -520,8 +521,6 @@ uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+${CORNER}));
 vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k.a<.5||p.y<-4.) return c; vec2 l=p.xz-hexC(h), m=hexC(h); float rim=1e3;
   for(int i=0;i<6;i++){ float g=float(i)*1.0471976; vec2 a=vec2(cos(g),sin(g)); vec4 n=markAt(hexOf(m+a*86.6)); if(n.a<.5||distance(n.rgb,k.rgb)>.01) rim=min(rim,43.30127-dot(l,a)); }
   float w=max(1.3,px*1.5); c=mix(c,k.rgb,.13+.2*exp(-max(rim,0.)/9.)); return mix(c,k.rgb,.8*(1.-smoothstep(w,w+px*1.2,rim))); }` };
-/** The storm the party is in. */
-const harshHere = () => { if (!S.weather) return null; drift(S.t); const f = feltAt(L, fronts, ...hexCentre(S.q, S.r)); return f && harsh(f.front) ? f.front : null; };
 // The dial shows what lies over the party. Its words, for whoever points at it, also tell what can be seen coming, and a press goes there.
 let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
@@ -574,9 +573,8 @@ function shade(force?: boolean) {
 { const stand = [ribbon([[[0, 0, 1, 0], [1, 0, 1, 0]]]), ...plant([['fir', [0, -900, 0, 1, 1, 1, 0, 0, 0]], ['box', [0, -900, 0, 1, 1, 1, 0, 0, 0]]], new THREE.Sphere(new THREE.Vector3(), 2600))]; scene.add(stand[0]); renderer.setSize(vw, vh, false); camera.position.set(0, 1500, 1500); camera.lookAt(0, 0, 0); light(S.t); await Promise.race([renderer.compileAsync(scene, camera), new Promise(r => window.setTimeout(r, 4000))]); renderer.render(scene, camera); for (const m of stand) scene.remove(m); }
 if (!await entire()) addPart(await nextPart()); if (gone()) { renderer.dispose(); return; }
 
-/* ---------- travel (by a list of means of travel, each with a speed; that list, the paces, and what each terrain allows and asks for are in rules.ts) ---------- */
-// Open ground in the snow is arctic: quick to cross only for a party with skis or the like, and there is little to eat.
-const bestOn = (k: LandKind, skis = S.skis) => bestPace(BOOK.lands[k].pace, k === 'arctic', !!skis);
+/* ---------- travel (the sums and the journey itself are in travel.ts; here it is drawn) ---------- */
+const { LONG, wet, groundIn, bestOn, means, byRoad, tiring, findRoute, noWay, tripOf, journey: onward } = travels({ S, rules: BOOK, L, hex: k => HEXES.get(k), pairs: roadPairs, icy, fronts: () => { if (!S.weather) return []; drift(S.t); return fronts; } });
 root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
@@ -604,38 +602,11 @@ async function grown(k: string, tell: Tell) {
   for (const at of DRAWN.map(seat)) if (!has(...at) && at.join() !== k && Math.abs(at[0] - a) < 2 && Math.abs(at[1] - b) < 2) await grown(at.join(), tell);
   addSheet(await (await builder)(a, b, tell));
 }
-/** Open water, which a party on foot cannot enter. Ice is as good as land. */
-const wet = (q: number, r: number, t = S.t) => HEXES.get(key(q, r)).t === 'water' && !icy(q, r, t), groundIn = (h: Hex) => icy(h.q, h.r) ? 'arctic' : kindOf(h);
-/** What the party travels by. */
-let by: Means | null = null; const means = () => by?.id === S.mode ? by : by = meansOf(BOOK, S.mode, wet(S.q, S.r) && !S.ice), ways = (at: boolean) => BOOK.means.filter(m => canGo(m, at)).map(m => esc(m.name)).join(', ');
-const byRoad = (a: Spot, b: Spot) => !BOOK.free && overland(means()) && roadPairs.has(key(...a) + '|' + key(...b));
 /** The best pace over a terrain, and what makes it better, for the hex card. */
 const paceLine = (k: LandKind, best: Best, road: boolean) => {
   if (best === 'half') return 'Any, at half speed' + (road && BOOK.roads !== 'none' ? ', or full speed by road' : ''); if (best === 2) return PACE[2];
   const how = [bestOn(k, true) !== best && 'with skis', road && BOOK.roads === 'fast' && 'by road'].filter(Boolean).join(' or '); return PACE[best] + (how && `, ${PACE[best + 1].toLowerCase()} ${how}`) + (road && BOOK.roads === 'clear' ? ', any by road' : '');
 };
-const fairHours = (a: Spot, b: Spot): number => { const h = HEXES.get(key(...b)); return hoursInto(BOOK, means(), S.pace, wet(...a), { wet: wet(...b), molten: !!h.molten, best: bestOn(groundIn(h)), road: byRoad(a, b) }); };
-/** Whether weather is a matter of time at all. */
-const slowing = () => !!S.weather && BOOK.weatherSlows && !BOOK.free;
-/** How fast the party gets into a hex in the weather that lies over it now, as a share of what it would be without. */
-const speedInto = (b: Spot) => { if (!slowing()) return 1; drift(S.t); const f = feltAt(L, fronts, ...hexCentre(...b)); return f ? speedIn(f.front, BOOK) : 1; };
-const legHours = (a: Spot, b: Spot) => fairHours(a, b) / speedInto(b);
-/** What keeps the party from the next hex of its way, though it was open when it set out: ice comes and goes. Ice must still hold when it gets there. */
-const barred = (a: Spot, b: Spot) => { if (BOOK.free || means().where === 'air') return ''; const h = legHours(a, b); return h === Infinity ? icy(...b) ? 'The water ahead has frozen over, and the party has stopped.' : 'The ice ahead has broken up, and the party has stopped.' : means().where === 'land' && icy(...b) && wet(...b, S.t + h) ? 'The ice ahead is cracking, and the party has stopped.' : ''; };
-// The quickest way. Of two that take as long, the one with fewer hexes and more road. Weather does not count: it may have moved on by the time the party would be there.
-function findRoute(to: Spot) {
-  const from: Spot = [S.q, S.r], goal = key(...to), cost = new Map([[key(...from), 0]]), prev = new Map<string, Spot>(), open: [number, Spot][] = [[0, from]];
-  while (open.length) {
-    let m = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[m][0]) m = i;
-    const [c, h] = open.splice(m, 1)[0], k = key(...h); if (k === goal) break; if (c > cost.get(k)) continue;
-    if (!BOOK.free && means().where === 'water' && c > 0 && !wet(...h)) continue; // a ship cannot cross land
-    for (const n of neighbours(...h)) { if (!exists(...n)) continue; const d = c + fairHours(h, n) + (byRoad(h, n) ? 1e-4 : 2e-4), j = key(...n); if (d < (cost.get(j) ?? Infinity)) { cost.set(j, d); prev.set(j, h); open.push([d, n]); } }
-  }
-  if (!cost.has(goal)) return null;
-  const path = [to]; while (key(...path[0]) !== key(...from)) path.unshift(prev.get(key(...path[0])));
-  return path.length > 1 ? path : null;
-}
-const LONG = mid(BOOK.longName);
 // Every hour goes by at the same speed, by day and by night, on the road and in camp.
 const HOUR = 250;
 const pass = (from: number, to: number, each?: (k: number) => void, least = 1) => calm ? null : new Promise<void>(done => { const s = performance.now(), D = Math.max(least, (to - from) * HOUR); const f = (now: number) => { const k = clamp((now - s) / D); each?.(k); light(mix(from, to, k)); k < 1 ? onFrame(f) : done(); }; onFrame(f); window.setTimeout(done, D + 1500); });
@@ -658,7 +629,6 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 
 /* ---------- panels ---------- */
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
-const tiring = () => means().where !== 'water' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
 let vigor = 1; // how much of its stamina the party has left, as the bar shows it
 const strip = () => { const s = stripOf(vigor, phone()), svg = $('stamina').querySelector('svg'); svg.setAttribute('width', String(s.width)); svg.setAttribute('height', String(s.height)); for (const [k, d] of [['bed', s.rim], ['left', s.left], ['marks', s.marks], ['end', s.end], ['rim', s.rim]]) svg.querySelector('.' + k).setAttribute('d', d); };
 const drain = (walked = S.walked) => { const none = worn({ walked }, BOOK); vigor = none ? 0 : stamina({ walked }, BOOK); root.classList.toggle('worn', none); const el = $('stamina'), v = Math.round(vigor * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? 'Worn out' : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; strip(); };
@@ -696,13 +666,10 @@ function drawInfo() {
   route = here || moving ? null : findRoute(sel); drawRoute();
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
   let trip: string, brief = '', soon = '', far = false; el.classList.remove('wild'); // far: more than the party can do today without a save. brief: what a phone shows of it at first
-  const late = delay * 60 >= 1 ? `The weather cost the party ${spell(delay)}.` : '';
+  const late = lateTold(delay);
   if (here) trip = `The party is here.${late && ` ${late}`}`;
-  else if (!route) trip = means().where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : means().where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !ice && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : means().where === 'both' ? 'No way there.' : 'No way there over land.';
-  else {
-    const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hrs = legs.reduce((a, b) => a + b), wait = hrs - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, BOOK), dawn = () => clock(walk(S, legs, true, BOOK).t).day; far = tiring() && (BOOK.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, BOOK), BOOK) : on.pushed > S.pushed); brief = `${distance(unit, miles(BOOK, legs.length))}${BOOK.free ? '' : `, ${spell(hrs)}`}`;
-    soon = BOOK.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on day ${clock(S.t + hrs).day}`; trip = `<b>${brief}</b><br>${legs.length} hex${legs.length > 1 ? 'es' : ''}.${BOOK.free ? ' No time goes by.' : far ? `${BOOK.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(BOOK.check))} up to ${esc(BOOK.target)} ${saveDC({ pushed: on.pushed - 1 }, BOOK)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${clock(S.t + hrs).day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}`;
-  }
+  else if (!route) trip = noWay(sel);
+  else { const t = tripOf(route); ({ far, soon } = t); brief = `${distance(unit, miles(BOOK, t.hexes))}${BOOK.free ? '' : `, ${spell(t.hours)}`}`; trip = `<b>${brief}</b><br>${t.hexes} hex${t.hexes > 1 ? 'es' : ''}.${t.more}`; }
   // The tag says it in a few words: how far it is or why the party cannot go, and whether somebody or something is there.
   const why = trip.split('.')[0], count = (n: number, what: string, all: string) => n ? `${n} ${n > 1 ? all : what}` : '', about = [count(desk?.parties().filter(p => !p.here && p.at[0] === q && p.at[1] === r).length, here ? 'other party' : 'party', here ? 'other parties' : 'parties'), count(pins && !hid ? pins.notes().filter(n => n.at[0] === q && n.at[1] === r).length : 0, 'note', 'notes')].filter(Boolean).join(' and ');
   const tag = `<b>${halted || brief || why}</b>${[!halted && (soon || /^(Open water|Molten rock)$/.test(why) && 'No way there'), about && `${about} here`].filter(Boolean).join('<br>')}`;
@@ -765,8 +732,7 @@ $('rests').addEventListener('click', () => fold(true), true);
 root.addEventListener('keydown', e => {
   const b = e.target as HTMLElement, menu = within(b)?.querySelector<HTMLElement>('.menu'); if (!menu || menu.hidden) return;
   if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; } if (menu === $('groups')) return;
-  const rows = [...menu.children].map(r => r.matches('button') ? [r as HTMLElement] : [...r.querySelectorAll('button')]), at = (x: HTMLElement) => Number(x.dataset.at ?? 1), row = rows.findIndex(r => r.includes(b)); if (row < 0) return;
-  const to = stepTo(e.key, { row, at: at(b) }, rows.map(r => r.map(at))); if (to) { rows[to.row].find(x => at(x) === to.at).focus(); e.preventDefault(); }
+  const next = nextIn(menu, b, e.key); if (next) { next.focus(); e.preventDefault(); }
 });
 
 /* ---------- new land ---------- */
@@ -804,7 +770,7 @@ $('reroll').hidden = planned; // there is no wild land in a generated world
 // The party is worn out: nobody goes on until every player has rolled. Closing the window without an answer leaves the party where it is.
 const saving = $('save'), keep = () => past.push(JSON.stringify(stepOf({ ...S, seen: [...seen] })));
 const rollSaves = (n = 1) => new Promise<'on' | 'rest' | ''>(done => {
-  fill(saving, `<h2 id="stitle">The party is worn out</h2><p>Nobody can go any farther until each player rolls ${n > 1 ? `${n} ${esc(many(BOOK.check))}` : esc(one(BOOK.check))}.</p><div><b>${esc(BOOK.target)} ${saveDC(S, BOOK)}${n > 1 && BOOK.step ? `${n > 2 ? '–' : ', '}${saveDC({ pushed: S.pushed + n - 1 }, BOOK)}` : ''}</b><span>One ${esc(short(BOOK.check))} for each hour past a day of travel. Each failure gives that character ${esc(BOOK.toll)}${BOOK.step ? `, and the ${esc(mid(BOOK.target))} goes up by ${BOOK.step} with every ${esc(short(BOOK.check))}` : ''}.</span></div><div class="act"><button class="hexbtn main" value="on">Everyone rolled, go on</button><button class="hexbtn" value="rest">${esc(BOOK.longName)}</button></div>`);
+  fill(saving, `<h2 id="stitle">The party is worn out</h2>${savesTold(S, n, BOOK)}<div class="act"><button class="hexbtn main" value="on">Everyone rolled, go on</button><button class="hexbtn" value="rest">${esc(BOOK.longName)}</button></div>`);
   saving.returnValue = ''; saving.onclose = () => done(saving.returnValue as 'on' | 'rest' | ''); saving.onclick = e => { const b = (e.target as Element).closest('button'); if (b) saving.close(b.value); }; saving.showModal();
 });
 // The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; on: what there is then still to do, given the hours that are left.
@@ -817,7 +783,7 @@ const make = async (camp: Walk, on: (left: number) => Onward | null) => {
 // In free travel no time goes by, and nothing is met.
 const wary = () => !!meets?.checks.on && !BOOK.free;
 const rolled = async () => { const kind = groundIn(HEXES.get(key(S.q, S.r))), night = !dayTime(S.t); return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t: S.t } as Met; };
-async function meet(on: Onward | null) { const met = await rolled(); if (gone()) return; S.met = on ? { ...met, on } : met; halted = 'The party has met something, and has stopped.'; }
+async function meet(on: Onward | null) { const met = await rolled(); if (gone()) return; S.met = on ? { ...met, on } : met; halted = MET; }
 /** The GM is done with an encounter. It stays in the journey, so that Undo finds it again. */
 const parted = () => { if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; tellMet(); }, tellMet = () => meets?.tell(S.met && !S.met.gone && wary() ? S.met : null);
 if (meets) Object.assign(meets, {
@@ -829,24 +795,18 @@ if (meets) Object.assign(meets, {
   },
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
-  if (!route || moving) return; const path = route, way = legsOf(path); { const f = harshHere(); if (f) meetStorm(S, f.kin); } if (halted) { halted = ''; drawInfo(); } moving = true;
+  if (!route || moving) return; const path = route, way = legsOf(path); if (halted) { halted = ''; drawInfo(); } moving = true;
   delay = 0; keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $(phone() ? 'more' : 'close').click(); // the map shows again
-  const land = () => { moving = false; settle(); moving = true; drawBar(); }, on: Onward = { to: path.at(-1), rests };
-  for (let i = 1; i < path.length; i++) {
-    const shut = barred(path[i - 1], path[i]); if (shut) { halted = shut; break; }
-    const due = tiring() ? owed(S, legHours(path[i - 1], path[i]), BOOK) : 0;
-    if (tiring() && worn(S, BOOK)) {
-      if (rests) { if (means().where === 'land' && icy(S.q, S.r) && !icy(S.q, S.r, camped(S, BOOK).t)) { halted = `The ice here will not last ${esc(one(LONG))}, and the party has stopped.`; break; } const met = await make(camped(S, BOOK), () => on); if (gone()) return; if (met) break; } else if (BOOK.tired === 'rest') { halted = 'The party is worn out, and goes no farther without ' + esc(one(LONG)) + '.'; break; } else if (due) { land(); const said = await rollSaves(due); if (gone()) return; if (said !== 'on') { if (said) await make(camped(S, BOOK), left => left > .01 ? { long: true } : null); if (gone()) return; break; } }
-    }
-    const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
-    const line = way[i - 1], h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), tired = S.walked, set = S.t;
-    const st = tiring() ? walk(S, [h], false, BOOK) : sailed(S, h, means().where === 'water' && S.crew !== false, BOOK), slept = st.rested !== S.rested; // where nobody tires, those on land count as a crew at work
-    await pass(S.t, st.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
-    delay += h - fair; Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + BOOK.hex).toFixed(2); look(S.q, S.r); drawBar(); whereabouts();
-    const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && BOOK.storms && !BOOK.free && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '';
-    if (wary() && metOnWay(meets.checks, set, S.t)) { await meet(left ? on : null); if (gone()) return; if (storm) halted = `${storm} ${halted}`; break; } if (storm) { halted = storm; break; }
-  }
-  moving = false; settle(); drawInfo();
+  const end = await onward(path, rests, {
+    gone, checks: () => wary() ? meets.checks : null, camp: make, meet,
+    leg(i, to, h) {
+      const line = way[i - 1], tired = S.walked, slept = to.rested !== S.rested;
+      return pass(S.t, to.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
+    },
+    entered() { look(S.q, S.r); drawBar(); whereabouts(); },
+    saves(n) { moving = false; settle(); moving = true; drawBar(); return rollSaves(n); },
+  });
+  if (!end) return; ({ halted, delay } = end); moving = false; settle(); drawInfo();
 }
 function place(x: number, z: number, turn?: number) {
   const { where } = means(), air = where === 'air', over = T.sdAt(x, z) <= 0, w = !air && (where === 'water' ? over || water(...hexAt(x, z)) : over && !icy(...hexAt(x, z))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest

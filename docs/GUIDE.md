@@ -159,14 +159,14 @@ Atlas VTT and Atlas Online show flat maps only, so a generated world is one firs
 
 For those who do not like the 3D look, or whose computer is too weak for it. "Play in" stands in step 2 of making a world, and in the settings for the world that is open. "2D and 3D" is chosen at first, and worlds made before there was a choice have both.
 
-- A world in 2D only is its Atlas scene and nothing else. "2D" and "3D" are gone from the top, so is the command that switches between them, and no 3D map is ever started, not even in the background. The clock, rests, weather, fog, encounters, tokens and players online work as they always do in 2D.
+- A world in 2D only is its Atlas scene and nothing else. "2D" and "3D" are gone from the top, so is the command that switches between them, and no 3D map is ever started, not even in the background. The clock, rests, journeys, weather, fog, encounters, tokens and players online work as they always do in 2D.
 - You can change your mind at any time. The land, the journey, the parties and the notes stay as they are.
 - It needs Atlas VTT 0.25 or newer, turned on. Without it "2D only" cannot be chosen, and a world that has it already shows a page that says so in place of the map.
 - Maps of your own always have their 3D map, because their scenes are drawn from it.
 
 These are only in 3D for now, and a world in 2D only does without them:
 
-- **Travel by the clock**: the route to a hex and how long it takes, pace and means of travel, and "Go on" after an encounter stopped a journey. A token that is moved takes no time.
+- **The route to a hex**, drawn on the map before the party sets out. In 2D the token is moved first, and [its journey counted](#travel-in-2d) after that.
 - **The card of a hex**: its terrain and rules, how far it is, and the links to Watabou's towns and dungeons.
 - **Notes on hexes**: reading them on the map, and linking them or choosing a marker there. You can still write [the properties](#notes-on-hexes) into a note yourself, and its marker shows in 2D once it is set to be shown to players.
 - **The window for parties**, where they are made, changed and switched. [Their notes](#parties-as-notes) and their tokens work, and opening the scene of another party goes over to it.
@@ -207,10 +207,22 @@ Beside "2D" and "3D" the GM has the party's clock: the day, the hour and the sta
 
 - "Rest" opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
 - A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
-- Moving the token takes no time and costs no stamina. To travel by the clock, go to 3D.
-- The arrow is Undo. It takes back the last rest, wait or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
+- Moving the token takes no time and costs no stamina, unless you [have it counted](#travel-in-2d).
+- The arrow is Undo. It takes back the last rest, wait, journey or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
 - With free travel there is no stamina and nothing is met, but time can still pass.
 - Scenes of maps of your own do not have this bar. Time passes there in 3D.
+
+#### Travel in 2D
+
+Once the party's token was moved to another hex, by you or by a player, a card on the left tells you how long that journey would take, for example "5 hexes, 11 h 30 min". Players do not see it.
+
+- **Count the time** makes it a journey from the hex where the move began. It follows [the same rules](#travel-and-stamina) as in 3D, by the quickest way: terrain, roads, stamina, ice, weather and encounters count, and all of the way is explored. The time passes at once.
+- If it is too far for one day, **Count it with long rests** makes camp on the way. Without them the card asks for the saves when they are due.
+- The button with the means of travel opens the same choice as in 3D, with the pace. The time changes with it. If there is no way there by these means, the card says why.
+- A storm, an encounter or a worn out party stops the journey on its way. The token then goes back to the hex where that happened, and the fog closes again over what the party did not reach. Players may have seen that land for a moment. "Go on" on the card of an encounter takes the party the rest of the way, also when it was stopped in 3D.
+- Close the card, and the move takes no time. It also goes when the token is moved again, when the party rests or waits, with Undo, and when you go to 3D. Of several moves only the last can be counted.
+- Undo takes back a counted journey and its move in one step.
+- In free travel there is no card, for no journey takes time.
 
 ## Parties as notes
 
@@ -345,7 +357,7 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
 - To let any other time pass, the GM types the hours in the GM panel, behind the last button of the travel bar.
-- A generated world has the clock, the rests and the waits [in 2D too](#time-in-2d).
+- A generated world has the clock, the rests, the waits and the journeys [in 2D too](#time-in-2d).
 
 ## Weather
 
@@ -384,7 +396,7 @@ Everything about them is chance, and nothing looks at where the party is. A part
 - A hex takes as long as the weather over it says at the moment the party sets off into it, on foot, at sea and in the air alike. The longer hours cost stamina as any others do.
 - The time shown before a journey counts the weather **as it lies now**, and the card of the hex says how much of it that is. Nobody can know what comes, so on a longer way it may take more or less. Afterwards the card says what the weather did cost. Into the next hex the two are always the same.
 - The party takes the same way as ever, and does not go around weather.
-- With "Weather" switched off on the map, in free travel, and for a token that is moved in 2D, nothing is slowed.
+- With "Weather" switched off on the map, in free travel, and for a token that is moved in 2D without [counting the time](#travel-in-2d), nothing is slowed.
 
 ### Deep freeze and ice
 
@@ -405,7 +417,7 @@ The [Atlas scene](#in-an-atlas-vtt-scene) shows the same weather, for maps of yo
 
 - The same hexes are tinted and outlined in the same colors, on the floor below the grid and the tokens. Players see it only on hexes the party has explored, at the table and online. You see all of it.
 - A line under "2D" and "3D" tells you what is over the party, or what is coming and about when. Point at it to read what the weather does. A press goes to it on the map.
-- It moves with the party's clock, when you [rest or wait in 2D](#time-in-2d) and while you travel in 3D. Players who watch the 2D scene see it move.
+- It moves with the party's clock, when you [rest, wait](#time-in-2d) or [count a journey](#travel-in-2d) in 2D, and while you travel in 3D. Players who watch the 2D scene see it move.
 - "Moving weather in 2D", in the settings, is off at first. With it, Atlas lets its own rain, snow, sand, mist or embers move while the party stands in such weather. Atlas can only do that over the whole scene, not over a part of it. It leaves alone any weather you have set in Atlas yourself, and if you take its weather away, it stays away until other weather comes.
 - The tint is made of Atlas drawings. They are locked, they do not enter Atlas's undo, and your own drawings are left alone. A click on a tinted hex selects the tint, which does nothing, and a box to select tokens with has to begin on a hex without one. Moving the map with the right mouse button works everywhere.
 

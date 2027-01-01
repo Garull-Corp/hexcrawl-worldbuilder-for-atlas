@@ -96,8 +96,8 @@ describe('the clock on the flat map', async () => {
     const m = meets(), { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m); await map.rest(3); m.roll.mockResolvedValue({ text: 'Bears' }); await map.reroll(); expect(box.state!.met).toMatchObject({ text: 'Bears', t: 16, on: { hours: 2 } }); map.part(); expect(map.told().met).toBeNull(); expect(box.state!.met!.gone).toBe(true);
     await map.rest(5); expect(map.told().met).not.toBeNull(); map.go(far.q, far.r); expect(map.told().met).toBeNull();
   });
-  it('has nothing to go on with where an encounter stopped a journey, and keeps that for the 3D map', () => {
-    const met = { text: 'Wolves', kind: 'plains', night: false, at: [land.q, land.r], t: 15, on: { to: [far.q, far.r], rests: false } } as any, { box, journey } = kept({ ...tired, met }), map = flatMap(chart, journey, null, RULES, meets()); const { on: _, ...rest } = met; expect(map.told().met).toEqual(rest); expect(map.told().met).toBe(map.told().met); expect(box.state!.met!.on).toBeDefined(); expect(map.state().met!.on).toBeDefined();
+  it('shows an encounter that stopped a journey, with what there is to go on with', () => {
+    const met = { text: 'Wolves', kind: 'plains', night: false, at: [land.q, land.r], t: 15, on: { to: [far.q, far.r], rests: false } } as any, { journey } = kept({ ...tired, met }), map = flatMap(chart, journey, null, RULES, meets()); expect(map.told().met).toEqual(met); expect(map.told().met).toBe(map.told().met);
   });
   it('writes nothing more once the party is followed elsewhere, and is not moved while an encounter is rolled', async () => {
     const m = meets(); let say = (_: any) => {}; m.roll.mockImplementation(() => new Promise(f => { say = f; })); const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m), job = map.rest(3); expect(box.state!.t).toBe(16); expect(map.go(far.q, far.r)).toMatch(/at rest/); map.undo(); expect(box.state!.t).toBe(16);

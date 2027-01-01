@@ -1,36 +1,48 @@
 // A generated world while only its flat map is on screen. It answers whatever is asked of the 3D map (LiveMap), but from the chart and the journey alone, so that a token can be moved on the flat map,
-// by the GM or by a player online, without any 3D land in the background. Time goes by on it when the party rests or waits, with the same sums as on the 3D map; a token that is moved takes none.
+// by the GM or by a player online, without any 3D land in the background. Time goes by on it when the party rests or waits, and when the GM has the time of a move counted, all with the same sums as on the 3D map; a token that is moved takes none by itself.
 import { charted, homeOf, type Chart } from '../generator/chart';
 import { key, latticeOf } from '../generator/hex';
 import { SHUT, openIn } from '../generator/shards';
-import type { Hex } from '../generator/types';
+import type { Hex, Spot } from '../generator/types';
 import { kindOf } from '../generator/world';
 import type { LiveMap } from '../map/bridge';
 import { footing, iceOver } from '../map/omen';
+import { MET, lateTold, pairsOf, savesTold, travels } from '../map/travel';
+import type { Trip } from '../map/travel';
 import type { Front } from '../map/weather';
 import { camped, daylight, idled, longTold, spanAt, stamina, worn, type Walk } from '../map/clock';
 import { aboard, canGo, meansOf } from '../map/rules';
-import type { Rules } from '../map/rules';
+import type { Means, Rules } from '../map/rules';
 import { rest, stay } from '../party/encounters';
-import type { Encounters, Met } from '../party/encounters';
+import type { Encounters, Met, Onward } from '../party/encounters';
 import { back, setOut, stepOf } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 
-/** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with; where it stopped a journey there is nothing to go on with here. */
-export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null }
+/** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with. way: what there is to say or to ask of a journey; the same object for as long as it is the same. */
+export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; way: Way | null }
+/** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
+export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string } } | { saves: string } | { note: string };
 export interface FlatMap extends LiveMap {
   told(): Told;
   /** The party rests, or waits for so many hours. */
   rest(how: 'short' | 'long' | number): Promise<void>;
-  /** Takes back the last rest or wait, or the last time the party was moved. */
+  /** The last move becomes a journey from where it began, and takes its time. rests: with a long rest whenever the party is worn out. */
+  count(rests: boolean): Promise<void>;
+  /** By what the party made that move, and at what pace. */
+  choose(mode: string, pace: number): void;
+  /** The saves are rolled, or the party rests in place of them, or stays where it is. */
+  answer(said: 'on' | 'rest' | ''): void;
+  /** The GM is done with what way tells: the move takes no time, or the note is read. */
+  leave(): void;
+  /** Takes back the last rest, wait or journey, or the last time the party was moved. */
   undo(): void;
-  /** What the buttons of an encounter do: it is rolled anew, the rest it broke off goes on, or the GM is done with it. */
+  /** What the buttons of an encounter do: it is rolled anew, what it broke off goes on, or the GM is done with it. */
   reroll(): Promise<void>; goOn(): Promise<void>; part(): void;
   /** The party is followed elsewhere from now on: nothing is written here any more. */
   end(): void;
 }
 
-/** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait or Undo has changed the journey. fronts: the weather of such a journey at some hour, none while it is switched off. */
+/** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait, a journey or Undo has changed what is told. fronts: the weather of such a journey at some hour, none while it is switched off. */
 export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Rules, meets?: Pick<Encounters, 'checks' | 'roll'>, changed = () => {}, fronts: (S: State, t: number) => Front[] = () => []): FlatMap {
   const { neighbours } = latticeOf(chart), all = charted(chart), lies = openIn(chart), hexes = new Map<string, Hex>(all.filter(h => lies(h.q, h.r)).map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
@@ -40,30 +52,62 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   const able = () => meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water' && !S.ice).id, by = able(), other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list
   if (!S.seen?.length) look(S.q, S.r); if (!state || other) write();
 
+  // The party travels by the sums of the 3D map. T: the journey itself, or a copy of it to try a way out on.
+  const pairs = pairsOf(chart.roads.map(road => road.map((i): Spot => [all[i].q, all[i].r]))), country = (T: State) => travels({ S: T, rules, L: latticeOf(chart), hex: k => hexes.get(k), pairs, icy: (q, r, t = T.t) => water(q, r) && ice.holds(q, r, t), fronts: () => skyAt(T.t) });
+  let skied = NaN, sky: Front[] = []; const skyAt = (t: number) => { if (t !== skied) { sky = fronts({ ...view, ...S }, t); skied = t; } return sky; }, own = country(S);
+  /** The last move, until it is counted or something else happens. was: the step before it. */
+  let moved: { was: string; to: Spot; mode: string } | null = null, route: Spot[] | null = null, way: Way | null = null, asked: ((said: 'on' | 'rest' | '') => void) | null = null; const forget = () => { moved = route = way = null; };
+  // By what it went is a guess: as it travelled before, or as it does now, whichever can go all the way.
+  function offered() {
+    if (!moved || way) return; const { was, to } = moved, from = JSON.parse(was) as State;
+    const by = (mode: string) => { const then = { ...S }; back(then, from); then.mode = mode; const land = country(then); return { mode, land, path: land.findRoute(to) }; }; let best = by(moved.mode || from.mode); if (!best.path && !moved.mode && S.mode !== from.mode) best = by(S.mode);
+    const { mode, land, path } = best; moved.mode = mode; route = path; way = { offer: { means: land.means(), pace: S.pace, trip: path && land.tripOf(path), noWay: path ? '' : land.noWay(to) } };
+  }
+
   const hours = daylight(S.sky), dark = (t: number) => spanAt(t, hours).night, past: string[] = [], keep = () => past.push(JSON.stringify(stepOf(S))), wary = () => !!meets?.checks.on && !rules.free;
   const part = () => { if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; }, wrote = () => { write(); changed(); }; let busy = false, over = false;
-  const rolled = async (): Promise<Met> => { const kind = ground(), night = dark(S.t), { t } = S; return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t }; };
+  const meet = async (on: Onward | null) => { write(); const now = await rolled(); if (!over) S.met = on ? { ...now, on } : now; }, rolled = async (): Promise<Met> => { const kind = ground(), night = dark(S.t), { t } = S; return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t }; };
   async function spend(goal: Walk, long: boolean) {
-    if (busy || over) return; keep(); const { to, met, left } = stay(S, goal, wary() ? meets.checks : null, rules); part(); Object.assign(S, to);
-    if (met) { write(); busy = true; try { const now = await rolled(), on = rest(left, long); if (over) return; S.met = on ? { ...now, on } : now; } finally { busy = false; } } wrote();
+    if (busy || over) return; forget(); keep(); const { to, met, left } = stay(S, goal, wary() ? meets.checks : null, rules); part(); Object.assign(S, to);
+    if (met) { busy = true; try { await meet(rest(left, long)); if (over) return; } finally { busy = false; } } wrote();
+  }
+  /** The party goes this way, from where it is. All of it passes at once, but for the saves, which the GM has to answer. */
+  async function travel(path: Spot[], rests: boolean) {
+    busy = true; part(); const checks = () => wary() ? meets.checks : null;
+    try {
+      const end = await own.journey(path, rests, {
+        gone: () => over, checks, meet, entered: () => look(S.q, S.r),
+        async camp(goal, on) { const { to, met, left } = stay(S, goal, checks(), rules); Object.assign(S, to); if (met) await meet(on(left)); return met; },
+        saves: n => new Promise(done => { way = { saves: savesTold(S, n, rules) }; asked = said => { asked = way = null; done(said); }; wrote(); }),
+      });
+      if (!end) return; const note = [end.halted && end.halted !== MET && `<strong>${end.halted}</strong>`, lateTold(end.delay)].filter(Boolean).join(' '); way = note ? { note } : null; // what it has met has a card of its own
+    } finally { busy = false; } wrote();
   }
   const go = { short: () => spend(idled(S, rules.short, rules), false), long: () => spend(camped(S, rules), true) };
-  let from: Met | undefined, shown: Met | null = null; const card = () => { if (S.met !== from) { from = S.met; if (from?.on && 'to' in from.on) { const { on: _, ...met } = from; shown = met; } else shown = from ?? null; } return shown && !shown.gone && wary() ? shown : null; };
 
   return {
     party, at: () => [S.q, S.r], state: () => structuredClone({ ...view, ...S }), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     water,
     where(q, r) { const h = hexes.get(key(q, r)); if (!h) return ''; return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (h.t === 'water' ? 'Open water' : 'Wild lands'); },
     go(q, r) {
-      const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (busy) return 'The party is at rest. Move it again in a moment.';
-      keep(); if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); look(q, r); write(); return null;
+      const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (asked) return 'The party is worn out on its way. Say first whether it goes on.'; if (busy) return 'The party is at rest. Move it again in a moment.';
+      forget(); keep(); if (!rules.free) moved = { was: past.at(-1), to: [q, r], mode: '' }; if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); look(q, r); write(); return null;
     },
-    told: () => ({ t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: card() }),
+    told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, way }; },
     rest: how => typeof how === 'string' ? go[how]() : how > 0 ? spend(idled(S, how, rules), false) : Promise.resolve(),
-    undo() { const o = !busy && !over && past.pop(); if (!o) return; back(S, JSON.parse(o) as State); S.mode = able(); wrote(); },
+    undo() { const o = !busy && !over && past.pop(); if (!o) return; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); },
     async reroll() { const was = S.met; if (busy || over || !was) return; busy = true; try { const now = await rolled(); if (over) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; } finally { busy = false; } wrote(); },
-    async goOn() { const on = S.met?.on; if (!on || 'to' in on) return; await ('long' in on ? go.long() : spend(idled(S, on.hours, rules), false)); },
+    async goOn() { const on = S.met?.on; if (!on || busy || over) return;
+      if ('to' in on) { const path = own.findRoute(on.to); forget(); if (path) { keep(); await travel(path, on.rests); return; } way = { note: own.noWay(on.to) }; part(); wrote(); return; }
+      await ('long' in on ? go.long() : spend(idled(S, on.hours, rules), false)); },
+    async count(rests) {
+      offered(); if (!moved || !route || busy || over) return; const { was, mode } = moved, path = route; forget(); // its step is the last there is, and Undo takes back both at once
+      back(S, JSON.parse(was) as State); S.mode = mode; await travel(path, rests);
+    },
+    choose(mode, pace) { if (!moved || busy || over) return; const m = rules.means.find(m => m.id === mode); if (!m) return; moved.mode = mode; if (m.paces) S.pace = pace; if (canGo(m, hexes.get(key(S.q, S.r)).t === 'water' && !S.ice)) S.mode = mode; way = null; wrote(); },
+    answer(said) { asked?.(said); },
+    leave() { if (asked) asked(''); else if (way || moved) { forget(); changed(); } },
     part() { if (over || !S.met || S.met.gone) return; part(); wrote(); },
-    end() { over = true; },
+    end() { over = true; asked?.(''); },
   };
 }
