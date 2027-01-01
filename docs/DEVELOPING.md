@@ -81,18 +81,29 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 ## Making a world
 
 1. `src/azgaar/make.ts` has Azgaar's generator make coasts, heights, climate, rivers, peoples, realms, towns and roads. It chooses the shape of the land and tries again if most of it would be sea.
-2. `chartOf` in `src/generator/chart.ts` reads from that what every hex is. Climate decides the ground, the woods and which kinds of country there may be; the highest land becomes mountains; rivers are laid along hex edges near their course, roads from hex to hex by Azgaar's own where there are any. Dungeons are Azgaar's ruins, caves and the like, and more of our own where there are few.
+2. `chartOf` in `src/generator/chart.ts` reads from that what every hex is. Climate decides the ground, the woods and which kinds of country there may be; the highest land becomes mountains; rivers are laid along hex edges near their course, roads from hex to hex by Azgaar's own where there are any. Dungeons are Azgaar's ruins, caves and the like, and more of our own where there are few. In a smaller world some of Azgaar's are left out.
 3. The 3D map draws the sheets with the same code as every other land, and shows them [in rings](#rings) from the party outward.
 
 The chart itself is saved, so a later change to `chart.ts` or a newer Azgaar leaves worlds already made as they are.
 
 `node tools/azgaar/build.mjs` fetches Azgaar's source at the commit it names and makes `src/azgaar/generator.worker.js` again: only the part that makes worlds, without its page. The packages it stands on are in `package.json`, at the versions Azgaar uses. To take a newer version, change the commit there, run it, then `npm test`.
 
+## The size of a world
+
+A continent is 2, 3 or 4 sheets each way. Its size is part of its `Lattice`, beside the kind of its hexes, so there are six of them and no size that is switched: Obsidian can have worlds of different sizes open at once.
+
+- `latticeOf(chart or map)` gives the right one. `L.frame` has its first and last sheet, `L.onContinent` and `L.limit` tell which sheets there are, and `L.offshore` how far out a place lies. Never take a number of sheets or hexes for granted: ask `L`.
+- The large frame lies round the sheet 0,0, for the first drawn map lies there. The smaller ones begin at it.
+- Textures with a texel for every hex are `SPAN` wide, and `cornerOf(L)` in `src/map/rings.ts` says where the hex 0,0 lies in them, in the shaders too.
+- The size is saved as `size: 'small'` or `'medium'` with the chart. Where there is none it is large, so nothing saved before changes. `endingOf` puts it into the id of a world and of its kept land.
+- Azgaar is asked for 10,000 points in every size. With fewer, his shapes of land fill the whole map and there is hardly any sea. Towns, realms, cities and the limit of dungeons follow the area (`shareOf`). Weather does so by itself, for every square of the sky has the same chance.
+- `test/sizes.test.ts` holds what a large world was before there was a choice.
+
 ## Pointy and flat tops
 
 Land is grown in one frame, whose hexes have a pointy top, and everything in the generator and in the scene counts in that. A world with flat tops is the same kind of land, turned a quarter on its way out.
 
-- `latticeOf(chart or map)` in `src/generator/hex.ts` gives the `Lattice` of a world, `POINTY` or `FLATTOP`. Whatever goes from a place to a hex, or to a neighbor or a number, asks it. A function that needs one takes it first, as `L`.
+- `latticeOf(chart or map)` in `src/generator/hex.ts` gives the `Lattice` of a world. `POINTY` and `FLATTOP` are the large ones, which drawn maps use. Whatever goes from a place to a hex, or to a neighbor or a number, asks it. A function that needs one takes it first, as `L`.
 - `L.toMap(x, z)` turns a place or a direction of the land to the map, where x runs east and y south, and `L.fromMap(x, y)` turns it back. Anything that says north, or is laid out on the picture, goes through them. Nothing is mirrored.
 - With flat tops it is the even rows of the land that lie half a hex further on, not the odd ones (`odd`), and the numbers are turned too: the column is counted along the land's rows.
 - `flatOf(L)` in `src/map/bridge.ts` is where a place lies on the picture of a scene. Its first hex is flush with the corner, as in Atlas's grid, which is why the type of that grid must not change.

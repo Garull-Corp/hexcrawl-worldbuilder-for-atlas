@@ -4,13 +4,28 @@ Everything the plugin does, in detail. To begin, the [README](../README.md) is e
 
 ## Generated worlds
 
-"Generate a world" builds a continent of four by four sheets, 88 by 104 hexes, from nothing but a random number. It goes in steps, and each waits to be agreed on:
+"Generate a world" builds a continent from nothing but a random number, in [one of three sizes](#the-size-of-a-world). It goes in steps, and each waits to be agreed on:
 
-1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The last six can be gone back to.
+1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The size is chosen here too. The last six can be gone back to.
 2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops). From here you can still go back to the world.
 3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
 
 It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator/) inside the plugin; nothing is sent anywhere. Past the edge of the continent one more ring of sheets grows, which closes the land off with sea. A world that was made stays as it is, whatever a later version of the plugin would make.
+
+### The size of a world
+
+| | Hexes, with a pointy top | Miles, at 6 to a hex | Towns and villages, about | Realms, up to | Picture in 2D, in pixels |
+| --- | --- | --- | --- | --- | --- |
+| Small | 44 by 52 | 265 by 270 | 33 | 2 | 4450 by 4533 |
+| Medium | 66 by 78 | 400 by 405 | 73 | 5 | 6650 by 6784 |
+| Large | 88 by 104 | 530 by 540 | 130 | 9 | 8850 by 9036 |
+
+- Large is chosen at first. Choose another size in step 1, and a new world of that size is proposed. The map is drawn to its size, so the same world cannot be had in another one.
+- A world keeps its size. Worlds made before there was a choice are large.
+- Settlements, dungeons and weather are about as dense in each.
+- In a small or a medium world the numbers of the hexes begin at 0000 in the north-west corner. In a large one they begin further in, and those to the north and west of that are below zero.
+- A smaller world is there sooner in 3D: see [how the 3D map fills in](#how-the-3d-map-fills-in).
+- Maps of your own always make a large continent.
 
 ## Pointy and flat tops
 
@@ -18,7 +33,7 @@ The hexes of a world have a pointy top or a flat one, as with the two kinds of h
 
 - It is the same land either way: the same coasts, realms and towns at the same places, as near as the other hexes allow.
 - A world keeps the kind it was made with. To have the other one, generate a new world and choose it there.
-- With a flat top, the continent is 104 by 88 hexes instead of 88 by 104, and a column with an odd number lies half a hex lower than its neighbors. With a pointy top, a row with an odd number lies half a hex further right. The number of a hex is its column and then its row in both.
+- With a flat top the two numbers of hexes change places, so that a large continent is 104 by 88 instead of 88 by 104, and a column with an odd number lies half a hex lower than its neighbors. With a pointy top, a row with an odd number lies half a hex further right. The number of a hex is its column and then its row in both.
 - The grid of its Atlas scene has the same type, and has to keep it. If you choose another type in Atlas, the plugin puts it back and tells you so: party, fog and numbers go by the hexes on the picture.
 
 ## Your own maps
@@ -103,12 +118,12 @@ Atlas VTT and Atlas Online show flat maps only, so a generated world is one firs
 - The whole world can be reached in 2D, and no 3D map runs meanwhile. "3D" takes a few seconds, and opens near the party. The rest of the world [follows in rings](#how-the-3d-map-fills-in).
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
-- The picture is a JPEG of 8850 by 9036 pixels, about 13 MB, beside a small one in Atlas's library. It is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
+- The picture of a large world is a JPEG of 8850 by 9036 pixels, about 13 MB. That of a medium one has about 7 MB, and of a small one 3 or 4. A smaller copy lies beside it in Atlas's library. The picture is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
 - Without Atlas, a generated world opens in 3D in a tab.
 
 #### How the 3D map fills in
 
-The 3D map opens over the party, and grows from there in rings of hexes until all of the map is there, its coasts and sea too. This takes a few minutes, less on a faster computer. A bar at the top shows how far it is.
+The 3D map opens over the party, and grows from there in rings of hexes until all of the map is there, its coasts and sea too. This can take a few minutes, less on a faster computer and for [a smaller world](#the-size-of-a-world): where a large one took 120 seconds, a medium one took 83 and a small one 49. A bar at the top shows how far it is.
 
 - Each ring comes up from the table in about a second.
 - The land is made in large pieces, and a ring waits until all of it is ready. So the rings come in bursts, with a pause of some seconds between them. Where the party stands close to the edge of a piece, the first burst is small.
