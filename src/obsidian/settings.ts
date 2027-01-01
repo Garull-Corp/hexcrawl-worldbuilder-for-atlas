@@ -1,8 +1,8 @@
 // The plugin's page in Obsidian's settings: the game system, the world, the size of its hexes and the rules it is travelled by.
 import { AbstractInputSuggest, Notice, PluginSettingTab, Setting, normalizePath, requireApiVersion } from 'obsidian';
 import type { DropdownComponent, SettingDefinitionRender } from 'obsidian';
-import { BOUNDS, LANDS, LINES, LONGEST, PACES, PER, SKIES, SYSTEMS, UNIT, WORDS, inUnit, many, mid, one, rightWord, systemOf } from '../map/rules';
-import type { Best, LandKind, Rules, System, Unit } from '../map/rules';
+import { BOUNDS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, UNIT, WHERE, WORDS, distance, inUnit, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
+import type { Best, LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
 import type { Ground } from '../party/encounters';
 import type { Offer, VaultEncounters } from './encounters';
@@ -13,7 +13,9 @@ import { DRAWN, nameOf } from './world';
 
 type Numbers = keyof typeof BOUNDS;
 type Switches = 'terrain' | 'storms' | 'lines' | 'effects';
-const LONG = ['hex', 'slow', 'normal', 'fast', 'ship']; // the numbers that are distances
+const SHARES = ['slower', 'faster']; // the numbers that are shown in hundredths
+/** A number in a field. per: how many of what is shown make one of what is kept. */
+interface Figure { name: string; unit: string; per: number; reach: readonly [number, number]; get: () => number; set: (v: number) => void }
 const PACE: Record<string, string> = { 2: 'Fast', 1: 'Normal', 0: 'Slow', half: 'Half speed' };
 
 /** Offers the vault's tables and Atlas's folders of encounters while a link is typed. */
@@ -36,12 +38,14 @@ export class HexcrawlSettings extends PluginSettingTab {
   private changed = false; private system: DropdownComponent | null = null; private open = new Set<string>();
   /** Takes in the folders that were typed. */
   private typed: (() => void)[] = []; private leave = () => { const all = this.typed; this.typed = []; all.forEach(f => f()); };
+  /** Tells again what each means of travel comes to at the other paces. */
+  private reckon = () => {};
   constructor(private plugin: HexcrawlPlugin) { super(plugin.app, plugin); }
 
   /** A map on screen begins again only when the GM is done here. */
-  hide() { this.leave(); if (this.changed) { this.changed = false; this.plugin.restart(); } super.hide(); }
+  hide() { this.leave(); if (this.changed) { this.changed = false; this.plugin.settled(); } super.hide(); }
 
-  private touched() { this.changed = true; this.plugin.save(); this.system?.setValue(systemOf(this.plugin.rules)); }
+  private touched() { this.changed = true; this.plugin.save(); this.system?.setValue(systemOf(this.plugin.rules)); this.reckon(); }
   private set<K extends keyof Rules>(k: K, v: Rules[K]) { this.plugin.rules[k] = v; this.touched(); }
   /** Another game system. The GM's own rules are put aside, and Custom brings them back. */
   private pick(to: System | 'custom') {
@@ -51,14 +55,16 @@ export class HexcrawlSettings extends PluginSettingTab {
     this.touched(); this.refresh();
   }
 
+  /** A field for a number. It is taken as it is typed, once it can be, and put back when it cannot. */
+  private figure(el: HTMLInputElement, { name, unit, per, reach: [least, most], get, set }: Figure) {
+    const shown = (v: number) => String(+(v * per).toFixed(2)), value = () => el.valueAsNumber / per, right = () => value() >= least && value() <= most; el.type = 'number'; el.step = 'any'; el.ariaLabel = `${name}, ${unit}`; el.addClass('hexcrawl-number');
+    el.value = shown(get()); el.oninput = () => { if (right()) set(value()); };
+    el.onblur = () => { if (right()) return; new Notice(`${name}: a number from ${shown(least)} to ${shown(most)}.`); el.value = shown(get()); };
+    el.insertAdjacentElement('afterend', createSpan({ text: unit, cls: 'hexcrawl-unit' }));
+  }
   private number(name: string, k: Numbers, desc: string, unit: string) {
-    const { rules } = this.plugin, far = LONG.includes(k), u: Unit = far ? this.plugin.unit : 'mi', [least, most] = BOUNDS[k], show = () => String(inUnit(u, rules[k], 2)); if (far) unit = UNIT[u];
-    return row(name, desc, s => s.addText(t => {
-      const el = t.inputEl, value = () => el.valueAsNumber / PER[u], right = () => value() >= least && value() <= most; el.type = 'number'; el.step = 'any'; el.ariaLabel = `${name}, ${unit}`; el.addClass('hexcrawl-number');
-      t.setValue(show()); el.oninput = () => { if (right()) this.set(k, value()); };
-      el.onblur = () => { if (right()) return; new Notice(`${name}: a number from ${inUnit(u, least, 2)} to ${inUnit(u, most, 2)}.`); t.setValue(show()); };
-      el.insertAdjacentElement('afterend', createSpan({ text: unit, cls: 'hexcrawl-unit' }));
-    }));
+    const { rules, unit: u } = this.plugin, far = k === 'hex', per = far ? PER[u] : SHARES.includes(k) ? 100 : 1;
+    return row(name, desc, s => s.addText(t => this.figure(t.inputEl, { name, unit: far ? UNIT[u] : unit, per, reach: BOUNDS[k], get: () => rules[k], set: v => this.set(k, v) })));
   }
   private toggle(name: string, k: Switches, desc: string) { return row(name, desc, s => s.addToggle(t => t.setValue(this.plugin.rules[k]).onChange(v => { this.set(k, v); this.refresh(); }))); }
   /** A word that sentences are made with. */
@@ -81,12 +87,31 @@ export class HexcrawlSettings extends PluginSettingTab {
   /** A part of the page that opens, and stays open while the page is drawn anew. */
   private fold({ settingEl }: Setting, title: string) { settingEl.empty(); settingEl.addClass('hexcrawl-table'); const el = settingEl.createEl('details', { cls: 'hexcrawl-fold' }); el.open = this.open.has(title); el.ontoggle = () => { if (el.open) this.open.add(title); else this.open.delete(title); }; el.createEl('summary', { text: title }); return el; }
 
+  /** The means of travel, one under the other, each with what it comes to at Slow and Fast. */
+  private means(s: Setting) {
+    s.settingEl.querySelector('.hexcrawl-means')?.remove(); // Obsidian draws a row anew in the same element
+    const { rules, unit } = this.plugin, { means } = rules, table = s.settingEl.createDiv({ cls: 'hexcrawl-means' }), told: (() => void)[] = []; s.settingEl.addClass('hexcrawl-table');
+    const line = (m: Means) => {
+      const box = table.createDiv({ cls: 'hexcrawl-by' }), name = (box.role = 'group', box.ariaLabel = m.name, box.createEl('input', { type: 'text', value: m.name })), part = (cls = '') => box.createDiv({ cls: `hexcrawl-bit ${cls}` });
+      name.ariaLabel = 'Name of a means of travel'; name.maxLength = LONGEST.word; name.oninput = () => { if (rightWord(name.value)) { m.name = name.value.trim(); this.touched(); } }; name.onblur = () => { if (!rightWord(name.value)) { new Notice('A means of travel needs a name.'); name.value = m.name; } };
+      const speed = part(); this.figure(speed.createEl('input'), { name: 'Distance', unit: `${UNIT[unit]} in`, per: PER[unit], reach: SPEED.miles, get: () => m.miles, set: v => { m.miles = v; this.touched(); } });
+      this.figure(speed.createEl('input'), { name: 'Time', unit: 'hours', per: 1, reach: SPEED.hours, get: () => m.hours, set: v => { m.hours = v; this.touched(); } });
+      const where = part().createEl('select', { cls: 'dropdown' }); where.ariaLabel = 'Goes over'; for (const [value, text] of Object.entries(WHERE)) where.createEl('option', { value, text }); where.value = m.where; where.onchange = () => { m.where = where.value as Where; this.touched(); };
+      const label = part().createEl('label'), paces = label.createEl('input', { type: 'checkbox' }); label.appendText('Slow and Fast'); paces.checked = m.paces; paces.onchange = () => { m.paces = paces.checked; this.touched(); };
+      const off = part('is-last').createEl('button', { text: 'Remove' }); off.ariaLabel = `Remove ${m.name}`; off.disabled = means.length < 2; off.onclick = () => { means.splice(means.indexOf(m), 1); this.touched(); this.refresh(); };
+      const note = box.createDiv({ cls: 'hexcrawl-worked' }), at = (pace: number) => distance(unit, milesAt(rules, m, pace));
+      told.push(() => note.setText(m.paces ? `In the same time: Slow ${at(0)}, Fast ${at(2)}.` : 'One speed.' + (overland(m) ? ' Terrain and roads still change it.' : '')));
+    };
+    means.forEach(line); this.reckon = () => told.forEach(f => f()); this.reckon();
+    const more = table.createEl('button', { text: 'Add a means of travel' }); more.disabled = means.length >= MOST;
+    more.onclick = () => { let id = ''; do id = Math.random().toString(36).slice(2, 10); while (!id || means.some(m => m.id === id)); means.push({ id, name: 'New means of travel', miles: 24, hours: 8, where: 'land', paces: true }); this.touched(); this.refresh(); };
+  }
   private lands(s: Setting) {
     const { lands, lines } = this.plugin.rules, table = this.fold(s, 'Terrain table').createDiv({ cls: 'hexcrawl-lands' }); table.toggleClass('is-short', !lines); const heads = Object.entries(lines ? LINES : {}) as [keyof typeof LINES, string][];
     for (const text of ['Terrain', 'Best pace', ...heads.map(h => h[1])]) table.createEl('b', { text });
     for (const [k, name] of Object.entries(LANDS) as [LandKind, string][]) {
       const land = lands[k]; table.createSpan({ text: name });
-      if (k === 'water') table.createSpan({ text: 'By ship', cls: 'hexcrawl-none' }); else if (k === 'lava') table.createSpan({ text: 'Only flying', cls: 'hexcrawl-none' });
+      if (k === 'water') table.createSpan({ text: 'By water or air', cls: 'hexcrawl-none' }); else if (k === 'lava') table.createSpan({ text: 'Only by air', cls: 'hexcrawl-none' });
       else { const el = table.createEl('select', { cls: 'dropdown' }); el.ariaLabel = `${name}, best pace`; for (const p of PACES) el.createEl('option', { value: String(p), text: PACE[p] }); el.value = String(land.pace); el.onchange = () => { land.pace = PACES.find(p => String(p) === el.value); this.touched(); }; }
       for (const [line, head] of heads) { const el = table.createEl('input', { type: 'text', value: land[line] }); el.ariaLabel = `${name}, ${head}`; el.maxLength = LONGEST.text; el.oninput = () => { land[line] = el.value.trim(); this.touched(); }; }
     }
@@ -156,16 +181,15 @@ export class HexcrawlSettings extends PluginSettingTab {
     all.push(row('Way of travelling', rules.free ? 'The party goes straight to any charted hex, over land, water and mountains alike. No time goes by and nobody tires. Rests and waiting still move the clock.' : 'Distance, pace, terrain and roads decide how long a journey takes.',
       s => s.addDropdown(d => d.addOption('rules', 'By the rules').addOption('free', 'Free travel').setValue(rules.free ? 'free' : 'rules').onChange(v => { this.set('free', v === 'free'); this.refresh(); }))));
     if (!rules.free) {
-      all.push(this.number('Slow pace', 'slow', 'On foot, in a day of travel.', '')); all.push(this.number('Normal pace', 'normal', 'On foot, in a day of travel.', '')); all.push(this.number('Fast pace', 'fast', 'On foot, in a day of travel.', ''));
-      all.push(this.number('By ship', 'ship', 'In a day and a night of sailing.', '')); all.push(this.number('Flying', 'fly', 'How many times as fast as on foot at the same pace.', 'times'));
-      all.push(this.number('A day of travel', 'day', rules.tired === 'never' ? 'The paces above are for so many hours.' : 'After so many hours the party is worn out. The paces above are for the same hours.', 'hours'));
+      all.push(row('Means of travel', 'What the party can choose from on the map. For each, how far it goes in how many hours at Normal pace, and over what. Without “Slow and Fast” it has one speed. What goes by water alone carries the party, and costs no stamina.', s => this.means(s)));
+      all.push(this.number('Slow pace', 'slower', 'Of the Normal speed, whatever the party travels by.', '%')); all.push(this.number('Fast pace', 'faster', 'Of the Normal speed, whatever the party travels by.', '%'));
       all.push(this.toggle('Storms stop the party', 'storms', 'A journey stops when a storm reaches the party, so that you can ask what they do.'));
     }
 
     all = part('Terrain');
     if (!rules.free) {
       all.push(this.toggle('Terrain slows the party', 'terrain', 'Each terrain has a best pace, or halves the speed at any pace. Where Fast is the best over arctic land, it takes skis or similar, which you switch on in the GM panel.'));
-      all.push(row('Roads', { fast: 'On a road the party walks at Fast pace, whatever is chosen, and at Normal pace where the terrain allows no more than Slow.', clear: 'On a road the terrain does not slow the party. It walks at the pace that is chosen.', none: 'A road is no help.' }[rules.roads],
+      all.push(row('Roads', { fast: 'On a road the party goes at Fast pace, whatever is chosen, and at Normal pace where the terrain allows no more than Slow.', clear: 'On a road the terrain does not slow the party. It goes at the pace that is chosen.', none: 'A road is no help.' }[rules.roads],
       s => s.addDropdown(d => d.addOption('fast', 'Faster').addOption('clear', 'As open ground').addOption('none', 'No help').setValue(rules.roads).onChange(v => { this.set('roads', v as Rules['roads']); this.refresh(); }))));
     }
     all.push(this.toggle('Rules on the hex card', 'lines', 'For each terrain, what it takes to find the way, food and hidden things, and how far off others are met. Write them in the table below as they should read. A field left empty is not shown.'));
@@ -178,6 +202,7 @@ export class HexcrawlSettings extends PluginSettingTab {
       all = part('Worn out');
       all.push(row('When the party is worn out', { saves: 'For each further hour, every player rolls the check below.', rest: `It goes no farther until it has taken ${one(mid(rules.longName))}.`, never: 'The party never tires, and has no stamina bar.' }[rules.tired],
       s => s.addDropdown(d => d.addOption('saves', 'A check each hour').addOption('rest', 'It must rest').addOption('never', 'Never tires').setValue(rules.tired).onChange(v => { this.set('tired', v as Rules['tired']); this.refresh(); }))));
+      if (rules.tired !== 'never') all.push(this.number('Worn out after', 'day', 'So many hours of travel. It changes no speed.', 'hours'));
       if (rules.tired === 'saves') {
         all.push(this.word('Check', 'check', 'What every player rolls, such as “Constitution save”.')); all.push(this.word('Its number is called', 'target', 'Such as “DC”.')); all.push(this.number('First number', 'dc', 'For the first further hour.', ''));
         all.push(this.number('Added each time', 'step', `With each further check, until the next ${mid(rules.longName)}.`, '')); all.push(this.word('A failure costs', 'toll', 'Such as “1 level of Exhaustion”.'));

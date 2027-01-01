@@ -16,7 +16,7 @@
 .hexcrawl :is(input,input:focus){height:auto;box-shadow:none;transition:none}
 .hexcrawl input:is([type=checkbox],[type=radio]){appearance:auto;width:auto;height:auto;margin:3px;border:0;background:none;accent-color:auto}
 .hexcrawl input:is([type=checkbox],[type=radio])::after{content:none}
-.hexcrawl #pen select{appearance:auto;background-image:none;box-shadow:none}
+.hexcrawl :is(#mode,#pen select){appearance:auto;background-image:none;box-shadow:none}
 .hexcrawl #pen [type=range]{appearance:auto;background:none}
 
 /* What a note holds is drawn by Obsidian, in the colors of its theme. On the map's paper it takes those of the map. */
@@ -59,6 +59,15 @@
 .setting-item.hexcrawl-table{display:block}
 .hexcrawl-fold{padding:0}
 .hexcrawl-fold>summary{padding:8px 0;color:var(--text-muted);cursor:var(--cursor-link,pointer)}
+.hexcrawl-means{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:12px}
+.hexcrawl-by{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--background-modifier-border);border-radius:var(--radius-m,8px);font-size:var(--font-ui-small)}
+.hexcrawl-by>input{flex:1 1 180px;min-width:0}
+.hexcrawl-bit{display:flex;align-items:center;gap:6px}
+.hexcrawl-bit.is-last{margin-left:auto}
+.hexcrawl-bit .hexcrawl-number{width:70px}
+.hexcrawl-bit .hexcrawl-unit{min-width:0}
+.hexcrawl-bit label{display:flex;align-items:center;gap:4px}
+.hexcrawl-worked{flex-basis:100%;color:var(--text-muted)}
 .hexcrawl-lands{display:grid;grid-template-columns:minmax(5.5em,auto) auto repeat(4,minmax(0,1fr));align-items:center;gap:6px 8px;font-size:var(--font-ui-small)}
 .hexcrawl-lands.is-short{grid-template-columns:minmax(5.5em,auto) auto 1fr}
 .hexcrawl-lands.is-short>:nth-child(2n){grid-column:2/-1;justify-self:start}

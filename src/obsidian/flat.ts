@@ -4,21 +4,24 @@ import { charted, homeOf, type Chart } from '../generator/chart';
 import { key, neighbours } from '../generator/hex';
 import type { Hex } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
-import { aboard, setOut } from '../party/journey';
+import { aboard, meansOf } from '../map/rules';
+import type { Rules } from '../map/rules';
+import { setOut } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 
-/** free: the party travels by no rules. */
-export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], free: boolean): LiveMap {
+/** rules: whether the party travels by any, and by what means. */
+export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Pick<Rules, 'free' | 'means'>): LiveMap {
   const all = charted(chart), hexes = new Map<string, Hex>(all.map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
   const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).map(n => key(...n))])]; };
-  if (!S.seen?.length) look(S.q, S.r); if (!state) write();
+  const by = meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water').id, other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list
+  if (!S.seen?.length) look(S.q, S.r); if (!state || other) write();
   return {
     party, at: () => [S.q, S.r], state: () => structuredClone(S), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     where(q, r) { const h = hexes.get(key(q, r)); return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (!h ? '' : h.t === 'water' ? 'Open water' : 'Wild lands'); },
     go(q, r) {
       const h = hexes.get(key(q, r)); if (!h) return 'There is no land there.'; if (q === S.q && r === S.r) return null;
-      if (!free) S.mode = aboard(S.mode, h.t === 'water'); if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; Object.assign(S, { q, r }); look(q, r); write(); return null;
+      if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water'); if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; Object.assign(S, { q, r }); look(q, r); write(); return null;
     },
   };
 }

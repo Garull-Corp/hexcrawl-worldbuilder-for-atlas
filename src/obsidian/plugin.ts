@@ -150,6 +150,8 @@ export default class HexcrawlPlugin extends Plugin {
   }
   /** Goes over to one of the worlds there are. */
   choose(id: string) { const w = id === DRAWN ? this.drawn : this.generated(id); if (w) this.turn(w); }
+  /** The GM is done with the settings. The notes of the parties name what they travel by. */
+  settled() { this.restart(); this.notes.measured(); }
   /** Whatever is on screen begins again, with the world and the rules as they are now. */
   restart() { for (const { view } of this.app.workspace.getLeavesOfType(VIEW)) if (view instanceof HexcrawlView && !view.making) view.mount(); this.atlas.again(); }
 

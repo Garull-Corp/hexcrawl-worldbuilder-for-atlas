@@ -11,18 +11,26 @@ export const LINES = { navigation: 'Navigation', foraging: 'Foraging', searching
 export const SKIES = ['Storm', 'Blizzard', 'Sandstorm', 'Rain', 'Snow', 'Blowing dust', 'Fog', 'Firestorm'] as const;
 export type Sky = typeof SKIES[number];
 
+/** Over what a means of travel can go. Whoever goes by air crosses everything. */
+export const WHERE = { land: 'Land', water: 'Water', both: 'Land and water', air: 'Air' } as const;
+export type Where = keyof typeof WHERE;
+/** A means of travel: so many miles in so many hours at Normal pace, over all it can cross. paces: whether the party can choose Slow or Fast. id: what a journey keeps of it, so that it can be renamed. */
+export interface Means { id: string; name: string; miles: number; hours: number; where: Where; paces: boolean }
+
 export interface Rules {
   /** From one hex to the next, in miles. Whatever the GM reads, every distance is kept in miles. */
   hex: number;
   /** Any charted hex can be reached, over land, water and mountains alike, and no time goes by. Most of the rest then counts for nothing. */
   free: boolean;
-  /** Miles in a day of travel at each pace, and in a day and a night by ship. fly: how many times as fast as on foot. */
-  slow: number; normal: number; fast: number; ship: number; fly: number;
+  /** What a party can travel by, one at least. */
+  means: Means[];
+  /** How many times as fast as Normal the other two paces are, whatever the party travels by. */
+  slower: number; faster: number;
   /** Mountains, woods and so on slow the party, each as its row in lands says. */
   terrain: boolean;
-  /** On a road the party walks as if the pace were set to Fast; or at the pace that is set, whatever the terrain; or a road is no help. */
+  /** On a road the party goes as if the pace were set to Fast; or at the pace that is set, whatever the terrain; or a road is no help. */
   roads: 'fast' | 'clear' | 'none';
-  /** Hours in a day of travel: after so many the party is worn out. */
+  /** After so many hours of travel the party is worn out. No speed depends on it. */
   day: number;
   /** What happens then: a check for each further hour, no step further without a long rest, or nothing, for nobody tires. */
   tired: 'saves' | 'rest' | 'never';
@@ -46,7 +54,9 @@ const ground = (pace: Best, navigation: number, foraging: number, searching: num
 const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Lightly obscured, disadvantage on Perception checks that rely on sight', FOG = 'Heavily obscured: hard to see more than a few steps ahead.', EMBERS = 'Embers set dry things alight.';
 /** The 2024 rules. The book has one row for forests, and none for molten rock. */
 export const RULES: Rules = {
-  hex: 6, free: false, slow: 18, normal: 24, fast: 30, ship: 48, fly: 1, terrain: true, roads: 'fast', day: 8, tired: 'saves', check: 'Constitution save', target: 'DC', dc: 11, step: 1, toll: '1 level of Exhaustion',
+  hex: 6, free: false,
+  means: [{ id: 'foot', name: 'On foot', miles: 24, hours: 8, where: 'land', paces: true }, { id: 'ship', name: 'By ship', miles: 48, hours: 24, where: 'water', paces: false }, { id: 'fly', name: 'Flying', miles: 24, hours: 8, where: 'air', paces: true }], slower: .75, faster: 1.25,
+  terrain: true, roads: 'fast', day: 8, tired: 'saves', check: 'Constitution save', target: 'DC', dc: 11, step: 1, toll: '1 level of Exhaustion',
   shortName: 'Short rest', short: 1, longName: 'Long rest', long: 8, gap: 16, storms: true, lines: true,
   lands: {
     plains: ground(2, 5, 15, 15, '6d6'), arctic: ground(2, 10, 20, 10, '6d6'), desert: ground(1, 10, 20, 10, '6d6'), 'forest-light': ground(1, 15, 10, 15, '2d8'), 'forest-dark': ground(1, 15, 10, 15, '2d8'), 'forest-dead': ground(1, 15, 10, 15, '2d8'),
@@ -74,10 +84,12 @@ export const SYSTEMS = { dnd2024: { name: 'D&D 2024', rules: RULES }, dnd2014: {
 export type System = keyof typeof SYSTEMS;
 /** Which game system these are the rules of. With a single thing changed they are the GM's own. */
 export const systemOf = (r: Rules): System | 'custom' => (Object.keys(SYSTEMS) as System[]).find(s => alike(r, SYSTEMS[s].rules)) ?? 'custom';
-const alike = (a: unknown, b: unknown): boolean => a && b && typeof a === 'object' && typeof b === 'object' ? Object.keys(b).every(k => alike((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) : a === b;
+const alike = (a: unknown, b: unknown): boolean => a && b && typeof a === 'object' && typeof b === 'object' ? !(Array.isArray(a) && a.length !== (b as unknown[]).length) && Object.keys(b).every(k => alike((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) : a === b;
 
 /** The least and the most that each number may be. */
-export const BOUNDS = { hex: [.1, 100], slow: [1, 1000], normal: [1, 1000], fast: [1, 1000], ship: [1, 5000], fly: [.1, 50], day: [1, 24], dc: [1, 30], step: [0, 10], short: [.1, 168], long: [.5, 720], gap: [0, 720] } as const;
+export const BOUNDS = { hex: [.1, 100], slower: [.001, 1000], faster: [.001, 1000], day: [1, 24], dc: [1, 30], step: [0, 10], short: [.1, 168], long: [.5, 720], gap: [0, 720] } as const;
+/** The same for the speed of a means of travel. MOST: so many of them. */
+export const SPEED = { miles: [.1, 50_000], hours: [.1, 720] } as const, MOST = 50;
 const CHOICES: Partial<Record<keyof Rules, readonly string[]>> = { tired: ['saves', 'rest', 'never'], roads: ['fast', 'clear', 'none'] };
 export const PACES: readonly Best[] = [2, 1, 0, 'half'];
 /** The words that sentences are made with, so none may be missing. LONGEST: so many letters, and so many for any other text. */
@@ -86,10 +98,28 @@ export const rightWord = (v: unknown): v is string => typeof v === 'string' && !
 const rightText = (v: unknown): v is string => typeof v === 'string' && v.length <= LONGEST.text;
 const part = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
 
+const within = (v: unknown, [least, most]: readonly [number, number]): v is number => typeof v === 'number' && v >= least && v <= most;
+/** A list of means of travel without what makes no sense in it: each is kept as it is or not at all, and none twice. */
+function meansIn(list: unknown): Means[] {
+  const out: Means[] = []; if (!Array.isArray(list)) return out;
+  for (const v of list) {
+    const { id, name, miles, hours, where, paces } = part(v); if (out.length === MOST || !rightWord(id) || out.some(m => m.id === id) || !rightWord(name) || !within(miles, SPEED.miles) || !within(hours, SPEED.hours) || typeof where !== 'string' || !Object.hasOwn(WHERE, where) || typeof paces !== 'boolean') continue;
+    out.push({ id, name: name.trim(), miles, hours, where: where as Where, paces });
+  }
+  return out;
+}
+/** Saved while there were three ways to travel and no list: miles on foot at each pace in a day of travel, those by ship in a day and a night, and flying so many times as fast as on foot. */
+function listed(from: Record<string, unknown>) {
+  const was = (k: string, usual: number, least: number, most: number) => { const v = from[k]; return within(v, [least, most]) ? v : usual; }, normal = was('normal', 24, 1, 1000), hours = was('day', 8, 1, 24), [foot, ship, fly] = structuredClone(RULES.means);
+  from.means = [{ ...foot, miles: normal, hours }, { ...ship, miles: was('ship', 48, 1, 5000) }, { ...fly, miles: normal * was('fly', 1, .1, 50), hours }];
+  from.slower = was('slow', 18, 1, 1000) / normal; from.faster = was('fast', 30, 1, 1000) / normal;
+}
+
 /** The rules as they were saved, with whatever is missing or makes no sense as it is in the 2024 book. */
 export function rulesOf(saved: unknown): Rules {
   const from = { ...part(saved) }, out = structuredClone(RULES) as unknown as Record<string, unknown>, { lands, skies } = out as unknown as Rules;
   if (typeof from.roads === 'boolean') from.roads = from.roads ? 'fast' : 'none'; if (from.daily === false) from.gap ??= 0; // saved before there were game systems
+  if (!('means' in from)) listed(from); const means = meansIn(from.means); if (means.length) out.means = means;
   for (const k in RULES) {
     const v = from[k]; if (typeof v !== typeof out[k] || typeof v === 'object') continue; const b = BOUNDS[k as keyof typeof BOUNDS], some = CHOICES[k as keyof Rules];
     if (b ? (v as number) >= b[0] && (v as number) <= b[1] : some ? some.includes(v as string) : (WORDS as readonly string[]).includes(k) ? rightWord(v) : typeof v === 'boolean' || rightText(v)) out[k] = v;
@@ -100,14 +130,33 @@ export function rulesOf(saved: unknown): Rules {
 }
 
 /* ---------- how long it takes ---------- */
-/** Hours from one hex to the next: on foot at a pace from 0, slow, to 2, fast; and by ship. */
-export const paceHours = (r: Rules, pace: number) => r.hex * r.day / [r.slow, r.normal, r.fast][pace], shipHours = (r: Rules) => r.hex * 24 / r.ship;
+type Speed = Pick<Means, 'miles' | 'hours'>;
+/** Miles in the hours of its speed, at a pace from 0, slow, to 2, fast. */
+export const milesAt = (r: Pick<Rules, 'slower' | 'faster'>, m: Speed, pace: number) => m.miles * [r.slower, 1, r.faster][pace];
+/** Hours from one hex to the next at such a pace. */
+export const paceHours = (r: Rules, m: Speed, pace: number) => r.hex * m.hours / milesAt(r, m, pace);
 /** The best pace over a terrain, given its own. Over snow that asks for skis or the like: without them it is Normal at most. */
 export const bestPace = (own: Best, snow: boolean, skis: boolean): Best => snow && !skis && own === 2 ? 1 : own;
-/** The pace on foot into a hex whose terrain allows this best one. A road that is fast is walked as if the pace were set to Fast, whatever it is set to, and takes one step off the terrain: only where that allows no more than Slow is it Normal. */
+/** The pace over land into a hex whose terrain allows this best one. A road that is fast is travelled as if the pace were set to Fast, whatever it is set to, and takes one step off the terrain: only where that allows no more than Slow is it Normal. */
 export const paceOver = (r: Rules, pace: number, best: Best, road: boolean) => { const most = r.terrain && best !== 'half' ? best : 2; return road && r.roads === 'fast' ? Math.min(most + 1, 2) : road && r.roads === 'clear' ? pace : Math.min(pace, most); };
-/** Hours on foot into such a hex. Terrain that halves the speed does so only off the road, unless a road is no help. */
-export const footHours = (r: Rules, pace: number, best: Best, road: boolean) => paceHours(r, paceOver(r, pace, best, road)) * (r.terrain && best === 'half' && !(road && r.roads !== 'none') ? 2 : 1);
+/** Hours over land into such a hex. Terrain that halves the speed does so only off the road, unless a road is no help. */
+export const footHours = (r: Rules, m: Speed, pace: number, best: Best, road: boolean) => paceHours(r, m, paceOver(r, pace, best, road)) * (r.terrain && best === 'half' && !(road && r.roads !== 'none') ? 2 : 1);
+/** Whether it can be here: on open water, or on land. */
+export const canGo = (m: Means, wet: boolean) => m.where === 'air' || m.where === 'both' || m.where === (wet ? 'water' : 'land');
+/** Whether the ground counts: terrain, and roads. */
+export const overland = (m: Means) => m.where === 'land' || m.where === 'both';
+/** Of the means of travel the one with this id, or while there is none such, the first that can be here. */
+export const meansOf = (r: Pick<Rules, 'means'>, id: string, wet: boolean) => r.means.find(m => m.id === id) ?? r.means.find(m => canGo(m, wet)) ?? r.means[0];
+/** By what a party goes on that is set down here, and did not travel here: as before where that can be, or else by the first that can. */
+export const aboard = (r: Pick<Rules, 'means'>, id: string, wet: boolean) => { const m = meansOf(r, id, wet); return (canGo(m, wet) ? m : r.means.find(m => canGo(m, wet)) ?? m).id; };
+/** The hex ahead: open water, molten rock, its best pace, and whether a road leads there. */
+export interface Ahead { wet: boolean; molten: boolean; best: Best; road: boolean }
+/** Hours into the next hex, at the pace that was chosen, from open water or from land. Infinity: no way there. A single speed is the Normal one. */
+export function hoursInto(r: Rules, m: Means, chosen: number, wet: boolean, to: Ahead) {
+  if (r.free) return 0; const pace = m.paces ? chosen : 1; if (m.where === 'air') return paceHours(r, m, pace); if (to.molten) return Infinity;
+  if (m.where === 'water') return wet || to.wet ? paceHours(r, m, pace) : Infinity; // it lands at the shore
+  return !to.wet ? footHours(r, m, pace, to.best, to.road) : m.where === 'both' ? paceHours(r, m, pace) : Infinity;
+}
 /** So many hexes, in miles. */
 export const miles = (r: Rules, hexes: number) => +(hexes * r.hex).toFixed(1);
 

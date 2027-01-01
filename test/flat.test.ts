@@ -7,7 +7,8 @@ import { FLAT } from '../src/map/bridge';
 import { flatMap } from '../src/obsidian/flat';
 import { fogFor, fogOver, strips } from '../src/obsidian/fog';
 import type { Fog } from '../src/obsidian/fog';
-import { aboard, setOut } from '../src/party/journey';
+import { RULES } from '../src/map/rules';
+import { setOut } from '../src/party/journey';
 import type { State } from '../src/party/journey';
 
 vi.setConfig({ testTimeout: 60_000 }); // a whole world takes a second or two, and longer on a busy computer
@@ -29,20 +30,21 @@ describe('fog', () => {
   });
 });
 
-it('goes aboard on water and ashore on land, and flies over both', () => { expect([aboard('foot', true), aboard('ship', true), aboard('ship', false), aboard('foot', false), aboard('fly', true), aboard('fly', false)]).toEqual(['ship', 'ship', 'foot', 'foot', 'fly', 'fly']); });
-
 describe('the party on the flat map', async () => {
   const { chart } = await makeWorld('1'), hexes = charted(chart), sea = hexes.find(h => h.t === 'water')!, land = hexes.findLast(h => h.t !== 'water')!;
   const kept = (state: State | null) => { const box = { state, view: {} as any }; return { box, journey: { read: () => structuredClone(box), write: (s: any) => { box.state = structuredClone(s); } } }; };
-  it('sets out from home, and what lies around it is explored', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, false); expect(map.at()).toEqual(homeOf(chart)); expect(new Set(box.state!.seen)).toEqual(new Set(around(...homeOf(chart)))); });
+  it('sets out from home, and what lies around it is explored', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, RULES); expect(map.at()).toEqual(homeOf(chart)); expect(new Set(box.state!.seen)).toEqual(new Set(around(...homeOf(chart)))); });
   it('goes on from where it was, and that is written down', () => {
-    const { box, journey } = kept({ ...setOut([land.q, land.r]), t: 90, miles: 40 }), map = flatMap(chart, journey, { id: 'g', name: 'Gulls' }, false); expect(map.at()).toEqual([land.q, land.r]); expect(map.party?.name).toBe('Gulls');
+    const { box, journey } = kept({ ...setOut([land.q, land.r]), t: 90, miles: 40 }), map = flatMap(chart, journey, { id: 'g', name: 'Gulls' }, RULES); expect(map.at()).toEqual([land.q, land.r]); expect(map.party?.name).toBe('Gulls');
     expect(map.go(sea.q, sea.r)).toBeNull(); expect(box.state).toMatchObject({ q: sea.q, r: sea.r, mode: 'ship', t: 90, miles: 40 }); expect(box.state!.seen).toEqual(expect.arrayContaining(around(sea.q, sea.r)));
     expect(map.go(land.q, land.r)).toBeNull(); expect(box.state!.mode).toBe('foot');
   });
   it('reaches every hex of the world, and none beyond it', () => {
-    const { box, journey } = kept(null), map = flatMap(chart, journey, null, false); for (const h of [hexes[0], hexes.at(-1)!]) expect(map.go(h.q, h.r)).toBeNull(); const was = box.state; expect(map.go(500, 500)).toMatch(/no land/); expect(box.state).toEqual(was);
+    const { box, journey } = kept(null), map = flatMap(chart, journey, null, RULES); for (const h of [hexes[0], hexes.at(-1)!]) expect(map.go(h.q, h.r)).toBeNull(); const was = box.state; expect(map.go(500, 500)).toMatch(/no land/); expect(box.state).toEqual(was);
   });
-  it('keeps its way of travelling where there are no rules', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, true); map.go(sea.q, sea.r); expect(box.state!.mode).toBe('foot'); });
-  it('knows the towns by name', () => { const h = hexes[chart.towns[0][0]], map = flatMap(chart, kept(null).journey, null, false); expect(map.where(h.q, h.r)).toBe(h.town!.name); });
+  it('keeps its way of travelling where there are no rules', () => { const { box, journey } = kept(null), map = flatMap(chart, journey, null, { ...RULES, free: true }); map.go(sea.q, sea.r); expect(box.state!.mode).toBe('foot'); });
+  it('goes on by the first that can, when its means of travel is off the list, and that is written down', () => {
+    for (const [at, mode] of [[land, 'foot'], [sea, 'ship']] as const) { const { box, journey } = kept({ ...setOut([at.q, at.r]), mode: 'gone' }); flatMap(chart, journey, null, RULES); expect(box.state!.mode).toBe(mode); }
+  });
+  it('knows the towns by name', () => { const h = hexes[chart.towns[0][0]], map = flatMap(chart, kept(null).journey, null, RULES); expect(map.where(h.q, h.r)).toBe(h.town!.name); });
 });

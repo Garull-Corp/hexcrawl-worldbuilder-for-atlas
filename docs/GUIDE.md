@@ -36,10 +36,10 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - Miles and feet, or kilometres and metres. That changes only what is shown: distances are kept in miles, so no journey and no travel time changes. It is no part of the game system.
 - The size of a hex. An Atlas scene keeps the size it was made with.
 - The way of travelling: by the rules, or free. In free travel the party goes straight to any charted hex, no time goes by and nobody tires.
-- The distance in a day at each pace and by ship, the speed of flying, the hours in a day of travel, and whether storms stop the party.
+- The [means of travel](#means-of-travel) the party can choose from, how fast Slow and Fast are, and whether storms stop the party.
 - Terrain: whether it slows the party, and what a road does. The [terrain table](#the-terrain-table) has the rest.
 - Weather: the text the sky dial adds for each kind, or none at all.
-- When the party is worn out: a check for each further hour, a long rest before it goes on, or never. The check has a name ("Constitution save"), a word for its number ("DC"), a first number, what each further one adds, and what a failure costs.
+- When the party is worn out, and after how many hours of travel: a check for each further hour, a long rest before it goes on, or never. The check has a name ("Constitution save"), a word for its number ("DC"), a first number, what each further one adds, and what a failure costs.
 - Rests: the name and length of the short and the long one, and the hours between two long ones.
 - Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
 - Notes on hexes: whether [they](#notes-on-hexes) are shown, and the folder for new ones. No part of the game system.
@@ -68,7 +68,7 @@ One row for each terrain: its best pace, and what the hex card says of navigatio
 
 - The best pace is Fast, Normal, Slow or "Half speed", which allows any pace and takes twice as long.
 - Fast over arctic land takes skis or similar, and is Normal without. With any other pace there, the switch for skis is gone from the GM panel.
-- Open water and molten rock have no pace: ships sail the one, and only those who fly cross either.
+- Open water and molten rock have no pace: what goes by water or air crosses the one, and only what goes by air the other.
 - Forests and mountains in the snow go by the row of their own terrain.
 
 ## In an Atlas VTT scene
@@ -79,7 +79,7 @@ A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. Fo
 - Atlas's scene tabs stay above the 3D map, so another scene is one press away. The rest of Atlas's controls are hidden while the map lies there.
 - While the plugin is on, any Atlas scene opens in the map tab Atlas already has, whichever tab it is opened from. Atlas 0.25 itself goes back to the scene before when that tab stands to the left of the map.
 - What only Atlas can do, such as showing a hidden token to the players, is done in the scene below. "2D" and "3D" at the top of the scene go there and back, and so does the command "Switch the Atlas scene between 2D and 3D". Each scene opens the way it was last looked at.
-- Party and token move together. A token dragged to another hex takes the party there without any time going by. On water it is then on a ship, and back on land on foot, unless it flies.
+- Party and token move together. A token dragged to another hex takes the party there without any time going by. It keeps its [means of travel](#means-of-travel) where that can go there, or else takes the first of the list that can: from on foot to a ship on water, and back on land on foot again.
 - With maps of your own, unexplored land is blank paper in the scene. The picture is drawn again a few seconds after the party has seen something new.
 - Players see the scene from straight above. The 3D map is only over the GM's view.
 - Each players' party has its own scene, and opening a scene goes over to its party. What is in other scenes is never touched.
@@ -182,17 +182,37 @@ While the party travels or rests, the map can roll whether it meets something, a
 - A row may link an encounter of Atlas's, which can then be shown there too.
 - A link follows its note or folder when that is renamed in Obsidian. A heading or a `^name` that changes has to be linked again.
 
+## Means of travel
+
+The settings hold a list of what the party can travel by, and the travel bar on the map offers those by name. Every game system begins with three, and you can change, add and remove them, so that the map suits any system:
+
+| | Normal pace | Goes over | Slow and Fast |
+| --- | --- | --- | --- |
+| On foot | 24 miles in 8 hours | land | yes |
+| By ship | 48 miles in 24 hours | water | no |
+| Flying | 24 miles in 8 hours | air | yes |
+
+- **The speed** is a distance in a number of hours, at Normal pace. The hours belong to that means of travel alone. After how many hours the party is worn out is set further down, and changes no speed.
+- **Slow and Fast** are worked out from it, and shown under it. They are 75% and 125% of Normal, as in D&D 2024, and "Slow pace" and "Fast pace" change that for the whole list. Riding a giant turtle at 6 miles in 8 hours, a party covers 4.5 miles at Slow and 7.5 at Fast in that time, so a hex of 6 miles takes 8 hours, 10 h 40 min at Slow and 6 h 24 min at Fast.
+- **One speed**: without "Slow and Fast" the pace buttons are greyed out, and the speed is the Normal one. Over land, terrain and roads still change it.
+- **Where it goes**: over land, water, both, or by air. Terrain and roads count only on land. What goes by water sails water hexes and lands at the shore. What goes by air crosses everything, molten rock too.
+- **Stamina**: what goes by water alone carries the party and costs none, as a ship does. Everything else tires the party, also something for land and water while it swims.
+- Remove one that a party is using, and that party goes on by the first of the list that can be where it is. The last one cannot be removed.
+- The note of a party names what it travels by.
+
+Speeds you had set before there was a list are kept: they are the first three of it.
+
 ## Travel and stamina
 
 These are the 2024 rules. [The settings](#settings) can change them.
 
-- The stamina bar empties over 8 hours of travel, on foot or flying, and a long rest fills it. A ship carries the party, so sailing costs none.
-- 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; going on foot or flying starts the count again. A GM who wants a watch kept all night has to count that as a rest too.
+- The stamina bar empties over 8 hours of travel, by land or air, and a long rest fills it. A ship carries the party, so sailing costs none.
+- 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again. A GM who wants a watch kept all night has to count that as a rest too.
 - "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
 - At 0 the party stops. Every further hour costs each player a Constitution save, at DC 11 and 1 higher each time, until the party takes a long rest. They are rolled before each hex, all those of that hex at once: a hex of 2 hours takes two, and one of 20 minutes only every third time. A hex once begun is finished, so a party can arrive a little past its eighth hour; the saves for that are rolled before it goes on. Closing the window with Escape leaves the party where it is.
 - "Travel with long rests" makes camp whenever the bar is empty, and asks for no saves.
 - A long rest can begin 16 hours after the last one ended. Asked for sooner, the party waits until then first. Hours it has already sat still since then are taken off: after 5 of them, a long rest takes 3 more. A short rest is an hour, and gives no stamina back by itself.
-- On a road the party walks as if the pace were set to Fast, whatever it is set to. Through mountains and swamps that comes to Normal. Off the road the chosen pace counts. The party keeps to the road as it is drawn, and goes round the walls of a town.
+- On a road the party goes as if the pace were set to Fast, whatever it is set to. Through mountains and swamps that comes to Normal. Off the road the chosen pace counts. The party keeps to the road as it is drawn, and goes round the walls of a town.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
 - To let any other time pass, the GM types the hours in the GM panel, behind the button at the bottom right.

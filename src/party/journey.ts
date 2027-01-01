@@ -3,7 +3,7 @@ import { sheetOf } from '../generator/hex';
 import type { Spot } from '../generator/types';
 import type { Met } from './encounters';
 
-/** Where a party is, in which hour, how tired, and by what means it travels; the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; then how the map is to be seen. */
+/** Where a party is, in which hour, how tired, and by what means it travels (mode: its id in the rules); the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; then how the map is to be seen. */
 export interface State {
   q: number; r: number; t: number; walked: number; rested: number; pushed: number; still?: number; miles: number; pace: number; mode: string; skis?: boolean; crew?: boolean; fog: boolean; seen: string[]; sheets: string[]; v: number; wild: number; sky: number; met?: Met;
   grid?: boolean; nums?: boolean; markers?: boolean; fine?: boolean; soft?: boolean; weather?: boolean; auto?: boolean;
@@ -27,9 +27,6 @@ const STEP: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'sti
 export const partyOf = (s: Partial<State> | null) => pick(s, PARTY) as State, stepOf = (s: Partial<State> | null) => pick(s, STEP), viewOf = (s: Partial<State> | null) => pick(s, VIEW);
 /** Whether two journeys are at the same point. Their keys may stand in another order, so they are laid out alike first. */
 export const same = (a: Partial<State> | null, b: Partial<State> | null) => JSON.stringify(partyOf(a)) === JSON.stringify(partyOf(b));
-
-/** How a party goes on that is set down somewhere, and not walked there: whoever was on foot takes ship on open water, and is on foot again ashore. Who flies, flies. */
-export const aboard = (mode: string, wet: boolean) => mode === 'fly' ? mode : wet ? 'ship' : 'foot';
 
 /** A journey that begins in this hex, on the first morning, in land of its own. */
 export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(Math.random() * 1e6); return { q: at[0], r: at[1], t: 8, walked: 0, rested: 8, pushed: 0, still: 8, miles: 0, pace: 1, mode: 'foot', fog: false, seen: [], sheets: [sheetOf(...at).join()], v: 3, wild: seed(), sky: seed() }; };
