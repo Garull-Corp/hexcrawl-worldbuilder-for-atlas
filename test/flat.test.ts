@@ -1,14 +1,17 @@
 // A generated world as a flat map: the fog Atlas lays over it, and the party that travels on it without any 3D land.
 import { describe, expect, it, vi } from 'vitest';
 import { makeWorld } from '../src/azgaar/make';
-import { chartOf, charted, homeOf } from '../src/generator/chart';
+import { chartOf, charted, homeOf, sheetsOf } from '../src/generator/chart';
 import { FLATTOP, POINTY, key } from '../src/generator/hex';
 import type { Lattice } from '../src/generator/hex';
+import { kindOf } from '../src/generator/world';
+import { camped, daylight, idled, longTold, spanAt } from '../src/map/clock';
 import { flatOf } from '../src/map/bridge';
 import { flatMap } from '../src/obsidian/flat';
 import { fogFor, fogOver, strips } from '../src/obsidian/fog';
 import type { Fog } from '../src/obsidian/fog';
 import { RULES } from '../src/map/rules';
+import type { Checks } from '../src/party/encounters';
 import { setOut } from '../src/party/journey';
 import type { State } from '../src/party/journey';
 
@@ -52,4 +55,53 @@ describe.each(both)('the party on the flat map, with tops that are %s', async (_
     for (const [at, mode] of [[land, 'foot'], [sea, 'ship']] as const) { const { box, journey } = kept({ ...setOut([at.q, at.r]), mode: 'gone' }); flatMap(chart, journey, null, RULES); expect(box.state!.mode).toBe(mode); }
   });
   it('knows the towns by name', () => { const h = hexes[chart.towns[0][0]], map = flatMap(chart, kept(null).journey, null, RULES); expect(map.where(h.q, h.r)).toBe(h.town!.name); });
+});
+
+describe('the clock on the flat map', async () => {
+  const { chart } = await made, hexes = charted(chart), land = hexes.findLast(h => h.t === 'plains')!, far = hexes.find(h => h.t === 'mountain')!, tired = { ...setOut([land.q, land.r]), t: 15, walked: 6.5, sky: 7, wild: 7 };
+  const kept = (state: State | null) => { const box = { state, view: { weather: true } as any, writes: 0 }; return { box, journey: { read: () => structuredClone({ state: box.state, view: box.view }), write: (s: any) => { box.state = structuredClone(s); box.writes++; } } }; };
+  const meets = (checks: Partial<Checks> = {}) => ({ checks: { on: true, by: 'watch', every: 4, chance: 100, ...checks } as any, roll: vi.fn(async () => ({ text: 'Wolves' })) });
+  const walk = ({ t, walked, rested, pushed, still }: State) => ({ t, walked, rested, pushed, still });
+
+  it('rests and waits by the same sums as the 3D map, and writes it down', async () => {
+    for (const [how, goal] of [['short', idled(tired, 1)], ['long', camped(tired)], [7.5, idled(tired, 7.5)], [60, idled(tired, 60)]] as const) {
+      const { box, journey } = kept(tired), heard = vi.fn(), map = flatMap(chart, journey, null, RULES, undefined, heard); await map.rest(how); expect(walk(box.state!), String(how)).toEqual(goal); expect(map.told().t).toBe(goal.t); expect(heard).toHaveBeenCalledOnce();
+    }
+  });
+  it('takes no time for a wait of nothing', async () => { const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES); for (const h of [0, -3, NaN]) await map.rest(h); expect(box.writes).toBe(0); expect(map.told().undo).toBe(false); });
+  it('takes no time for a party that is moved', () => { const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES); map.go(far.q, far.r); expect(walk(box.state!)).toEqual(walk(tired)); });
+  it('tells stamina and day or night, and what a long rest would take', async () => {
+    const { journey } = kept(tired), map = flatMap(chart, journey, null, RULES); expect(map.told()).toMatchObject({ t: 15, night: false, worn: false, undo: false, met: null, long: longTold(tired) }); expect(map.told().stamina).toBeCloseTo(1 - 6.5 / 8); expect(map.told().long).toMatch(/can begin 16 hours after/);
+    await map.rest(8); expect(map.told().night).toBe(true); expect(flatMap(chart, kept({ ...tired, walked: 9 }).journey, null, RULES).told()).toMatchObject({ stamina: 0, worn: true });
+  });
+  it('shows no stamina where nobody tires, and still lets time go by', async () => { for (const r of [{ ...RULES, free: true }, { ...RULES, tired: 'never' as const }]) { const m = meets({ chance: r.free ? 100 : 0 }), { box, journey } = kept(tired), map = flatMap(chart, journey, null, r, m); expect(map.told().stamina).toBeNull(); await map.rest(5); expect(box.state!.t).toBe(20); expect(m.roll).not.toHaveBeenCalled(); } });
+
+  it('takes back each rest and each move in turn, with all that came of them', async () => {
+    const { box, journey } = kept(tired), heard = vi.fn(), map = flatMap(chart, journey, null, RULES, undefined, heard), first = structuredClone(map.state()); await map.rest('long'); const second = structuredClone(map.state()); map.go(far.q, far.r); expect(map.state().seen.length).toBeGreaterThan(second.seen.length);
+    map.undo(); expect(map.state()).toEqual(second); map.undo(); expect(map.state()).toEqual(first); expect(box.state).toMatchObject(tired.seen.length ? tired : { q: land.q, t: 15 }); expect(map.told().undo).toBe(false); const { writes } = box; map.undo(); expect(box.writes).toBe(writes);
+  });
+
+  it('breaks a rest off at the hour of an encounter, and goes on with what is left', async () => {
+    const m = meets(), { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m); await map.rest('long'); expect(box.state).toMatchObject({ ...idled(tired, 1), met: { text: 'Wolves', t: 16, at: [land.q, land.r], night: false, on: { long: true } } }); expect(m.roll).toHaveBeenCalledWith(kindOf(land), false); expect(map.told().met).toEqual(box.state!.met);
+    m.checks.chance = 0; await map.goOn(); expect(walk(box.state!)).toEqual(camped(idled(tired, 1))); expect(map.told().met).toBeNull(); map.undo(); expect(map.told()).toMatchObject({ t: 16, met: { text: 'Wolves' } }); map.undo(); expect(map.told()).toMatchObject({ t: 15, met: null });
+  });
+  it('goes on waiting for the hours that are left', async () => { const m = meets(), { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m); await map.rest(3); expect(box.state!.met!.on).toEqual({ hours: 2 }); m.checks.chance = 0; await map.goOn(); expect(box.state!.t).toBe(18); });
+  it('rolls an encounter anew at the same hour, and is done with it when told so or when the party moves', async () => {
+    const m = meets(), { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m); await map.rest(3); m.roll.mockResolvedValue({ text: 'Bears' }); await map.reroll(); expect(box.state!.met).toMatchObject({ text: 'Bears', t: 16, on: { hours: 2 } }); map.part(); expect(map.told().met).toBeNull(); expect(box.state!.met!.gone).toBe(true);
+    await map.rest(5); expect(map.told().met).not.toBeNull(); map.go(far.q, far.r); expect(map.told().met).toBeNull();
+  });
+  it('has nothing to go on with where an encounter stopped a journey, and keeps that for the 3D map', () => {
+    const met = { text: 'Wolves', kind: 'plains', night: false, at: [land.q, land.r], t: 15, on: { to: [far.q, far.r], rests: false } } as any, { box, journey } = kept({ ...tired, met }), map = flatMap(chart, journey, null, RULES, meets()); const { on: _, ...rest } = met; expect(map.told().met).toEqual(rest); expect(map.told().met).toBe(map.told().met); expect(box.state!.met!.on).toBeDefined(); expect(map.state().met!.on).toBeDefined();
+  });
+  it('writes nothing more once the party is followed elsewhere, and is not moved while an encounter is rolled', async () => {
+    const m = meets(); let say = (_: any) => {}; m.roll.mockImplementation(() => new Promise(f => { say = f; })); const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES, m), job = map.rest(3); expect(box.state!.t).toBe(16); expect(map.go(far.q, far.r)).toMatch(/at rest/); map.undo(); expect(box.state!.t).toBe(16);
+    map.end(); const { writes } = box; say({ text: 'Wolves' }); await job; await map.rest('long'); map.undo(); map.part(); expect(box.writes).toBe(writes);
+  });
+  it('stands on the same terrain as the 3D land', () => { const grown = new Map(sheetsOf(chart).flatMap(s => s.plan.hexes).map(h => [key(h.q, h.r), kindOf(h)])); for (const h of hexes) expect(grown.get(key(h.q, h.r)), key(h.q, h.r)).toBe(kindOf(h)); });
+});
+
+describe('the light of a day', () => {
+  it('comes between 5 and 6 and goes between 21 and 22, and is the same for the same party', () => {
+    const a = daylight(7), b = daylight(7), c = daylight(8); let other = 0; for (let d = 0; d < 60; d++) { expect(a.sunup(d)).toBe(b.sunup(d)); expect(a.sunup(d)).toBeGreaterThanOrEqual(5); expect(a.sunup(d)).toBeLessThan(6); expect(a.sundown(d)).toBeGreaterThanOrEqual(21); expect(a.sundown(d)).toBeLessThan(22); other += +(a.sunup(d) !== c.sunup(d)); } expect(other).toBeGreaterThan(30); expect(spanAt(12, a).night).toBe(false);
+  });
 });
