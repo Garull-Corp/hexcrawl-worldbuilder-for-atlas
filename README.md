@@ -16,6 +16,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 - **Travel by the rules.** Pace, terrain, roads, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. The party goes on foot, by ship or flying, or by [any means of travel you add](docs/GUIDE.md#means-of-travel), such as a giant turtle that covers 6 miles in 8 hours. Or free travel, without any of it.
 - **Fog of war** that lifts as the party explores.
 - **Parties as notes.** Each party is a note with its members and its hex. Bands of monsters can stand on the map too.
+- **Rests and Exhaustion on the character sheets.** With [Fifth Edition Vault](https://github.com/gabrielegarulli/fifth-edition-vault), the party's rests and failed saves [go to its sheets](docs/GUIDE.md#character-sheets) once you say so, and Undo can take them back.
 - **Notes on hexes.** Any note with the number of a hex belongs to it. Only what stands in a `> [!players]` callout is for the players.
 - **Random encounters** from your own tables, or from encounters made in Atlas.
 - **A travel log.** Each day of a journey is written into a note, with links to your places. What you add to it stays.
@@ -49,7 +50,7 @@ The [guide](docs/GUIDE.md) has everything else: [parties](docs/GUIDE.md#parties-
 ## What it reads and writes
 
 - **It looks through the whole vault** for notes with the number of a hex or a party among their properties, for the notes that can be members of a party, for tables of encounters, and for the PDF of a book an encounter names. Of the other notes it reads names and properties only, since any of these may lie in any folder.
-- **It writes** the notes of your parties (their properties only), the three properties `hex`, `marker` and `marker-shown` of notes you link to a hex, new notes when you ask for them, a [travel log](docs/GUIDE.md#the-travel-log) for each journey unless you switch it off, and its own scenes and pictures in Atlas. It never touches other scenes. The scene of a dungeon is made by Atlas itself, when you ask for it.
+- **It writes** the notes of your parties (their properties only), the three properties `hex`, `marker` and `marker-shown` of notes you link to a hex, new notes when you ask for them, a [travel log](docs/GUIDE.md#the-travel-log) for each journey unless you switch it off, and its own scenes and pictures in Atlas. It never touches other scenes. With Fifth Edition Vault it can ask that plugin to write [rests and Exhaustion](docs/GUIDE.md#character-sheets) to the sheets of your characters, each time only after you have agreed. The scene of a dungeon is made by Atlas itself, when you ask for it.
 - **It keeps** worlds, journeys and settings in its own `data.json`, inside your vault.
 - **It can keep villages, towns and cities** that you add files of, to open them in 3D. It first tells how much room each takes, 20 to 170 KB in those measured, and saves nothing until you agree. They lie in the folder `places` of the plugin's own folder, inside your vault, and the settings list and remove them.
 - **It can keep the finished land** of the 3D map, so that it opens faster. It asks first. The land then lies in Obsidian's own storage on your computer, outside the vault, and the settings show how much it is and remove it.

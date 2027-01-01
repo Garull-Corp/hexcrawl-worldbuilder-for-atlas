@@ -38,6 +38,8 @@ export function idled({ t, walked, rested, pushed, still = t }: Walk, hours: num
   const end = t + hours; let w: Walk = { t, walked, rested, pushed, still };
   for (;;) { const next = camped(w, r); if (!(next.t <= end + 1e-6)) return { ...w, t: Math.max(w.t, end) }; w = next; }
 }
+/** The long rests the party has had by the end of such hours: idled counts them too, but tells only of the last. */
+export function slept(from: Walk, to: Walk, r = RULES) { let n = 0; if (to.rested !== from.rested) for (let w = camped(from, r); w.t <= to.t + 1e-6; w = camped(w, r)) n++; return n; }
 /** So many hours at sea cost no stamina. With a crew the party are passengers and rest; without one they work the ship, so it is no rest, and one that had begun is broken off. */
 export const sailed = (w: Walk, hours: number, crew: boolean, r = RULES): Walk => crew ? idled(w, hours, r) : { t: w.t + hours, walked: w.walked, rested: w.rested, pushed: w.pushed, still: w.t + hours };
 /** The number of the next check of a worn out party: a Constitution save at DC 11 by the book, and 1 more with each. */

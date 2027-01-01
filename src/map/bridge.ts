@@ -6,6 +6,7 @@ import type { Pen } from './pen';
 import type { Roster } from '../party/roster';
 import type { HexNotes } from '../party/hexnotes';
 import type { Encounters } from '../party/encounters';
+import type { Due, Back } from '../party/sheets';
 import type { Dungeons } from './dungeons';
 
 /** The flat map: all the sheets of the continent from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
@@ -73,4 +74,6 @@ export interface Bridge {
   dungeons?: Dungeons;
   /** What the party does is written down with its journey, for a travel log. */
   logs?: boolean;
+  /** The character sheets, which another plugin keeps: offers the GM to write a party's rests and failed saves there. */
+  sheets?: { offer(party: string, due: Due[]): Promise<Back | null> };
 }

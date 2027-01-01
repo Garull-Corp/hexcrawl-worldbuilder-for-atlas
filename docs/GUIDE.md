@@ -118,6 +118,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - Rests: the name and length of the short and the long one, and the hours between two long ones.
 - Parties: the folder of their notes, which properties make a note a character or a monster, and what is shown of each. These two are written as `ac, hp` and `{class} {level}, AC {ac}`. The folder is no part of the game system.
 - Notes on hexes: whether [they](#notes-on-hexes) are shown, and the folder for new ones. No part of the game system.
+- Character sheets: whether [rests and failed saves are offered to them](#character-sheets). Shown only with a plugin that keeps such sheets. It starts on with the 2024 rules and custom ones, and stays as you set it.
 - Travel log: whether [it](#the-travel-log) is written, and the folder for new ones. No part of the game system.
 - Encounters: whether [the party meets something](#random-encounters), how often that is rolled, and the tables for it. No part of the game system.
 - Land on this device: the [finished land](#keeping-the-land-on-this-device) that is kept for each journey, and how much room it takes. No part of the game system.
@@ -261,13 +262,27 @@ hex: "1503"
 - `hex`, `side` and `members` can be changed in the note, on the map or, for the hex, by dragging the token. The others are only written.
 - The map travels with one players' party. Every other party stands where it was set down, with a flag of its own: blue for players, black for monsters. Nothing moves them but the GM.
 - Choosing another folder moves no note. Moved there in Obsidian, each party is known again by its `id`. A folder that is renamed in Obsidian is followed.
-- Members are any notes with `ac` and `hp` among their properties, or with those set in the settings: characters and monsters. Their numbers are read from there each time, and those notes are never written to.
+- Members are any notes with `ac` and `hp` among their properties, or with those set in the settings: characters and monsters. Their numbers are read from there each time. This plugin never writes to those notes itself. Rests and Exhaustion get there [through the plugin that keeps the sheets](#character-sheets), and only when you say so.
 - In the Atlas scene each party has a token. A players' party is a player character with "Vision (party member)" on. Monsters are hidden from the players until the GM shows them. Both are set once, so the GM can change them there.
 - The number of a hex may stand without quotes, also a negative one such as `-0412`. If the map has no such hex, a notice says so, the note is left as it is and the party stays where it was.
 - A hex left empty takes a band of monsters off the map. Deleting the note does too.
 - `hex` is where the party is in the world as it is now. With another first map, the notes are rewritten: each party is where it was in that world. In a world new to it, the party the map travels with begins a new journey, and any other is off the map, its `hex` empty, until it is set down. A hex written into a note counts for that world only.
 - Among worlds of your own maps a party keeps its one Atlas scene: the scene is drawn again with the new land when the 3D map is opened over it.
 - The journey itself (what is explored, which land is charted) is in the plugin's `data.json`. If the note of the party on screen is deleted, its journey goes on, and the note can be taken out of the trash.
+
+## Character sheets
+
+If the members of the players' party are characters of Fifth Edition Vault, the map can write their rests and their Exhaustion to their sheets. That plugin must be on, in a version newer than 0.8.0. Without it nothing of this shows.
+
+When the party stops, a window lists what happened on the way, in the order it happened. Tick who failed each save and press "Update the sheets". Nothing is written before that, and "Not now" or Escape writes nothing at all.
+
+- **Rests** are short and long ones, from the tent, on a journey with long rests, and the long rests that a wait or a voyage with a crew holds. What a rest gives back is for that plugin to say. Hit Dice are spent on the sheet, as before.
+- A rest that an encounter broke off is not offered. Of a longer wait the long rests before it are.
+- **Each failed save** adds one level of Exhaustion, whatever the settings say a failure costs. The window warns you when that would be a character's sixth, which is death.
+- **Undo** on the map asks whether to undo it on the sheets too. A sheet whose hit points, rests or Exhaustion have changed since is left as it is, and you are told which. Like the steps of Undo, this is forgotten when the map closes, and when you go from 2D to 3D or back.
+- It is asked for the players' party the map travels with, in 2D and 3D. Members that are no characters of that plugin, such as a wolf from a bestiary, are named in the window and left alone.
+- If a note cannot be written, the others still are, and a notice names it until you click it away.
+- "Update character sheets" in the settings, under "Parties", switches it off and on. It starts on with the 2024 rules and custom ones, and off with the 2014 and generic ones, whose tired travelers do not suffer the Exhaustion of 2024. Once you have set it, it stays that way.
 
 ## Notes on hexes
 
