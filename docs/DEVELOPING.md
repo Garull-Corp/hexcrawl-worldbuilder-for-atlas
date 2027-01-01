@@ -57,6 +57,8 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/rings.ts` | in what order the sheets are made, and how many rings round the party they are enough for. No DOM and no three.js |
 | `src/map/charting.ts` | makes the sheets one after another, and takes what is asked for later. A sheet that fails keeps its place and holds up the rest until it is tried again |
 | `src/map/ribbon.ts` | the banner under it, which names the city, town, village, point of interest or region the party is in, and grows for a long name |
+| `src/map/strip.ts` | the stamina bar: a strip under the banner, along its lower edge |
+| `src/map/perch.ts` | where the tag and the card of a hex stand: beside their hex, and clear of the panels |
 | `src/map/weather.ts` | the weather: where fronts form, their outlines, how they travel and when they die, and what the party sees and feels of them. See [Weather](#weather). No DOM and no three.js |
 | `src/map/omen.ts` | the weather of one journey, the land as it feels it, the ice, and the words for all of it. The 3D map and the flat one both ask here, so that they always agree |
 | `src/map/sky.ts` | its looks: clouds with depth, rain, snow, dust, fog, lightning, and the shade they cast. `smoke.ts` does chimneys and molten rock |

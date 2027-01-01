@@ -14,6 +14,8 @@ import { SPAN, coastsBefore, cornerOf, inOrder, isCoast, ringsReady, ringsTo, sh
 import { askWay } from './rose';
 import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
+import { stripOf } from './strip';
+import { perch, type Rect, type Side } from './perch';
 import { dot } from './dots';
 import { banner } from './ribbon';
 import { BARE, BARK, DRESS, DRESS_AT, DRESS_V, GRASS, LEAF, NEEDLE, ROCK, STONE, TILE, occlusion, surfaces } from './detail';
@@ -52,7 +54,7 @@ export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Uni
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
-  view: HTMLCanvasElement; places: HTMLDetailsElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
+  view: HTMLCanvasElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
   mode: HTMLButtonElement; rest: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
   tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
@@ -657,14 +659,18 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 /* ---------- panels ---------- */
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
 const tiring = () => means().where !== 'water' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
-const drain = (walked = S.walked) => { const k = stamina({ walked }, BOOK), none = worn({ walked }, BOOK); root.style.setProperty('--stamina', k.toFixed(4)); root.classList.toggle('fresh', k > .995); root.classList.toggle('worn', none); const el = $('stamina'), t = none ? 'Worn out' : 'Stamina', v = Math.round(k * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? t : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; if (el.firstChild.textContent !== t) el.firstChild.textContent = t; };
-// Two buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
-const MENUS = { mode: 'ways', rest: 'rests' } as const;
+let vigor = 1; // how much of its stamina the party has left, as the bar shows it
+const strip = () => { const s = stripOf(vigor, phone()), svg = $('stamina').querySelector('svg'); svg.setAttribute('width', String(s.width)); svg.setAttribute('height', String(s.height)); for (const [k, d] of [['bed', s.rim], ['left', s.left], ['marks', s.marks], ['end', s.end], ['rim', s.rim]]) svg.querySelector('.' + k).setAttribute('d', d); };
+const drain = (walked = S.walked) => { const none = worn({ walked }, BOOK); vigor = none ? 0 : stamina({ walked }, BOOK); root.classList.toggle('worn', none); const el = $('stamina'), v = Math.round(vigor * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? 'Worn out' : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; strip(); };
+// Three buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
+const MENUS = { mode: 'ways', rest: 'rests', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'places'] as const;
+// On a phone the places and the tools stand on their own, and in a town the tools are in the bar that is there.
+const arrange = () => { const small = phone(), put = (el: HTMLElement, home: HTMLElement, before: HTMLElement | null) => { if (el.parentElement !== home) home.insertBefore(el, before); }; put($('spots'), small ? root : $('bar'), small ? $('note') : $('undo').parentElement); put($('kit'), small ? root : root.classList.contains('town') ? $('tbar') : $('bar'), small ? $('parties') : null); };
 /** back: whether the button it came from takes the keyboard again. */
-function fold(back = false) { for (const k of ['mode', 'rest'] as const) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; $(k).ariaExpanded = 'false'; if (back) $(k).focus(); } }
+function fold(back = false) { for (const k of OPENERS) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; $(k).ariaExpanded = 'false'; if (back) $(k).focus(); } }
 function unfold(k: keyof typeof MENUS) {
   fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK.means, means().id, S.pace) + effectsOf(BOOK, means(), S.pace));
-  menu.hidden = false; $(k).ariaExpanded = 'true'; (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector('button')).focus();
+  menu.hidden = false; $(k).ariaExpanded = 'true'; (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
 }
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
 function drawBar() {
@@ -673,37 +679,64 @@ function drawBar() {
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
 function drawInfo() {
-  const el = $('info'); el.hidden = !sel; U.uSel.value.fromArray(sel || [-999, -999]); if (!sel) { route = null; drawRoute(); listPlaces(); return; }
+  const el = $('info'); el.hidden = !sel; U.uSel.value.fromArray(sel || [-999, -999]); if (!sel) { if (!phone()) el.classList.remove('more'); route = null; drawRoute(); listPlaces(); stand(); return; }
+  const show = () => { // the same for land and for what nobody has charted
+    if (el.dataset.of !== key(...sel)) { el.dataset.of = key(...sel); side = undefined; if (phone()) el.classList.remove('more'); } // on a phone another hex begins short again; beside its hex an open card stays open
+    const more = () => { const b = $('more'), all = el.classList.contains('more'); b.textContent = all ? 'Less' : 'Details'; b.ariaExpanded = String(all); surveyed = 0; stand(); }; more();
+    $('more').onclick = () => { el.classList.toggle('more'); more(); if (!phone()) $('close').focus({ preventScroll: true }); };
+    $('close').onclick = () => { if (phone()) { sel = null; drawInfo(); view.focus({ preventScroll: true }); return; } el.classList.remove('more'); more(); $('more').focus({ preventScroll: true }); };
+  };
   if (!exists(...sel)) {
     const k = sheetOf(...sel).join(), busy = jobs.includes(k) || there(...sel), rest = missing(k); route = null; drawRoute(); listPlaces();
-    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="hexbtn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="hexbtn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div>`);
-    $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; el.classList.remove('more'); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
+    const act = `<div class="act go"><button class="hexbtn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button><button class="hexbtn" id="more"></button></div>`; el.classList.add('wild');
+    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p class="tag">${busy ? charting.stuck ? 'The land before this one could not be charted.' : 'This land is still being charted.' : onContinent(...unkey(k)) ? 'Nobody has mapped this land yet.' : 'The continent ends around here.'}</p>${act}<div class="body"><p class="first">${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act other">${rest.length > 1 ? `<button class="hexbtn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div></div>`);
+    show(); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
   const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
   route = here || moving ? null : findRoute(sel); drawRoute();
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
-  let trip: string, brief = '', far = false; // far: more than the party can do today without a save. brief: what a phone shows of it at first
+  let trip: string, brief = '', soon = '', far = false; el.classList.remove('wild'); // far: more than the party can do today without a save. brief: what a phone shows of it at first
   const late = delay * 60 >= 1 ? `The weather cost the party ${spell(delay)}.` : '';
   if (here) trip = `The party is here.${late && ` ${late}`}`;
   else if (!route) trip = means().where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : means().where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !ice && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : means().where === 'both' ? 'No way there.' : 'No way there over land.';
   else {
     const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hrs = legs.reduce((a, b) => a + b), wait = hrs - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, BOOK), dawn = () => clock(walk(S, legs, true, BOOK).t).day; far = tiring() && (BOOK.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, BOOK), BOOK) : on.pushed > S.pushed); brief = `${distance(unit, miles(BOOK, legs.length))}${BOOK.free ? '' : `, ${spell(hrs)}`}`;
-    trip = `<b>${brief}</b><br>${legs.length} hex${legs.length > 1 ? 'es' : ''}.${BOOK.free ? ' No time goes by.' : far ? `${BOOK.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(BOOK.check))} up to ${esc(BOOK.target)} ${saveDC({ pushed: on.pushed - 1 }, BOOK)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${clock(S.t + hrs).day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}`;
+    soon = BOOK.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on day ${clock(S.t + hrs).day}`; trip = `<b>${brief}</b><br>${legs.length} hex${legs.length > 1 ? 'es' : ''}.${BOOK.free ? ' No time goes by.' : far ? `${BOOK.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(BOOK.check))} up to ${esc(BOOK.target)} ${saveDC({ pushed: on.pushed - 1 }, BOOK)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${clock(S.t + hrs).day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}`;
   }
+  // The tag says it in a few words: how far it is or why the party cannot go, and whether somebody or something is there.
+  const why = trip.split('.')[0], count = (n: number, what: string, all: string) => n ? `${n} ${n > 1 ? all : what}` : '', about = [count(desk?.parties().filter(p => !p.here && p.at[0] === q && p.at[1] === r).length, here ? 'other party' : 'party', here ? 'other parties' : 'parties'), count(pins && !hid ? pins.notes().filter(n => n.at[0] === q && n.at[1] === r).length : 0, 'note', 'notes')].filter(Boolean).join(' and ');
+  const tag = `<b>${halted || brief || why}</b>${[!halted && (soon || /^(Open water|Molten rock)$/.test(why) && 'No way there'), about && `${about} here`].filter(Boolean).join('<br>')}`;
   const felt = S.weather && feltAt(L, fronts, x, z);
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
   const goes = `${route ? '<button class="hexbtn main" id="go">Travel here</button>' : ''}<button class="hexbtn" id="more"></button>`;
   const other = `${far ? `<button class="hexbtn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="hexbtn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="hexbtn" href="${esc(link)}" target="_blank" rel="noopener">${h.town ? `Open ${h.town.type} map` : 'Open dungeon map'}</a>` : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="hexbtn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="hexbtn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
-  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
+  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><p class="tag">${tag}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
     (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site.${link ? ' Its dungeon map is ready to open.' : ''}`)}</p>` : '') +
     `<div id="trip" class="first">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
     (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}${(v => v < 1 ? `, travel at ${+(v * 100).toFixed(1)}% speed` : '')(speedIn(felt.front, BOOK))}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
-  if (el.dataset.of !== key(q, r)) { el.dataset.of = key(q, r); el.classList.remove('more'); } // another hex begins short again
-  const more = () => { const b = $('more'), all = el.classList.contains('more'); b.textContent = all ? 'Less' : 'Details'; b.ariaExpanded = String(all); }; more(); $('more').onclick = () => { el.classList.toggle('more'); more(); };
-  listPlaces(); $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
+  listPlaces(); if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
   const notes = el.querySelector<HTMLElement>('.hexnotes'); if (notes) pins.fill(notes, sel);
-  el.querySelectorAll('[data-party]').forEach((b: HTMLElement) => b.onclick = () => desk.openParty(b.dataset.party));
+  show(); el.querySelectorAll('[data-party]').forEach((b: HTMLElement) => b.onclick = () => desk.openParty(b.dataset.party));
   if ($('veil')) $('veil').onclick = () => { hid ? seen.add(key(q, r)) : seen.delete(key(q, r)); save(); drawInfo(); $('veil')?.focus(); };
+}
+// The tag and the card stand beside their hex and follow it. What else lies on the map is only measured a few times a second.
+let surveyed = 0, clear: Rect[] = [], room: Rect = null, sized = { w: 0, h: 0 }, side: Side | undefined, away = false;
+const OTHERS = ['dial', 'stamina', 'ribbon', 'places', 'groups', 'note', 'keepland', 'met', 'bar', 'ways', 'rests', 'settings', 'layers', 'tools'] as const;
+function survey() {
+  const o = root.getBoundingClientRect(), el = $('info'), head = parseFloat(win.getComputedStyle(root).getPropertyValue('--head')) || 0; surveyed = performance.now();
+  clear = [...OTHERS.map(k => $(k)), ...root.closest('.hexcrawl-stage')?.querySelectorAll('.hexcrawl-flip') ?? []].map(e => e.getBoundingClientRect()).filter(b => b.width && b.height).map(b => ({ left: b.left - o.left, top: b.top - o.top, right: b.right - o.left, bottom: b.bottom - o.top }));
+  room = { left: 8, top: head + 8, right: vw - 8, bottom: vh - 8 }; sized = { w: el.offsetWidth, h: el.offsetHeight };
+}
+function stand() {
+  const el = $('info'), tip = $('tip'); away = false; if (!sel || phone() || town) { el.style.transform = el.style.visibility = ''; tip.hidden = true; side = undefined; return; }
+  if (performance.now() - surveyed > 250) survey(); const [cx, cz] = hexCentre(...sel), v = new THREE.Vector3(), on = (x: number, y: number, z: number): Point => { v.set(x, y, z).project(camera); return [(v.x * .5 + .5) * vw, (.5 - v.y * .5) * vh]; };
+  const ground = (x: number, z: number) => hidden(...sel) ? 2 : standY(x, z), [mx, my] = on(cx, ground(cx, cz), cz), behind = v.z > 1, rim = [0, 1, 2, 3, 4, 5].map(i => { const a = (i + .5) * Math.PI / 3, x = cx + Math.cos(a) * 50, z = cz + Math.sin(a) * 50; return on(x, ground(x, z), z); });
+  const near = (v: number, m: number) => clamp(v, m - 110, m + 110), xs = rim.map(p => near(p[0], mx)), ys = rim.map(p => near(p[1], my)), hex: Rect = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; // of a hex that fills the map, the middle
+  const open = el.classList.contains('more'), out = behind || hex.right < 0 || hex.left > vw || hex.bottom < room.top || hex.top > vh; away = out && !open && !halted; el.style.visibility = away ? 'hidden' : ''; if (away) { tip.hidden = true; return; }
+  const party = on(pawn.position.x, pawn.position.y, pawn.position.z), seen = v.z < 1 && (moving || !(sel[0] === S.q && sel[1] === S.r)), left = seen && party[0] > mx; // the card stands on the side away from the party, and so from the route
+  const at = perch(sized, hex, open ? left ? ['left', 'right', 'above', 'below'] : ['right', 'left', 'above', 'below'] : ['above', 'below', 'right', 'left'], room, seen ? [...clear, { left: party[0] - 20, right: party[0] + 32, top: party[1] - 44, bottom: party[1] + 6, light: true }] : clear, side); side = at.side;
+  el.style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px)`; tip.hidden = !at.tip || out; if (!at.tip) return;
+  const [dx, dy, turn] = { above: [0, 6, 0], below: [0, -6, 180], right: [-6, 0, 90], left: [6, 0, -90] }[at.side]; tip.style.transform = `translate(${Math.round(at.tip[0] + dx) - 14}px,${Math.round(at.tip[1] + dy) - 8}px) rotate(${turn}deg)`;
 }
 // On a further map, also give the number printed on the original drawing.
 const onMap = (q: number, r: number) => { const [a, b] = sheetOf(q, r), m = DRAWN.find(m => m.at && m.at[0] === a && m.at[1] === b); return m ? ` (${num(q + (L.first[0] - a) * COLS, r + (L.first[1] - b) * ROWS)} on ${esc(m.name)})` : ''; };
@@ -717,22 +750,21 @@ const listPlaces = () => {
   const open = new Set([...el.querySelectorAll<HTMLElement>('details[open]')].map(d => d.dataset.group));
   fill(el, Object.entries(GROUPS).map(([name, kind]) => { const own = places.map((p, i): [Listed, number] => [p, i]).filter(([p, i]) => on[i] && p[1] === kind); return own.length ? `<details data-group="${name}" ${open.has(name) ? 'open' : ''}><summary>${name}<span>${own.length}</span></summary><ul>${own.map(([p, i]) => `<li><button data-i="${i}">${esc(p[0])}${kind === 'Dungeon' ? `<span>${kind}</span>` : ''}</button></li>`).join('')}</ul></details>` : ''; }).join(''));
 };
-$('groups').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const [, , x, z, d, h] = places[b.dataset.i as unknown as number]; shut(); fly(x, z, d); if (h) { sel = h; drawInfo(); } };
+$('groups').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const [, , x, z, d, h] = places[b.dataset.i as unknown as number]; fold(); shut(); fly(x, z, d); if (h) { sel = h; drawInfo(); } };
 
 /* ---------- what opens and closes ---------- */
 // On a phone the places, the travel bar and the settings are sheets over the map, of which one is open at a time.
 const turn = (which: 'travel' | 'settings', on: boolean) => { if (which === 'travel') fold(); root.classList.toggle(which, on); $(which).ariaExpanded = String(on); };
-const shut = (but = '') => { if (!phone()) return; if (but !== 'places') $('places').open = false; for (const k of ['travel', 'settings'] as const) if (but !== k) turn(k, false); };
+const shut = (but = '') => { if (!phone()) return; if (but !== 'places') fold(); for (const k of ['travel', 'settings'] as const) if (but !== k) turn(k, false); };
 for (const k of ['travel', 'settings'] as const) $(k).onclick = () => { const on = !root.classList.contains(k); shut(k); turn(k, on); };
-$('places').addEventListener('toggle', () => { if ($('places').open) shut('places'); });
-for (const k of ['mode', 'rest'] as const) $(k).onclick = () => { if ($(MENUS[k]).hidden) unfold(k); else fold(true); };
+for (const k of OPENERS) $(k).onclick = () => { if (!$(MENUS[k]).hidden) { fold(true); return; } if (k === 'places') shut(k); unfold(k); };
 const within = (at: EventTarget | null) => (at as Element | null)?.closest?.('.pick');
 win.addEventListener('pointerdown', e => { if (!within(e.target)) fold(); }, on);
-$('bar').addEventListener('focusout', e => { const open = root.querySelector('.menu:not([hidden])'); if (open && e.relatedTarget && within(open) !== within(e.relatedTarget)) fold(); }); // the menu just opened may take the keyboard from the other button
+root.addEventListener('focusout', e => { const open = root.querySelector('.menu:not([hidden])'); if (open && e.relatedTarget && within(open) !== within(e.relatedTarget)) fold(); }); // the menu just opened may take the keyboard from the other button
 $('rests').addEventListener('click', () => fold(true), true);
-$('bar').addEventListener('keydown', e => {
+root.addEventListener('keydown', e => {
   const b = e.target as HTMLElement, menu = within(b)?.querySelector<HTMLElement>('.menu'); if (!menu || menu.hidden) return;
-  if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; }
+  if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; } if (menu === $('groups')) return;
   const rows = [...menu.children].map(r => r.matches('button') ? [r as HTMLElement] : [...r.querySelectorAll('button')]), at = (x: HTMLElement) => Number(x.dataset.at ?? 1), row = rows.findIndex(r => r.includes(b)); if (row < 0) return;
   const to = stepTo(e.key, { row, at: at(b) }, rows.map(r => r.map(at))); if (to) { rows[to.row].find(x => at(x) === to.at).focus(); e.preventDefault(); }
 });
@@ -798,7 +830,7 @@ if (meets) Object.assign(meets, {
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
   if (!route || moving) return; const path = route, way = legsOf(path); { const f = harshHere(); if (f) meetStorm(S, f.kin); } if (halted) { halted = ''; drawInfo(); } moving = true;
-  delay = 0; keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $('more').click(); // on a phone the map shows again
+  delay = 0; keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $(phone() ? 'more' : 'close').click(); // the map shows again
   const land = () => { moving = false; settle(); moving = true; drawBar(); }, on: Onward = { to: path.at(-1), rests };
   for (let i = 1; i < path.length; i++) {
     const shut = barred(path[i - 1], path[i]); if (shut) { halted = shut; break; }
@@ -873,9 +905,13 @@ view.addEventListener('pointermove', e => {
   ptr.set(e.pointerId, [e.offsetX, e.offsetY]);
   if (ptr.size === 2) { const [a, b] = [...ptr.values()], L = Math.hypot(a[0] - b[0], a[1] - b[1]), A = Math.atan2(b[1] - a[1], b[0] - a[0]), my = (a[1] + b[1]) / 2; if (pinch) { g.d *= pinch[0] / L; let t = A - pinch[1]; if (Math.abs(t) > 3) t = 0; g.yaw += t; g.tilt += (my - pinch[2]) * .004; hold(); } pinch = [L, A, my]; }
 });
-const lift = (e: PointerEvent) => { const was = ptr.size; ptr.delete(e.pointerId); pinch = null; if (!ptr.size) view.classList.remove('drag'); if (e.type === 'pointerup' && was === 1 && moved <= 5 && e.button === 0 && !moving) { if (town) return; const h = hexUnder(e.offsetX, e.offsetY, true); sel = h; shut(); drawInfo(); } };
+const lift = (e: PointerEvent) => { const was = ptr.size; ptr.delete(e.pointerId); pinch = null; if (!ptr.size) view.classList.remove('drag'); if (e.type === 'pointerup' && was === 1 && moved <= 5 && e.button === 0 && !moving) { if (town) return; const h = hexUnder(e.offsetX, e.offsetY, true); sel = h && sel && !phone() && key(...h) === key(...sel) ? null : h; shut(); // a second click lets go of it
+   drawInfo(); } };
 view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift); view.addEventListener('pointerleave', () => hover = null);
-view.addEventListener('wheel', e => { e.preventDefault(); const g = cam.goal, a = onPlane(e.offsetX, e.offsetY), k = Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0014), d0 = g.d; g.d *= k; hold(); if (a && a.length() < 3000) { const f = 1 - g.d / d0; g.x += (a.x - g.x) * f; g.z += (a.z - g.z) * f; hold(); } }, { passive: false });
+const roll = (e: WheelEvent, x = e.offsetX, y = e.offsetY) => { e.preventDefault(); const g = cam.goal, a = onPlane(x, y), k = Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0014), d0 = g.d; g.d *= k; hold(); if (a && a.length() < 3000) { const f = 1 - g.d / d0; g.x += (a.x - g.x) * f; g.z += (a.z - g.z) * f; hold(); } };
+view.addEventListener('wheel', e => roll(e), { passive: false });
+$('info').addEventListener('wheel', e => { if (phone() || $('info').classList.contains('more')) return; const b = view.getBoundingClientRect(); roll(e, e.clientX - b.left, e.clientY - b.top); }, { passive: false }); // the tag may come to lie under the mouse while it zooms
+$('info').addEventListener('keydown', e => { if (e.key !== 'Escape') return; e.preventDefault(); e.stopPropagation(); sel = null; drawInfo(); view.focus({ preventScroll: true }); });
 const held = new Set<string>(); view.addEventListener('keydown', e => { const k = e.key.toLowerCase(); if (/^(arrow.*|[wasdqe]|\+|=|-|r|f)$/.test(k) && !e.ctrlKey && !e.metaKey) { held.add(k); e.preventDefault(); } if (k === 'escape' && !town) { sel = null; drawInfo(); } }); win.addEventListener('keyup', e => held.delete(e.key.toLowerCase()), on); win.addEventListener('blur', () => held.clear(), on);
 $('zin').onclick = () => { cam.goal.d *= .66; hold(); }; $('zout').onclick = () => { cam.goal.d *= 1.5; hold(); }; $('north').onclick = () => { const north = town ? 0 : NORTH; cam.yaw = ((cam.yaw - north + Math.PI) % 6.28318 + 6.28318) % 6.28318 - Math.PI + north; cam.goal.yaw = north; };
 $('party').onclick = () => town ? fly(town.flag.position.x, town.flag.position.z, vast() > 1 ? 110 : 60) : fly(pawn.position.x, pawn.position.z, 480); $('whole').onclick = () => { wide(); };
@@ -893,13 +929,13 @@ label();
 const measure = () => labels.forEach(l => { l.el.hidden = false; l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; });
 root.ownerDocument.fonts?.ready.then(() => { measure(); if (gone()) return; banded = ''; title(town ? town.name : realm); });
 function drawLabels() {
-  const used: number[][] = [], v = new THREE.Vector3();
+  const used: number[][] = [], v = new THREE.Vector3(), told = sel && !phone() && !away ? key(...sel) : ''; // the tag says the name of its hex
   for (const l of labels) {
     if (l.sign) { // a marker gives way to nothing, and nothing to it: it is small, and stands clear of the names
       v.copy(l.p).project(camera); const x = (v.x * .5 + .5) * vw - l.w / 2, y = (.5 - v.y * .5) * vh - l.h / 2, show = S.markers && !hidden(...l.hex) && v.z < 1 && x > -l.w && x < vw && y > -l.h && y < vh && cam.d < l.reach;
       if (l.el.hidden === show) l.el.hidden = !show; if (show) l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; continue;
     }
-    const veil = l.band ? false : l.hex ? hidden(...l.hex) : S.fog && l.names.filter(k => seen.has(k)).length < 3; v.copy(l.p).project(camera);
+    const veil = l.band ? false : l.hex ? hidden(...l.hex) || key(...l.hex) === told : S.fog && l.names.filter(k => seen.has(k)).length < 3; v.copy(l.p).project(camera);
     let x = (v.x * .5 + .5) * vw - l.w / 2, y = (.5 - v.y * .5) * vh - l.h, show = !veil && v.z < 1 && x > -l.w && x < vw && y > -l.h && y < vh && (l.pri < 2 || cam.d > 620) && cam.d < l.reach;
     if (show && used.some(u => x < u[2] + 4 && x + l.w > u[0] - 4 && y < u[3] + 2 && y + l.h > u[1] - 2)) { y += l.h * 1.6; if (l.pri < 2 || used.some(u => x < u[2] && x + l.w > u[0] && y < u[3] && y + l.h > u[1])) show = false; }
     if (l.el.hidden === show) l.el.hidden = !show; if (show) { used.push([x, y, x + l.w, y + l.h]); l.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
@@ -928,14 +964,14 @@ async function enter(h: Hex) {
     town = t; t.flag.visible = S.q === h.q && S.r === h.r; $('party').hidden = !t.flag.visible;
     townHour = townGoal = S.t % 24; townLit = -9; $(dayTime(S.t) ? 'tday' as const : 'tnight' as const).checked = true;
     town.name = name; town.note = V?.pop ? `Population ${V.pop}` : h.town.type[0].toUpperCase() + h.town.type.slice(1); townClock(); const link = linkOf(h.town); $('tlink').hidden = !link; if (link) $('tlink').href = link;
-    title(name); root.classList.add('town'); hover = null; held.clear(); ptr.clear();
+    title(name); root.classList.add('town'); arrange(); hover = null; held.clear(); ptr.clear();
     Object.assign(cam, { x: 0, z: 0, d: calm ? townD() : townD() * 1.7, yaw: back.yaw, tilt: calm ? .86 : 1.25 }); cam.goal.yaw = back.yaw; wide(); Object.assign(cam.goal, { d: Math.min(330, 210 / Math.min(1, camera.aspect)) * Math.sqrt(vast()), tilt: .62, z: 8 });
     t.at = [s.x, s.z]; shelter(t); await wait(120); $('leave').focus({ preventScroll: true });
-  } catch (e) { console.error(e); town = null; root.classList.remove('town'); Object.assign(cam.goal, back); drawInfo(); }
+  } catch (e) { console.error(e); town = null; root.classList.remove('town'); arrange(); Object.assign(cam.goal, back); drawInfo(); }
   busy = false; await mist(false);
 }
 async function leave() {
-  if (busy || !town) return; busy = true; await mist(true, realm); town = null; $('party').hidden = false; root.classList.remove('town'); title(realm);
+  if (busy || !town) return; busy = true; await mist(true, realm); town = null; $('party').hidden = false; root.classList.remove('town'); arrange(); title(realm);
   Object.assign(cam, back, { d: calm ? back.d : Math.min(back.d, 160), goal: { ...back } }); litAt = -9; light(S.t); stir = true; measure(); drawInfo(); await wait(80); ($('enter') || view).focus({ preventScroll: true }); busy = false; await mist(false);
 }
 $('leave').onclick = leave; win.addEventListener('keydown', e => { const at = e.target as Node; if (e.key === 'Escape' && town && (root.contains(at) || at === root.ownerDocument.body)) leave(); }, on); // not when it was meant for something beside the map
@@ -1010,7 +1046,7 @@ const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s
 const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
-const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); banded = ''; title(town ? town.name : realm); omen(); measure(); };
+const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); arrange(); strip(); surveyed = 0; banded = ''; title(town ? town.name : realm); omen(); measure(); };
 const watch = new ResizeObserver(size); watch.observe(root); end.addEventListener('abort', () => { watch.disconnect(); above?.free(); meter.free(); renderer.dispose(); renderer.forceContextLoss(); }); size(); layer(); settle(); drawInfo(); if (bridge?.near) fly(pawn.position.x, pawn.position.z, 900); else from(pawn.position.x, pawn.position.z, farOff(1)); Object.assign(cam, cam.goal); // the map opens at rest over the party, and nearer to it when it takes over from a flat one
 for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = hidden(h.q, h.r) ? 255 : 0; fogTex.needsUpdate = true;
 let last = performance.now(), beat = 0;
@@ -1043,7 +1079,7 @@ function frame(now: number) {
   $('needle').style.transform = `rotate(${cam.yaw - NORTH}rad)`;
   hearths.uniforms.uTime.value = U.uTime.value; hearths.uniforms.uShow.value = extra('weather') ? 1 - HEX.step(2200, 3600, cam.d) : 0;
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
-  extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
+  extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); stand(); drawLabels(); meter.end(told); onFrame(frame);
 }
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; iced.forget(); if (above) above.fronts = list; mark(); chill(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
 // The other parties take their places: again whenever one of them moves, and whenever more land is there to stand on.
