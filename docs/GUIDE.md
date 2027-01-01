@@ -228,7 +228,17 @@ They move with the party's clock and wait when it does, so players can see a sto
 - A journey stops when a storm reaches the party, so that the GM can ask what they do. Travelling on from inside the storm is not stopped again.
 - The country changes what falls: snow in cold lands, dust in dry ones. Fog lingers on the moors, and storm crags breed more storms.
 - Nothing is saved but the party's `sky` seed. The weather follows from it and the clock, so it is the same on every device, and Undo takes it back too.
-- The "Weather" switch turns all of it off, on the dial too, and the stops included. It is off at first on phones. Those who ask their system for less motion get a still sky without lightning.
+- The "Weather" switch in the 3D map's GM panel turns all of it off, on the dial and in 2D too, and the stops included. It is off at first on phones. Those who ask their system for less motion get a still sky without lightning.
+
+### Weather in 2D
+
+The [Atlas scene](#in-an-atlas-vtt-scene) shows the same weather, for maps of your own as well:
+
+- The same hexes are tinted and outlined in the same colors, on the floor below the grid and the tokens. Players see it only on hexes the party has explored, at the table and online. You see all of it.
+- A line under "2D" and "3D" tells you what is over the party, or what is coming and about when. Point at it to read what the weather does. A press goes to it on the map.
+- It moves with the party's clock. Time passes only in 3D for now, so in 2D the weather stands still; while you travel in 3D, players who watch the 2D scene see it move.
+- "Moving weather in 2D", in the settings, is off at first. With it, Atlas lets its own rain, snow, sand, mist or embers move while the party stands in such weather. Atlas can only do that over the whole scene, not over a part of it. It leaves alone any weather you have set in Atlas yourself, and if you take its weather away, it stays away until other weather comes.
+- The tint is made of Atlas drawings. They are locked, they do not enter Atlas's undo, and your own drawings are left alone. A click on a tinted hex selects the tint, which does nothing, and a box to select tokens with has to begin on a hex without one. Moving the map with the right mouse button works everywhere.
 
 ## Speed
 
