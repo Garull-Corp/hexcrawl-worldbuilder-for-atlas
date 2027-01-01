@@ -1,14 +1,15 @@
 // A party on the road has to walk the road as it is drawn, so every step of every road must be found on the drawing.
 import { describe, expect, it } from 'vitest';
-import { hexCentre, key } from '../src/generator/hex';
+import { POINTY, key } from '../src/generator/hex';
 import type { Spot } from '../src/generator/types';
 import { ATLAS } from '../src/maps';
 import { even, layRoads, noRoads, round, type Point } from '../src/map/roads';
 
+const { hexCentre } = POINTY;
 const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const read = (M: any) => {
   const paths: Spot[][] = M.roadHexes.map((p: string[]) => p.map(s => s.match(/\d+/g)!.map(Number) as Spot)), lines: number[][][] = M.roads.map((r: number[]) => r.flatMap((_, i) => i % 2 ? [] : [[r[i], r[i + 1]]]));
-  const roads = noRoads(); layRoads(roads, paths, lines); return { paths, lines, ...roads };
+  const roads = noRoads(); layRoads(POINTY, roads, paths, lines); return { paths, lines, ...roads };
 };
 
 describe('roads', () => {

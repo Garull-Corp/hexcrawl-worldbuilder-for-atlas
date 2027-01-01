@@ -1,9 +1,10 @@
 // A party's note is written by the plugin and by hand alike, so both must read the same.
 import { describe, expect, it } from 'vitest';
-import { hexOf, num } from '../src/generator/hex';
+import { POINTY } from '../src/generator/hex';
 import { partyOf, same, stepOf, type State } from '../src/party/journey';
 import { afresh, company, entryOf, lineOf } from '../src/party/roster';
 
+const { hexOf, num } = POINTY;
 describe('the number of a hex', () => {
   it('names the hex it was printed on, also west and north of the first map', () => { for (const h of [[0, 0], [15, 3], [-4, 12], [43, 51], [-66, -104], [5, -78]] as [number, number][]) expect(hexOf(num(...h))).toEqual(h); });
   it('is read when the note holds a plain number, which has lost its first zeros', () => { expect(hexOf(1503)).toEqual([15, 3]); expect(hexOf(312)).toEqual([3, 12]); });

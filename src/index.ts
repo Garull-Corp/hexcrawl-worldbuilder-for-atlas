@@ -1,6 +1,7 @@
 // The map as a part for any page: mountHexcrawl(element) fills the element with it.
 import './map/hexcrawl.css';
 import markup from './map/hexcrawl.html?raw';
+import { latticeOf } from './generator/hex';
 import { runHexcrawl } from './map/hexcrawl';
 import type { Land } from './map/hexcrawl';
 import { esc, fill } from './map/markup';
@@ -38,7 +39,7 @@ export function mountHexcrawl(element: HTMLElement, land: Pick<Land, 'maps' | 'v
     const roster = player ? undefined : bridge?.roster, hexNotes = player ? undefined : bridge?.hexNotes, encounters = player ? undefined : bridge?.encounters; // the parties are the GM's alone, and so are the notes and what is met
     const party = roster?.followed() ?? null, journey = party ? roster.journey() : own;
     if (!roster) root.querySelector<HTMLElement>('#journey').hidden = true; // there is no party to choose
-    const desk = roster && rosterPanel(root, roster, signal, again), pins = hexNotes && hexPanel(root, hexNotes, signal), meets = encounters && meetPanel(root, encounters, signal);
+    const L = latticeOf(land.maps[0]), desk = roster && rosterPanel(root, L, roster, signal, again), pins = hexNotes && hexPanel(root, L, hexNotes, signal), meets = encounters && meetPanel(root, L, encounters, signal);
     // A moment later, so that whoever put the map there has it in hand when it begins.
     void Promise.resolve().then(() => signal.aborted ? undefined : runHexcrawl(root, signal, again, journey, whole, bridge, party && { id: party.id, name: party.name }, desk, pins, meets)).catch(failed('The map could not be drawn'));
   };

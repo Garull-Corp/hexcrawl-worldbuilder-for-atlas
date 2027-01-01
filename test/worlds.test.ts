@@ -1,5 +1,6 @@
 // Each first map is a world of its own, and every party has one place and one journey in each. The plugin is the real one; Obsidian and the map on screen are stood in for.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FLATTOP, POINTY } from '../src/generator/hex';
 import HexcrawlPlugin from '../src/obsidian/plugin';
 import type { State } from '../src/party/journey';
 
@@ -109,3 +110,11 @@ it('deleting a generated world takes its journeys and its scenes with it, and no
   expect(v.plugin.world.chart.seed).toBe(5); v.plugin.shelf.forget('5'); await pass(); expect(v.plugin.world.maps).toEqual([A]); expect(Object.keys(v.disk.charts)).toEqual(['6']); expect(Object.keys(v.disk.scenes).sort()).toEqual(['', '6/']); expect(Object.keys(v.disk.journeys).sort()).toEqual(['1', '6']);
 });
 it('a generated world that is no longer there gives way to the drawn maps', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { world: '5' }); expect(plugin.world.maps).toEqual([A]); });
+it('the same land with the other hexes is another world, whose numbers are its own', async () => {
+  const notes: any = { Gulls: gulls(), 'Old mill': { hex: '0412' } }, v = await vaultOf(notes, {}), { plugin } = v; v.open().follow('g', walked(15, 3)); await pass(); const flat = { ...chart('Sagria', 5), tops: 'flat' as const };
+  plugin.shelf.keep('5', chart('Sagria', 5)); plugin.shelf.keep('5-flat', flat); expect(Object.keys(plugin.kept.charts).sort()).toEqual(['5', '5-flat']);
+  plugin.choose('5'); await pass(); plugin.notes.journey().write(walked(2, 9)); await pass(); expect(notes.Gulls.hex).toBe('0209'); expect(plugin.grid).toBe(POINTY); expect(plugin.hexes.notes()[0].at).toEqual([4, 12]);
+  plugin.choose('5-flat'); await pass(); expect(plugin.grid).toBe(FLATTOP); expect(plugin.notes.journey().read().state).toBeNull(); expect(plugin.hexes.notes()[0].at).toEqual(FLATTOP.hexOf('0412'));
+  plugin.notes.journey().write(walked(3, -20)); await pass(); expect(notes.Gulls.hex).toBe(FLATTOP.num(3, -20)); expect(notes.Gulls.hex).toBe('-0703'); await v.begin(); expect(v.plugin.world.chart.tops).toBe('flat'); expect(v.plugin.notes.journey().read().state).toEqual(walked(3, -20));
+  v.plugin.choose('5'); await pass(); expect(notes.Gulls.hex).toBe('0209'); v.plugin.shelf.forget('5-flat'); expect(Object.keys(v.plugin.kept.charts)).toEqual(['5']);
+});

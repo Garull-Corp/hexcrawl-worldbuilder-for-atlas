@@ -1,6 +1,7 @@
 // The notes of a hex on its card: what the players may hear, what is the GM's alone, and the marker. Also the window in which a note is linked.
 import { esc, fill } from '../map/markup';
-import { key, num } from '../generator/hex';
+import { key } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import type { Spot } from '../generator/types';
 import { SIGNS } from './hexnotes';
 import type { Found, HexNote, HexNotes, Sign } from './hexnotes';
@@ -16,7 +17,7 @@ export interface HexDesk {
   onchange?(): void;
 }
 
-export function hexPanel(root: HTMLElement, all: HexNotes, end: AbortSignal): HexDesk {
+export function hexPanel(root: HTMLElement, L: Lattice, all: HexNotes, end: AbortSignal): HexDesk {
   const box = root.querySelector<HTMLDialogElement>('#parties'), doc = root.ownerDocument, open = new Set<string>(); // which parts are open, by note
   let part = doc.createElement('section'), of = '', round = 0, clear = () => {}; part.className = 'hexnotes';
   const own = (at: Spot) => all.notes().filter(n => key(...n.at) === key(...at));
@@ -45,7 +46,7 @@ export function hexPanel(root: HTMLElement, all: HexNotes, end: AbortSignal): He
   }
 
   function link(at: Spot) {
-    fill(box, `<button id="close" aria-label="Close">×</button><h2 id="ptitle">Link a note to hex ${num(...at)}</h2><form><label>Name<input id="find" type="search" required maxlength="80" autocomplete="off" placeholder="A note there is, or a new one"></label><ul class="found"></ul><div class="act"><button class="btn" disabled>Make a new note</button></div></form><p class="err" role="alert"></p>`);
+    fill(box, `<button id="close" aria-label="Close">×</button><h2 id="ptitle">Link a note to hex ${L.num(...at)}</h2><form><label>Name<input id="find" type="search" required maxlength="80" autocomplete="off" placeholder="A note there is, or a new one"></label><ul class="found"></ul><div class="act"><button class="btn" disabled>Make a new note</button></div></form><p class="err" role="alert"></p>`);
     const $ = <T extends HTMLElement>(q: string) => box.querySelector<T>(q), first = box.firstChild, find = $<HTMLInputElement>('#find'), hits = $('.found'), make = $<HTMLButtonElement>('.act .btn'); let found: Found[] = [], wait: number, busy = false;
     const run = async (deed: () => Promise<void>) => { if (busy) return; busy = true; $('.err').textContent = ''; try { await deed(); if (box.firstChild === first) box.close(); } catch (e) { console.error(e); if (box.firstChild === first) $('.err').textContent = (e as Error).message; } busy = false; };
     find.oninput = () => { make.disabled = !find.value.trim(); window.clearTimeout(wait); wait = window.setTimeout(() => { found = all.search(find.value, at); fill(hits, found.map((f, i) => `<li><button type="button" data-i="${i}"><span><b>${esc(f.name)}</b><small>${esc(f.about)}</small></span></button></li>`).join('')); }, 150); };

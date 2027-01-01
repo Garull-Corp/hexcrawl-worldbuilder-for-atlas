@@ -15,18 +15,18 @@ export interface Topped { tops?: 'flat' }
 export interface Lattice {
   tops: Tops; flat: boolean;
   /** 1 for a row that lies half a hex further on, 0 for the others. */
-  odd(r: number): number;
-  hexCentre(q: number, r: number): [number, number]; hexAt(x: number, z: number): Spot; neighbours(q: number, r: number): Spot[];
+  odd: (r: number) => number;
+  hexCentre: (q: number, r: number) => [number, number]; hexAt: (x: number, z: number) => Spot; neighbours: (q: number, r: number) => Spot[];
   /** How many hexes lie from one to the other. */
-  apart(a: Spot, b: Spot): number;
+  apart: (a: Spot, b: Spot) => number;
   /** Every hex belongs to one cluster of 61, a middle hex and the four rings about it; such clusters fill the plane. Gives the middle hex. */
-  clusterOf(q: number, r: number): Spot;
+  clusterOf: (q: number, r: number) => Spot;
   /** The number printed on a hex, such as 1503 or -04-12: its column and its row on the map. */
-  num(q: number, r: number): string;
+  num: (q: number, r: number) => string;
   /** The hex a number names. A note without quotes gives a plain number, which has lost its first zeros: 312 is 0312, -412 is -0412. */
-  hexOf(t: unknown): Spot | null;
+  hexOf: (t: unknown) => Spot | null;
   /** From the land to the map with north at the top, and back: a place, or a direction. On the map x runs east and y south. */
-  toMap(x: number, z: number): [number, number]; fromMap(x: number, y: number): [number, number];
+  toMap: (x: number, z: number) => [number, number]; fromMap: (x: number, y: number) => [number, number];
   /** The sheet on which the numbers begin at 0000. */
   first: [number, number];
 }
@@ -63,7 +63,7 @@ const LIMIT = (sx: number, sy: number) => sx >= FRAME.x0 - 1 && sx <= FRAME.x1 +
 const offshore = (x: number, z: number) => Math.hypot(Math.max(OX + FRAME.x0 * COLS * HW - x, x - OX - (FRAME.x1 + 1) * COLS * HW, 0), Math.max(OY + FRAME.y0 * ROWS * 75 - z, z - OY - (FRAME.y1 + 1) * ROWS * 75, 0));
 const POINTY = lattice(false), FLATTOP = lattice(true);
 /** That of a world, a map or whatever else says how its hexes stand. */
-const latticeOf = (of?: Topped | null) => of?.tops === 'flat' ? FLATTOP : POINTY;
+const latticeOf = (of?: { tops?: Tops } | null) => of?.tops === 'flat' ? FLATTOP : POINTY;
 
 function noiseField(seed: number): Noise {
   const R = rng(seed), P = new Uint8Array(512), GX = new Float32Array(256), GY = new Float32Array(256);

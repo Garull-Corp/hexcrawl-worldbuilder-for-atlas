@@ -1,5 +1,6 @@
 // What a map tells whoever put it on the page, and what they can ask of it. The web page uses none of this; the Obsidian plugin ties the map to an Atlas scene with it.
-import { COLS, FRAME, HW, OX, OY, ROWS } from '../generator/hex';
+import { COLS, FLATTOP, FRAME, HW, OX, OY, POINTY, ROWS, latticeOf } from '../generator/hex';
+import type { Lattice, Tops } from '../generator/hex';
 import type { State } from '../party/journey';
 import type { Pen } from './pen';
 import type { Roster } from '../party/roster';
@@ -9,12 +10,22 @@ import type { Encounters } from '../party/encounters';
 /** The flat map: the continent's four by four sheets from straight above, always the same piece of the world, so that what stands on it stays right when more is explored.
     Its first hex lies flush in the corner, and a hex is WIDE pixels from side to side. */
 export const WIDE = 100, SCALE = WIDE / HW;
-const LEFT = HW * FRAME.x0 * COLS + OX - HW / 2, TOP = 75 * FRAME.y0 * ROWS + OY - 50;
-export const FLAT = {
-  width: Math.ceil(((FRAME.x1 - FRAME.x0 + 1) * COLS + .5) * WIDE), height: Math.ceil((((FRAME.y1 - FRAME.y0 + 1) * ROWS - 1) * 75 + 100) * SCALE),
-  /** From the world to the picture's pixels, and back. */
-  to: (x: number, z: number): [number, number] => [(x - LEFT) * SCALE, (z - TOP) * SCALE], from: (x: number, y: number): [number, number] => [x / SCALE + LEFT, y / SCALE + TOP],
-};
+export interface Flat {
+  width: number; height: number;
+  /** From the land to the picture's pixels, and back. */
+  to(x: number, z: number): [number, number]; from(x: number, y: number): [number, number];
+}
+function flat(L: Lattice): Flat {
+  const along = Math.ceil(((FRAME.x1 - FRAME.x0 + 1) * COLS + .5) * WIDE), across = Math.ceil((((FRAME.y1 - FRAME.y0 + 1) * ROWS - 1) * 75 + 100) * SCALE), west = HW * FRAME.x0 * COLS + OX - HW / 2;
+  const [left, top] = L.flat ? [-(75 * ((FRAME.y1 + 1) * ROWS - 1) + OY) - 50, west] : [west, 75 * FRAME.y0 * ROWS + OY - 50]; // turned a quarter, the last row is the first column
+  return {
+    width: L.flat ? across : along, height: L.flat ? along : across,
+    to: (x, z) => { const [a, b] = L.toMap(x, z); return [(a - left) * SCALE, (b - top) * SCALE]; }, from: (x, y) => L.fromMap(x / SCALE + left, y / SCALE + top),
+  };
+}
+const FLAT: Record<Tops, Flat> = { pointy: flat(POINTY), flat: flat(FLATTOP) };
+/** That of a world, a map or whatever else says how its hexes stand. */
+export const flatOf = (of?: { tops?: Tops } | null) => FLAT[latticeOf(of).tops];
 
 export interface LiveMap {
   /** The party followed, or null for the journey of none. */

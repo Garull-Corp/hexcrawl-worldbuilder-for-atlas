@@ -4,9 +4,9 @@
 // A generated world is flat first: its scene is the whole of it, drawn from the chart (map/flat.ts), under Atlas's fog. It needs no 3D map until somebody wants to see one.
 import { Notice, Plugin, TFile } from 'obsidian';
 import type { View, WorkspaceLeaf } from 'obsidian';
-import { hexAt, hexCentre } from '../generator/hex';
+import type { Lattice, Topped } from '../generator/hex';
 import type { Hexcrawl } from '../index';
-import { FLAT, WIDE } from '../map/bridge';
+import { WIDE, flatOf } from '../map/bridge';
 import type { Bridge, LiveMap } from '../map/bridge';
 import { pictureOf } from '../map/flat';
 import { gridOf, penOf } from '../map/pen';
@@ -29,6 +29,7 @@ import type { PartyNotes } from './notes';
 import { pluginsOf } from './inside';
 import type { AtlasEvents, AtlasView, SceneFile } from './inside';
 import { Skies } from './skies';
+import { idOf } from './world';
 import type { Aired, SkyStore } from './skies';
 
 /* ---------- the parts of Atlas used here, in our own words ---------- */
@@ -49,17 +50,19 @@ interface Store extends SkyStore { subscribe(listener: () => void): () => void; 
 } }
 
 const ATLAS = 'atlas-vtt', TOKEN = 'hexcrawl-3d-party'; // the plugin was once called 3D Hexcrawl, and the tokens in scenes are known by this
-/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. */
-export interface Kept { path: string; pictures: string[]; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
+/** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. tops: how its hexes stood when it was last seen to. */
+export interface Kept extends Topped { path: string; pictures: string[]; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
 /** By the party's id, and in a generated world with that world before it: there every party has a scene of its own in each. */
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
-/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
+/** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. chart: the world, if it is a generated one. grid: how the hexes of the world stand. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. notes: those on hexes. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; readonly chart: Chart | undefined; readonly grid: Lattice; land(): MapSheet[]; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
 const same = (a: readonly number[], b: readonly number[]) => a[0] === b[0] && a[1] === b[1];
+/** What Atlas calls a grid of such hexes. Its first hex lies flush in the corner, as that of the picture does. */
+const laid = (L: Lattice) => ({ type: L.flat ? 'hex-horizontal' : 'hex-vertical', size: WIDE, offsetX: 0, offsetY: 0 });
 const brief = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = h * 33 + s.charCodeAt(i) | 0; return `${s.length}:${h}`; };
 // Atlas keeps a WebP as it is given, but a browser takes 8 seconds to write one of this size, and half a second for a JPEG.
 const bytes = async (c: HTMLCanvasElement, type = 'image/webp') => { const b = await new Promise<Blob | null>(done => c.toBlob(done, type, .92)); if (!b) throw Error('The picture could not be saved'); return b.arrayBuffer(); };
@@ -103,9 +106,12 @@ export class AtlasScenes {
   private keyAt(path: string) { return path ? Object.keys(this.scenes).find(id => this.scenes[id].path === path) : undefined; }
   private keptAt(path: string) { const key = this.keyAt(path); return key == null ? undefined : this.scenes[key]; }
   /** The generated world there is now, or nothing for the drawn maps. */
-  private get world() { const { chart } = this.tabs; return chart ? String(chart.seed) : ''; }
+  private get world() { const { chart } = this.tabs; return chart ? idOf(chart) : ''; }
   private key(party: string) { return this.world ? `${this.world}/${party}` : party; }
   private get kept(): Kept | undefined { return this.live ? this.scenes[this.key(this.live.map.party?.id ?? '')] : undefined; }
+  /** Where the middle of a hex lies in the scene, and which hex a token stands on. */
+  private spot(at: readonly [number, number]) { const { grid } = this.tabs; return flatOf(grid).to(...grid.hexCentre(...at)); }
+  private under(t: Token) { const { grid } = this.tabs; return grid.hexAt(...flatOf(grid).from(t.x, t.y)); }
   private get met() { const k = this.kept; return !!k && k.path === this.front(); }
 
   private watch() {
@@ -126,7 +132,7 @@ export class AtlasScenes {
       gone: () => { if (this.live?.home === home) { this.live = null; this.notes.live = null; } this.walking = false; },
       placed: (x, z, walking) => {
         if (this.live?.home !== home) return; const was = this.walking; this.walking = walking;
-        if (walking) { if (performance.now() - this.stepped > 50 && this.met) { this.stepped = performance.now(); const [a, b] = FLAT.to(x, z); this.api?.tokens.place([{ id: TOKEN, x: a, y: b }], { moving: true }); } this.brew(1000, true); }
+        if (walking) { if (performance.now() - this.stepped > 50 && this.met) { this.stepped = performance.now(); const [a, b] = flatOf(this.tabs.grid).to(x, z); this.api?.tokens.place([{ id: TOKEN, x: a, y: b }], { moving: true }); } this.brew(1000, true); }
         else { if (was && this.met) this.set(); this.soon(0); }
       },
       wrote: () => this.brew(200), // also while its land is still unrolling, and there is no map to ask yet
@@ -136,25 +142,38 @@ export class AtlasScenes {
   }
   /** The map over the scene draws the grid as Atlas has it. */
   private rule() { const s = this.store?.getState(); if (this.live?.home === 'scene' && s?.grid && this.keptAt(this.front())) this.live.map.draw(penOf(s.grid)); }
+  /** The grid of a scene made here lies on the hexes of its picture, and party, fog and numbers go by those. So its type stays theirs: a change is undone. */
+  private hold(tell = true) {
+    const key = this.keyAt(this.front()), { store } = this, s = store?.getState(), { grid: L } = this.tabs, right = laid(L); if (key == null || worldIn(key) !== this.world || !s.setGrid || !s.grid?.type || s.grid.type === right.type) return;
+    const job = () => store.getState().setGrid({ ...store.getState().grid, ...right }), past = store.temporal?.getState(); if (past?.untracked) past.untracked(job); else job();
+    try { this.renderer.getGridSystem?.()?.setGridType?.(right.type); } catch (e) { console.debug('Hexcrawl Worldbuilder: the grid on screen could not be put back', e); } // Atlas tells its grid by itself, besides its store
+    if (tell) new Notice(`The grid type was put back. The hexes of ${this.tabs.name} have a ${L.tops} top, and the grid has to lie on them. The type is chosen when a world is made.`, 9000);
+  }
+  /** The world was put together anew, of maps with the other hexes: what stands in its scene is set down again, for a token's place means another hex now. */
+  private turned() {
+    const key = this.keyAt(this.front()), k = key != null && this.scenes[key], { flat } = this.tabs.grid; if (!k || worldIn(key) !== this.world || !!k.tops === flat) return; if (flat) k.tops = 'flat'; else delete k.tops;
+    const id = partyIn(key), own = this.tabs.own().read().state, token = this.api?.tokens.list().find(t => t.id === TOKEN), at = this.met ? this.live.map.at() : id ? this.notes.parties().find(p => p.id === id)?.at : own && [own.q, own.r] as [number, number];
+    k.bands = {}; if (at) { k.at = at; const [x, y] = this.spot(at); if (token) this.api.tokens.place([{ id: TOKEN, x, y }]); } else if (token) k.at = this.under(token); this.save(); this.hold(false);
+  }
   /** Puts the token where the party is. */
-  private set() { const k = this.kept, at = this.live.map.at(), [x, y] = FLAT.to(...hexCentre(...at)); this.api?.tokens.place([{ id: TOKEN, x, y }]); if (k && !same(k.at, at)) { k.at = at; this.save(); } }
+  private set() { const k = this.kept, at = this.live.map.at(), [x, y] = this.spot(at); this.api?.tokens.place([{ id: TOKEN, x, y }]); if (k && !same(k.at, at)) { k.at = at; this.save(); } }
   /** What the scene's picture shows, in one string. That of a generated world has the whole land in it from the start, and only the players' markers change. */
-  private sight() { const { map } = this.live; return brief(this.tabs.chart ? 'whole' + shownAs(this.marks()) : map.explored()); }
+  private sight() { const { map } = this.live; return brief(this.tabs.chart ? 'whole' + shownAs(this.tabs.grid, this.marks()) : map.explored()); }
   private marks() { return shownOn(this.tabs.hexNotes(), new Set<string>(this.live.map.state().seen)); }
   private async picture(): Promise<HTMLCanvasElement | null> {
     const { chart } = this.tabs; if (!chart) return this.live.map.picture(); const breath = slices(); try { return await pictureOf(chart, this.marks(), breath); } finally { breath.done(); }
   }
   /** Lifts the fog from what the party has explored. It is no step of the GM's, so undoing one does not bring it back. */
   private lift() {
-    const k = this.kept, s = this.store; if (!this.tabs.chart || k.bared == null || !s?.getState().addFogOperations) return; const { seen } = this.live.map.state(), now = new Set<string>(seen), fog = fogFor(new Set(k.bared.split(' ').filter(Boolean)), now); if (!fog.length) return;
+    const k = this.kept, s = this.store; if (!this.tabs.chart || k.bared == null || !s?.getState().addFogOperations) return; const { seen } = this.live.map.state(), now = new Set<string>(seen), fog = fogFor(this.tabs.grid, new Set(k.bared.split(' ').filter(Boolean)), now); if (!fog.length) return;
     const job = () => s.getState().addFogOperations(fog), past = s.temporal?.getState(); if (past?.untracked) past.untracked(job); else job(); k.bared = [...now].join(' '); this.save();
   }
   /** Brings party and token together again: whichever left the hex they last shared is followed, the token before the party. */
   private meet() {
-    this.muster(); this.brew(0);
+    this.turned(); this.muster(); this.brew(0);
     if (!this.live) this.wake(); if (!this.live || this.walking || !this.met) return; const k = this.kept, { map } = this.live, token = this.api?.tokens.list().find(t => t.id === TOKEN);
     if (token) {
-      const hex = hexAt(...FLAT.from(token.x, token.y));
+      const hex = this.under(token);
       if (!same(hex, map.at())) { if (!same(hex, k.at)) { const no = map.go(...hex); if (no && this.leap(hex)) return; if (no) { new Notice(no); this.set(); } } else this.set(); }
       if (!same(k.at, map.at())) { k.at = map.at(); this.save(); }
     }
@@ -174,7 +193,7 @@ export class AtlasScenes {
     if (this.live && (this.live.map.party?.id ?? '') === now) return this.live.map.state(); const { state, view } = (now ? this.notes.journey() : this.tabs.own()).read(); return state && { ...view, ...state };
   }
   /** Goes to the weather that the line under the buttons speaks of. */
-  private look(x: number, z: number) { try { this.renderer.getViewportInstance().moveCenter(...FLAT.to(x, z)); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be moved', e); } }
+  private look(x: number, z: number) { try { this.renderer.getViewportInstance().moveCenter(...flatOf(this.tabs.grid).to(x, z)); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be moved', e); } }
 
   /* ---------- the other parties, and what a token is to the players ---------- */
   /** Each of the others has a token in the scene in front. A token that was dragged takes its party along, and one whose party was moved follows it. */
@@ -185,7 +204,7 @@ export class AtlasScenes {
     for (const p of others) {
       const token = tokens[name(p.id)], b = bands[p.id]; if (!p.at) { if (b) { if (token) s.removeObjects?.([name(p.id)]); delete bands[p.id]; changed = true; } continue; }
       if (!token) { if (!b || !same(b.at, p.at)) void this.queue(() => this.enter(path, p)); continue; } // one the GM deleted stays away until its party moves
-      const hex = hexAt(...FLAT.from(token.x, token.y)); let to = p.at;
+      const hex = this.under(token); let to = p.at;
       if (b && !same(hex, to) && !same(hex, b.at)) { const no = this.notes.move(p.id, hex); if (no) new Notice(`${p.name}: ${no}`); else to = hex; }
       if (!same(hex, to)) moves.push({ id: token.id, ...this.stand(k, to) }); if (!b || !same(b.at, to)) { bands[p.id] = { at: to, side: b?.side ?? p.side }; changed = true; }
       if (token.name !== p.name) s.updateToken?.(token.id, { name: p.name }); if (bands[p.id].side !== p.side) { bands[p.id].side = p.side; changed = true; void this.queue(() => this.mark(path, token.id, p.side)); }
@@ -195,7 +214,7 @@ export class AtlasScenes {
     if (mine && k.side !== side) { k.side = side; changed = true; void this.queue(() => this.mark(path, TOKEN, side)); } if (changed) this.save();
   }
   /** In the middle of its hex, or beside the travelling party. */
-  private stand(k: Kept, at: [number, number]) { const [x, y] = FLAT.to(...hexCentre(...at)); return same(k.at, at) ? { x: x + 26, y: y + 22 } : { x, y }; }
+  private stand(k: Kept, at: [number, number]) { const [x, y] = this.spot(at); return same(k.at, at) ? { x: x + 26, y: y + 22 } : { x, y }; }
   private async enter(path: string, p: Party) {
     const known = this.notes.known(p.id), k = this.keptAt(path); if (!known || !k || !p.at || this.front() !== path) return;
     if (known.token?.side !== p.side || !this.plugin.app.vault.getFileByPath(known.token.imagePath)) {
@@ -230,7 +249,7 @@ export class AtlasScenes {
   private wake() {
     if (this.tabs.chart) { if (worldIn(this.keyAt(this.front()) ?? '') === this.world) this.lay(); return; }
     const s = this.stage, k = this.keptAt(this.front()), token = k && this.api?.tokens.list().find(t => t.id === TOKEN); const p = this.notes.followed(), noted = p?.at && this.scenes[this.key(p.id)] === k ? p.at : k?.at;
-    if (!s || this.mounted || !token || this.tabs.blank || same(hexAt(...FLAT.from(token.x, token.y)), k.at) && same(noted, k.at)) return;
+    if (!s || this.mounted || !token || this.tabs.blank || same(this.under(token), k.at) && same(noted, k.at)) return;
     s.map.show(); s.map.addClass('hexcrawl-unseen'); this.raise();
   }
 
@@ -256,16 +275,16 @@ export class AtlasScenes {
   private async make(map: LiveMap): Promise<Kept | null> {
     const api = this.api, { vault } = this.plugin.app, title = [this.tabs.name, map.party?.name].filter(Boolean).join(', ').replace(/[\\/:*?"<>|#^[\]]/g, ' '), explored = this.sight(), id = this.key(map.party?.id ?? ''), seen = new Set<string>(map.state().seen), canvas = await this.picture(); if (!canvas) return null;
     const whole = !!this.tabs.chart, collectionId = await api.collections.defaultId(), made = await api.libraryMaps.create({ collectionId, name: title, image: await bytes(whole ? quarter(canvas) : canvas), createScene: true }), file = made.scenePath && vault.getFileByPath(made.scenePath); if (!file) throw Error('Atlas made no scene');
-    const who = map.party?.name ?? 'The party', token = await api.libraryTokens.create({ collectionId, name: who, image: await flag() }), at = map.at(), [x, y] = FLAT.to(...hexCentre(...at));
+    const who = map.party?.name ?? 'The party', token = await api.libraryTokens.create({ collectionId, name: who, image: await flag() }), at = map.at(), [x, y] = this.spot(at), L = this.tabs.grid;
     // A whole world is full of detail, and as a WebP of this size it takes a browser most of a minute: Atlas's library gets a small one, and the scene the large one beside it.
     const pictures = [made.mapFilePath]; if (whole) { const large = made.mapFilePath.replace(/\.\w+$/, '-2.jpg'); await vault.createBinary(large, await bytes(canvas, 'image/jpeg')); pictures.push(large); }
     await vault.process(file, text => {
       const f = JSON.parse(text) as SceneFile, s = f.state; if (whole) s.background = pictures[1]; delete s.grid.autoDetect; // the grid is known, and need not be looked for in the picture
-      Object.assign(s.grid, { enabled: true, visible: true, snapToGrid: true, type: 'hex-vertical', size: WIDE, offsetX: 0, offsetY: 0, opacity: .7, lineWidth: 1.5, unitType: 'custom', unitName: this.tabs.unit, unitDistance: inUnit(this.tabs.unit, this.tabs.rules.hex, 2), measurementType: 'units' });
+      Object.assign(s.grid, { enabled: true, visible: true, snapToGrid: true, ...laid(L), opacity: .7, lineWidth: 1.5, unitType: 'custom', unitName: this.tabs.unit, unitDistance: inUnit(this.tabs.unit, this.tabs.rules.hex, 2), measurementType: 'units' });
       s.objects.tokens[TOKEN] = { id: TOKEN, kind: 'character', x, y, imagePath: token.imagePath, assetId: token.id, name: who, instanceNumber: 1, size: 1, layer: 0 };
-      if (whole) fogOver(seen).forEach((fog, i) => { const id = `hexcrawl-fog-${i}`; (s.objects.fog ??= {})[id] = { id, kind: 'fog', timestamp: Date.now() + i, ...fog }; }); return JSON.stringify(f, null, 2);
+      if (whole) fogOver(L, seen).forEach((fog, i) => { const id = `hexcrawl-fog-${i}`; (s.objects.fog ??= {})[id] = { id, kind: 'fog', timestamp: Date.now() + i, ...fog }; }); return JSON.stringify(f, null, 2);
     });
-    return this.scenes[id] = { path: file.path, pictures, explored, at, ...whole && { flat: true, bared: [...seen].join(' ') } };
+    return this.scenes[id] = { path: file.path, pictures, explored, at, ...L.flat && { tops: 'flat' as const }, ...whole && { flat: true, bared: [...seen].join(' ') } };
   }
 
   /* ---------- opening ---------- */
@@ -296,7 +315,7 @@ export class AtlasScenes {
       if (this.staging || workspace.getMostRecentLeaf() !== this.leaf) return; // asking for the host brings Atlas to the front: not while the GM is elsewhere
       this.staging = true; try { const host = await this.api?.views.overlayHost(); if (host && this.leaf) this.build(host, this.leaf.view.containerEl); } finally { this.staging = false; } if (!this.stage) return;
     } else if (this.inFront === path && !(this.away && workspace.getMostRecentLeaf() === this.leaf)) return;
-    this.away = false; this.inFront = path; if (this.live?.home !== 'tab' || worldIn(this.keyAt(path)) !== this.world) this.company(path); this.stage.el.show(); await this.show(!k.flat); this.rule(); this.soon(350);
+    this.away = false; this.inFront = path; if (this.live?.home !== 'tab' || worldIn(this.keyAt(path)) !== this.world) this.company(path); this.stage.el.show(); await this.show(!k.flat); this.turned(); this.rule(); this.hold(); this.soon(350);
   }
   /** A scene belongs to one party: the map goes over to travelling with it. */
   private company(path: string) {
@@ -310,7 +329,7 @@ export class AtlasScenes {
     const words = flip.createEl('button', { cls: 'hexcrawl-omen', attr: { type: 'button', 'aria-live': 'polite' } }); words.hide(); // in 3D the sky dial says it
     const omen = (o: Omen | null) => { const f = o?.front; words.setText(o?.words ?? ''); words.title = [o?.effect, f && 'Show it on the map'].filter(Boolean).join('\n'); words.toggleClass('is-there', !!f); words.onclick = f ? () => this.look(f.x, f.z) : null; words.toggle(!!o && !this.solid); };
     const sides = ['2D', '3D'].map((text, i) => { const b = flip.createEl('button', { text, attr: { type: 'button' } }); b.onclick = () => this.flip(!!i); return b; }), tell = (solid: boolean) => { sides.forEach((b, i) => b.setAttribute('aria-pressed', String(!!i === solid))); words.toggle(!solid && !!words.textContent); below(); };
-    const unwatch = store?.subscribe(() => { const now = store.getState().grid; if (now !== grid) { grid = now; this.rule(); } }) ?? (() => {});
+    const unwatch = store?.subscribe(() => { const now = store.getState().grid; if (now === grid) return; const other = now?.type !== grid?.type; grid = now; this.rule(); if (other) window.setTimeout(() => this.hold(), 0); }) ?? (() => {});
     const hush = createDiv({ attr: { inert: '', hidden: '' } }); let bar: HTMLElement | null = null; // Atlas runs no key of its own while something inert lies right in its leaf
     const room = () => { if (bar) el.style.setProperty('--head', `${Math.max(0, bar.getBoundingClientRect().bottom - el.getBoundingClientRect().top)}px`); }, sized = new ResizeObserver(room);
     const below = () => { const tabs = view.querySelector('.atlas-scene-tab-bar'); flip.style.top = `${Math.max(0, (tabs?.getBoundingClientRect().bottom ?? 0) - el.getBoundingClientRect().top) + 10}px`; flip.toggleClass('beside', el.clientWidth <= 1020); }, seen = new ResizeObserver(below); seen.observe(el); // the buttons keep their place in 2D and 3D
@@ -335,7 +354,7 @@ export class AtlasScenes {
   /** The first look at the flat map is at the party: most of it is blank paper. */
   private centre() {
     const path = this.front(), at = this.keptAt(path)?.at; if (!at || this.centred === path) return; this.centred = path;
-    try { const view = this.renderer.getViewportInstance(); view.setZoom(.7, true); view.moveCenter(...FLAT.to(...hexCentre(...at))); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be centred', e); }
+    try { const view = this.renderer.getViewportInstance(); view.setZoom(.7, true); view.moveCenter(...this.spot(at)); } catch (e) { console.debug('Hexcrawl Worldbuilder: the scene could not be centred', e); }
   }
   /** The maps or the rules have changed: what is on screen begins again with them. */
   again() {

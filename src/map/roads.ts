@@ -1,5 +1,6 @@
 // The roads as they are drawn, cut into one stretch for each step from hex to hex, so that a party on the road can keep to it.
-import { hexCentre, key } from '../generator/hex';
+import { key } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import type { Spot } from '../generator/types';
 
 export type Point = [x: number, z: number];
@@ -10,10 +11,10 @@ export const noRoads = (): Roads => ({ ways: new Map(), stops: new Map() });
 const far = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Finds each step of the paths on the drawn lines. The lines come in no order, and roads that share a stretch have it drawn once. */
-export function layRoads({ ways, stops }: Roads, paths: Spot[][], lines: number[][][]) {
+export function layRoads(L: Lattice, { ways, stops }: Roads, paths: Spot[][], lines: number[][][]) {
   for (const path of paths) for (let i = 1; i < path.length; i++) {
     const a = key(...path[i - 1]), b = key(...path[i]); if (ways.has(a + '|' + b)) continue;
-    const A = stops.get(a) || hexCentre(...path[i - 1]), B = stops.get(b) || hexCentre(...path[i]); let best: Point[] = null, miss = 45; // about as far as a hex reaches
+    const A = stops.get(a) || L.hexCentre(...path[i - 1]), B = stops.get(b) || L.hexCentre(...path[i]); let best: Point[] = null, miss = 45; // about as far as a hex reaches
     for (const line of lines) {
       let m = 0, n = 0; line.forEach((p, j) => { if (far(p, A) < far(line[m], A)) m = j; if (far(p, B) < far(line[n], B)) n = j; });
       const off = Math.max(far(line[m], A), far(line[n], B)); if (m === n || off >= miss) continue;

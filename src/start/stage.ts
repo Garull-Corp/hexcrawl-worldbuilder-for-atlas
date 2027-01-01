@@ -2,8 +2,8 @@
 // While a world is being made, swells keep coming. In the manner of the ripple with which Atlas VTT finds a map's grid; none of its code.
 
 export type Colour = [number, number, number];
-/** What the screen shows: a map in the middle of its sea, or only a colour. cells: the hexes to bring it in by, one after another: how wide one is and where the middle of the first lies, as shares of the map's width and height. */
-export interface Scene { sea: Colour; map?: HTMLCanvasElement; cells?: { wide: number; x: number; y: number } }
+/** What the screen shows: a map in the middle of its sea, or only a colour. cells: the hexes to bring it in by, one after another: how wide one is from side to side, as a share of the map's width, or with flat tops of its height; and where the middle of one lies, as shares of both. shape: the map's width to its height, where that is not the usual one. */
+export interface Scene { sea: Colour; map?: HTMLCanvasElement; cells?: { wide: number; x: number; y: number; flat?: boolean }; shape?: number }
 /** In points of the page. */
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -11,17 +11,17 @@ const VERTEX = `#version 300 es
 in vec2 at; void main() { gl_Position = vec4(at, 0., 1.); }`;
 const FRAGMENT = `#version 300 es
 precision highp float;
-uniform vec2 size, from; uniform vec4 rect; uniform vec3 sea, cells; uniform sampler2D was, map;
+uniform vec2 size, from; uniform vec4 rect, cells; uniform vec3 sea; uniform sampler2D was, map;
 uniform float has, dots, reach, pace, gone, calm, waited, waiting; out vec4 colour;
 
 float hash(vec2 p) { p = fract(p * vec2(127.1, 311.7) * .137); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
 float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y); }
 float far(vec2 p) { float d = distance(p, from); return d + (noise(p / reach * 5.) - .5) * .14 * reach * smoothstep(0., .4 * reach, d); } // so that it is never quite a circle
 
-// The hex a point lies in: xy its middle, z how far the point is from its nearest side. cell: how wide one is, and the middle of one of them.
-vec3 hexOf(vec2 p, vec3 cell) {
-  vec2 s = vec2(cell.x, cell.x * 1.7320508), q = p - cell.yz, a = round(q / s) * s, b = (floor(q / s) + .5) * s, m = distance(q, a) < distance(q, b) ? a : b, o = abs(q - m);
-  return vec3(m + cell.yz, cell.x * .5 - max(o.x, dot(o, vec2(.5, .8660254))));
+// The hex a point lies in: xy its middle, z how far the point is from its nearest side. cell: how wide one is, the middle of one of them, and whether their tops are flat.
+vec3 hexOf(vec2 p, vec4 cell) {
+  vec2 s = vec2(cell.x, cell.x * 1.7320508), q = cell.w > 0. ? (p - cell.yz).yx : p - cell.yz, a = round(q / s) * s, b = (floor(q / s) + .5) * s, m = distance(q, a) < distance(q, b) ? a : b, o = abs(q - m);
+  return vec3((cell.w > 0. ? m.yx : m) + cell.yz, cell.x * .5 - max(o.x, dot(o, vec2(.5, .8660254))));
 }
 float lineAt(float off, float wide) { return exp(-off * off / (wide * wide)); }
 // A swell, since seconds after it reached a place: x how high it stands there, y how steeply it rises. Nothing before.
@@ -52,11 +52,11 @@ void main() {
 
 const TAIL = 1.3, BIG = 46; // seconds for a swell to die away behind the front; how wide the hexes are that a swell lights up
 
-/** place: where a map lies on a screen of this size. */
-export function stageOn(canvas: HTMLCanvasElement, place: (w: number, h: number) => Rect) {
+/** place: where a map lies on a screen of this size. shape: how wide it is to its height, where that is not the usual one. */
+export function stageOn(canvas: HTMLCanvasElement, place: (w: number, h: number, shape?: number) => Rect) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, end = new AbortController(); let now: Scene = { sea: [0, 0, 0] }, dots = 1, W = 0, H = 0, wait = 0;
   const measure = () => { dots = Math.min(devicePixelRatio || 1, 2); W = canvas.width = Math.max(1, Math.round(canvas.clientWidth * dots)); H = canvas.height = Math.max(1, Math.round(canvas.clientHeight * dots)); };
-  const lies = () => { const r = place(W / dots, H / dots); return [r.x, r.y, r.w, r.h].map(v => Math.round(v * dots)); }; // whole pixels: the map is drawn at the size it is shown, and stays sharp
+  const lies = (shape = now.shape) => { const r = place(W / dots, H / dots, shape); return [r.x, r.y, r.w, r.h].map(v => Math.round(v * dots)); }; // whole pixels: the map is drawn at the size it is shown, and stays sharp
   const painter = shader(canvas), g = painter ? null : canvas.getContext('2d');
   let began = 0, span = 1, from = [0, 0], frame = 0, until = 0;
   const draw = () => {
@@ -67,10 +67,10 @@ export function stageOn(canvas: HTMLCanvasElement, place: (w: number, h: number)
   const run = () => { window.cancelAnimationFrame(frame); const step = () => { draw(); if (painter && (wait || performance.now() < until)) frame = window.requestAnimationFrame(step); }; step(); };
   measure(); new ResizeObserver((_, o) => { if (end.signal.aborted) { o.disconnect(); return; } if (Math.round(canvas.clientWidth * dots) !== W || Math.round(canvas.clientHeight * dots) !== H || dots !== Math.min(devicePixelRatio || 1, 2)) { measure(); if (!wait) span = 0; run(); } }).observe(canvas);
   return {
-    /** The size in pixels at which a map is shown now, and how many of them there are to a point of the page. */
-    get size() { const [, , w, h] = lies(); return { w, h, dots }; },
+    /** The size in pixels at which a map is shown, and how many of them there are to a point of the page. */
+    size(shape?: number) { const [, , w, h] = lies(shape); return { w, h, dots }; },
     /** Where a place on the map, as shares of its width and height, lies on the page. */
-    at(x: number, y: number) { const r = place(W / dots, H / dots); return [r.x + x * r.w, r.y + y * r.h]; },
+    at(x: number, y: number, shape?: number) { const r = place(W / dots, H / dots, shape); return [r.x + x * r.w, r.y + y * r.h]; },
     /** Shows something else, from a place on the page outward. Done when it is all there. */
     to(scene: Scene, at: number[], seconds: number): Promise<void> {
       if (still) seconds = 0; if (seconds && painter) { draw(); painter.keep(); } wait = 0; now = scene; from = at; span = seconds; painter?.load(scene.map); began = performance.now(); until = began + (seconds + TAIL) * 1000; run();
@@ -93,7 +93,7 @@ function shader(canvas: HTMLCanvasElement) {
   const paint = ({ sea, map, cells }: Scene, m: Moment) => {
     const reach = Math.max(...[0, m.W].flatMap(x => [0, m.H].map(y => Math.hypot(x - m.from[0], y - m.from[1])))), [x, y, w, h] = m.rect; g.viewport(0, 0, m.W, m.H);
     g.uniform2f(U.size, m.W, m.H); g.uniform2f(U.from, m.from[0], m.from[1]); g.uniform4f(U.rect, x, y, w, h); g.uniform3f(U.sea, sea[0] / 255, sea[1] / 255, sea[2] / 255);
-    if (cells) g.uniform3f(U.cells, cells.wide * w, x + cells.x * w, y + cells.y * h); else g.uniform3f(U.cells, BIG * m.dots, m.W / 2, m.H / 2);
+    if (cells) g.uniform4f(U.cells, cells.wide * (cells.flat ? h : w), x + cells.x * w, y + cells.y * h, +!!cells.flat); else g.uniform4f(U.cells, BIG * m.dots, m.W / 2, m.H / 2, 0);
     for (const [k, v] of Object.entries({ has: map ? cells ? 1.001 : 1 : 0, dots: m.dots, reach, pace: reach * 1.35 / m.span, gone: m.gone, calm: m.calm, waited: m.waited, waiting: m.waiting })) g.uniform1f(U[k], v);
     g.drawArrays(g.TRIANGLES, 0, 3);
   };

@@ -1,6 +1,6 @@
 // The parties that are notes, in the map: the window that lists them, makes them and says who is in them, and the lines about them on a hex's card.
 import { esc, fill } from '../map/markup';
-import { num } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import type { Spot } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
 import { afresh, company } from './roster';
@@ -21,7 +21,7 @@ export interface Desk {
   map?: LiveMap; picked?(): Spot | null; look?(at: Spot): void; onchange?(): void;
 }
 
-export function rosterPanel(root: HTMLElement, roster: Roster, end: AbortSignal, again: () => void): Desk {
+export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: AbortSignal, again: () => void): Desk {
   const button = root.querySelector<HTMLElement>('#journey'), box = root.querySelector<HTMLDialogElement>('#parties'), $ = <T extends HTMLElement = HTMLElement>(q: string) => box.querySelector<T>(q);
   let shown: string | null = null; // the party whose page is open
   const own = () => roster.followed()?.id ?? null;
@@ -30,7 +30,7 @@ export function rosterPanel(root: HTMLElement, roster: Roster, end: AbortSignal,
   const page = (title: string, html: string) => { fill(box, `<button id="close" aria-label="Close">×</button><h2 id="ptitle">${esc(title)}</h2>${html}<p class="err" role="alert"></p>`); $('#close').onclick = () => box.close(); if (!box.open) box.showModal(); };
   const run = async (deed: () => unknown) => { const at = box.firstChild, err = (t: string) => { if (at === box.firstChild) $('.err').textContent = t; }; err(''); try { const no = await deed(); if (typeof no === 'string') err(no); } catch (e) { console.error(e); err((e as Error).message); } };
   const travel = (id: string | null) => { roster.follow(id, id && desk.map ? afresh(desk.map.state(), roster.parties().find(p => p.id === id)?.at ?? null) : undefined); box.close(); again(); };
-  const about = (p: Party) => `${SIDE[p.side]}, ${p.at ? 'hex ' + num(...p.at) : 'not on the map'}`;
+  const about = (p: Party) => `${SIDE[p.side]}, ${p.at ? 'hex ' + L.num(...p.at) : 'not on the map'}`;
 
   function list() {
     shown = null; const all = roster.parties(), at = own(), map = desk.map, hex = desk.picked?.() ?? map?.at();
@@ -38,8 +38,8 @@ export function rosterPanel(root: HTMLElement, roster: Roster, end: AbortSignal,
       <ul>${all.map(p => `<li><button data-id="${esc(p.id)}" ${p.id === at ? 'aria-current="true"' : ''}><b>${esc(p.name)}</b><small>${esc(about(p))}</small><small>${esc(company(p.members))}</small></button></li>`).join('')}</ul>
       <form><h3>New party</h3><label>Name<input name="name" required maxlength="80" autocomplete="off"></label>
       <label class="pick"><input type="radio" name="kind" value="here" ${at ? '' : 'checked'}>Players, going on from the journey on screen</label>
-      <label class="pick"><input type="radio" name="kind" value="fresh">Players, setting out from hex ${hex ? num(...hex) : ''} with nothing explored</label>
-      <label class="pick"><input type="radio" name="kind" value="monsters" ${at ? 'checked' : ''}>Monsters, in hex ${hex ? num(...hex) : ''}</label>
+      <label class="pick"><input type="radio" name="kind" value="fresh">Players, setting out from hex ${hex ? L.num(...hex) : ''} with nothing explored</label>
+      <label class="pick"><input type="radio" name="kind" value="monsters" ${at ? 'checked' : ''}>Monsters, in hex ${hex ? L.num(...hex) : ''}</label>
       <div class="act"><button class="btn main" ${map ? '' : 'disabled'}>Add this party</button></div></form>
       ${at ? '<div class="foot"><button class="btn" id="none">Travel without a party</button></div>' : ''}`);
     box.querySelectorAll<HTMLElement>('[data-id]').forEach(b => b.onclick = () => party(b.dataset.id)); if ($('#none')) $('#none').onclick = () => run(() => travel(null));
@@ -53,7 +53,7 @@ export function rosterPanel(root: HTMLElement, roster: Roster, end: AbortSignal,
     const p = roster.parties().find(p => p.id === id); if (!p) { if (shown === id) list(); return; } const to = desk.picked?.(), here = id === own();
     page(p.name, `<p>${esc(about(p))}${here ? '. The map travels with this party.' : ''}</p><ul class="who"></ul>
       <label>Add ${p.side === 'monsters' ? 'a monster' : 'a character'}<input id="find" type="search" autocomplete="off" placeholder="Name"></label><ul class="found"></ul>
-      <div class="act">${p.side === 'players' && !here ? '<button class="btn main" id="with">Travel with this party</button>' : ''}${to && num(...to) !== (p.at && num(...p.at)) ? `<button class="btn" id="put">Set down in hex ${num(...to)}</button>` : ''}${p.at ? '<button class="btn" id="look">Show on the map</button>' : ''}<button class="btn" id="read">Open its note</button></div>
+      <div class="act">${p.side === 'players' && !here ? '<button class="btn main" id="with">Travel with this party</button>' : ''}${to && L.num(...to) !== (p.at && L.num(...p.at)) ? `<button class="btn" id="put">Set down in hex ${L.num(...to)}</button>` : ''}${p.at ? '<button class="btn" id="look">Show on the map</button>' : ''}<button class="btn" id="read">Open its note</button></div>
       <div class="foot"><button class="btn" id="all">All parties</button></div>`);
     shown = id; members(p);
     const find = $<HTMLInputElement>('#find'), hits = $('.found'); let found: Creature[] = [], wait: number;

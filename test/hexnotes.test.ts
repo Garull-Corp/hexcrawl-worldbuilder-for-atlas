@@ -1,6 +1,6 @@
 // Notes on hexes: what of them is the players', and what must never be.
 import { expect, it } from 'vitest';
-import { key } from '../src/generator/hex';
+import { POINTY, key } from '../src/generator/hex';
 import { SIGNS, markAt, halves, shownAs, shownOn, signOf } from '../src/party/hexnotes';
 import type { HexNote } from '../src/party/hexnotes';
 
@@ -36,10 +36,10 @@ it('a marker is a plain one unless the note says otherwise', () => { expect([und
 const note = (at: [number, number], more: Partial<HexNote> = {}): HexNote => ({ id: 'x.md', name: 'SECRET', at, sign: 'ruins', shown: true, ...more }), seen = new Set([key(4, 12), key(5, 12)]);
 it('players see a marker only when it is shown and its hex explored, and never a name', () => {
   const list = shownOn([note([4, 12]), note([4, 12], { shown: false }), note([4, 12], { sign: null }), note([4, 12], { shown: 'yes' as any }), note([9, 9]), note([4, 12], { sign: 'camp' })], seen);
-  expect(list).toEqual([{ at: [4, 12], sign: 'ruins', i: 0 }, { at: [4, 12], sign: 'camp', i: 1 }]); expect(JSON.stringify(list) + shownAs(list)).not.toContain('SECRET');
+  expect(list).toEqual([{ at: [4, 12], sign: 'ruins', i: 0 }, { at: [4, 12], sign: 'camp', i: 1 }]); expect(JSON.stringify(list) + shownAs(POINTY, list)).not.toContain('SECRET');
 });
 it('their picture changes with what they see, and with nothing else', () => {
-  const as = (...n: HexNote[]) => shownAs(shownOn(n, seen)), one = as(note([4, 12])); expect(as()).toBe(''); expect(as(note([4, 12], { shown: false }), note([9, 9]))).toBe('');
+  const as = (...n: HexNote[]) => shownAs(POINTY, shownOn(n, seen)), one = as(note([4, 12])); expect(as()).toBe(''); expect(as(note([4, 12], { shown: false }), note([9, 9]))).toBe('');
   expect(as(note([4, 12], { name: 'Other' }), note([5, 12], { shown: false }))).toBe(one); expect(new Set([one, as(note([5, 12])), as(note([4, 12], { sign: 'cave' })), as(note([4, 12]), note([5, 12]))]).size).toBe(4);
 });
-it('markers stay in their hex', () => { for (let i = 0; i < 8; i++) { const [x, z] = markAt(i); expect(Math.abs(x)).toBeLessThan(43); expect(Math.abs(z) + Math.abs(x) / Math.sqrt(3)).toBeLessThan(50); } });
+it('markers stay in their hex, whichever way it stands', () => { for (let i = 0; i < 8; i++) { const [x, z] = markAt(i); expect(Math.abs(x)).toBeLessThan(43); expect(Math.abs(z) + Math.abs(x) / Math.sqrt(3)).toBeLessThan(50); expect(Math.abs(z)).toBeLessThan(43); expect(Math.abs(x) + Math.abs(z) / Math.sqrt(3)).toBeLessThan(50); } });

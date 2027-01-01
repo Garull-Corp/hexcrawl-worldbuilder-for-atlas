@@ -7,7 +7,7 @@ import type { Journey, State } from '../src/party/journey';
 
 const panel = vi.hoisted(() => ({ again: () => {} }));
 vi.mock('../src/map/hexcrawl', () => ({ runHexcrawl: vi.fn(async () => {}) }));
-vi.mock('../src/party/roster-panel', () => ({ rosterPanel: (_: unknown, __: unknown, ___: unknown, again: () => void) => { panel.again = again; } }));
+vi.mock('../src/party/roster-panel', () => ({ rosterPanel: (_: unknown, __: unknown, ___: unknown, ____: unknown, again: () => void) => { panel.again = again; } }));
 
 const journey = (q: number): Journey => ({ read: () => ({ state: { q } as State, view: {} }), write() {} }), own = journey(0);
 const gone = vi.fn(), bridge = (id: string | null) => ({ gone, roster: { followed: () => id && { id, name: 'Gulls' }, journey: () => journey(5) } }) as unknown as Bridge;

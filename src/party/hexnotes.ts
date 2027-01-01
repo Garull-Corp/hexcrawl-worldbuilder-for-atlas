@@ -1,6 +1,7 @@
 // Notes that belong to a hex, and the markers they put on the map. Whoever keeps the notes says what they hold: in Obsidian, any note with a hex among its properties.
 // Everything here is the GM's, except what two functions give out: shownOn(), the markers players may see, and the players' half of halves().
-import { key, num } from '../generator/hex';
+import { key } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
 import type { Spot } from '../generator/types';
 
 /** The markers: what each is called, and its drawing as strokes on a square of 24. */
@@ -47,8 +48,8 @@ export function shownOn(notes: HexNote[], seen: Set<string>) {
   const full = new Map<string, number>(); return notes.filter(n => n.shown === true && n.sign && seen.has(key(...n.at))).map(n => { const k = key(...n.at), i = full.get(k) ?? 0; full.set(k, i + 1); return { at: n.at, sign: n.sign, i }; });
 }
 /** The same in one string, which changes when the players' picture must. Empty without any, as it was before there were markers. */
-export const shownAs = (list: ReturnType<typeof shownOn>) => list.length ? '|' + list.map(m => num(...m.at) + m.sign).join() : '';
-/** Where a hex's i-th marker stands, from its middle: in rows of four, clear of the party and of a town's name. */
+export const shownAs = (L: Lattice, list: ReturnType<typeof shownOn>) => list.length ? '|' + list.map(m => L.num(...m.at) + m.sign).join() : '';
+/** Where a hex's i-th marker stands on the map, from its middle, with north at the top: in rows of four, clear of the party and of a town's name. */
 export const markAt = (i: number): [number, number] => [27 - i % 4 * 18, 14 + Math.floor(i / 4) * 18];
 
 /* ---------- which part of a note is whose ---------- */
