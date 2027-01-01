@@ -1,6 +1,7 @@
 // The map as a tab in Obsidian, and in an Atlas VTT scene. The map itself is the web page's own; here is only what puts it there.
 // It comes without a world: whoever installs it generates one, or makes one of maps of their own.
 import { ItemView, Plugin, WorkspaceLeaf } from 'obsidian';
+import changelog from '../../CHANGELOG.md?raw';
 import './obsidian.css'; // before the map's own styles, which have the last word
 import { mountHexcrawl } from '../index';
 import type { Hexcrawl } from '../index';
@@ -33,6 +34,7 @@ import { noticePage } from './plain';
 import { HexcrawlSettings } from './settings';
 import { startPage } from '../start/start';
 import type { Shelf } from '../start/start';
+import { joinUpdates } from './updates';
 import { DRAWN, WorldModal, firstOf, idOf, landOf, markOf, nameOf } from './world';
 import type { World } from './world';
 
@@ -119,6 +121,7 @@ export default class HexcrawlPlugin extends Plugin {
   set logFolder(path: string) { this.kept.logFolder = path; this.save(); }
 
   async onload() {
+    joinUpdates(this, changelog);
     const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, plain: Array.isArray(saved?.plain) ? saved.plain : [], rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, logging: saved?.logging !== false, logFolder: folderOf(saved?.logFolder) || LOGS, logs: saved?.logs ?? {}, dungeons: saved?.dungeons ?? {}, encounters: choiceOf(saved?.encounters) };
     this.world = this.generated(data.world) ?? this.drawn; this.places = new AddedPlaces(this, () => this.world.chart ? markOf(this.world) : DRAWN); await this.places.load();
     sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one

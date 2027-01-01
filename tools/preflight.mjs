@@ -1,4 +1,4 @@
-// This repository, checked the way Obsidian's community directory checks a submission. The same as in Fifth Edition Vault.
+// This repository, checked the way Obsidian's community directory checks a submission. Much the same as in Fifth Edition Vault.
 //
 //   npm run preflight                        # after npm run build
 //   npm run preflight -- --release 1.2.3     # and the release's version
@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { changelogOf } from './changelog.mjs'
 
 /**
  * What the directory checks of a description; `[]` when it passes. With the
@@ -84,6 +85,13 @@ export function pluginChecks(dir, { release } = {}) {
     if (/^MIT License\b/.test(license) && !license.endsWith('SOFTWARE.')) {
       errors.push('LICENSE has text after the MIT licence, so GitHub does not recognise it; move it elsewhere')
     }
+  }
+  // Atlas VTT's updates window shows what an update brings from here.
+  if (!exists('CHANGELOG.md')) errors.push('CHANGELOG.md is missing; run npm run changelog')
+  else {
+    const changelog = read('CHANGELOG.md').replace(/\r\n/g, '\n')
+    if (!changelog.includes(`\n## ${manifest.version} - `)) errors.push(`CHANGELOG.md has nothing about ${manifest.version}; write docs/releases/${manifest.version}.md and run npm run changelog`)
+    else if (changelog !== changelogOf(dir, '')) errors.push('CHANGELOG.md is not what docs/releases/ says; run npm run changelog')
   }
   if (exists('.obsidian')) errors.push('.obsidian/ is a vault folder; a plugin repository has none')
 
