@@ -7,6 +7,7 @@ import BuilderWorker from '../generator/worker?worker';
 import { buildCity } from './city';
 import { buildVillage } from './village';
 import { Charting } from './charting';
+import { SHEETS as WHOLE, coastsBefore, inOrder, ringsReady, ringsTo } from './rings';
 import { camped, clock, daylight, hours as inHours, idled, longTold, owed, sailed, saveDC, spanAt, spell, stamina, walk, worn, type Walk } from './clock';
 import { skyDial } from './dial';
 import { dot } from './dots';
@@ -94,7 +95,8 @@ const say = (t: string, f: number) => { root.querySelector('#load small').textCo
 const N = 1025, CELL = 2000 / 1024, G = 513, gc = CELL * 2, SMALL = Math.min(vw, vh) < 600; // a sheet's cells, the ground's coarser grid, and whether this is a phone
 const unkey = (k: string) => k.split(',').map(Number) as Spot;
 // The known world, gathered from every sheet drawn so far.
-const HEXES = new Map<string, Hex>(), regionOf = new Map<string, string>(), roadPairs = new Set<string>(), roadHex = new Set<string>(), riverHex = new Set<string>(), canyonHex = new Set<string>(), roads = noRoads(), SHEETS: Sheet[] = [], SITES: Site[] = [], REGIONS: Named[] = [];
+// LAND is all that is made, HEXES as much of it as is on the map: the rest waits until its ring can be shown whole.
+const LAND = new Map<string, Hex>(), HEXES = new Map<string, Hex>(), regionOf = new Map<string, string>(), roadPairs = new Set<string>(), roadHex = new Set<string>(), riverHex = new Set<string>(), canyonHex = new Set<string>(), roads = noRoads(), SHEETS: Sheet[] = [], SITES: Site[] = [], REGIONS: Named[] = [];
 const exists = (q: number, r: number) => HEXES.has(key(q, r)), sheetAt = (x: number, z: number) => { const [a, b] = sheetOf(...hexAt(x, z)); return SHEETS.find(s => s.sx === a && s.sy === b); };
 const bilinear = (A: ArrayLike<number>, x: number, z: number, t: { ox: number; oz: number; }) => { const u = clamp((x - t.ox + 1000) / gc, 0, G - 1.001), v = clamp((z - t.oz + 1000) / gc, 0, G - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, k = j * G + i; return (A[k] * (1 - a) + A[k + 1] * a) * (1 - b) + (A[k + G] * (1 - a) + A[k + G + 1] * a) * b; };
 const groundOf = (t: Sheet, x: number, z: number) => bilinear(t.H, x, z, t) / 64; // heights are kept in 64ths, on every second cell
@@ -104,13 +106,14 @@ const T = { heightAt: (x: number, z: number) => { const t = sheetAt(x, z); retur
 // A generated world is planned in whole, sixteen sheets of it, but charted like wild land: as the party needs it, and kept with the journey.
 const seat = (m: MapSheet): Spot => m.at || [0, 0], planned = 'plan' in ATLAS[0], DRAWN = planned ? [] : ATLAS, drawn = (k: string) => DRAWN.some(m => seat(m).join() === k);
 const HOME = seat(ATLAS[0]), charts = newWorld(ATLAS), home = (all => { for (const t of ['city', 'town', 'village']) { const h = all.find(h => h.town?.type === t); if (h) return h; } return all.find(h => h.t === 'plains') || all.find(h => h.t !== 'water'); })(charts.plan(...HOME).hexes); // some maps have no city, or nobody at all
-const S: Saved = { q: home.q, r: home.r, t: 8, walked: 0, rested: 8, pushed: 0, still: 8, met: undefined, miles: 0, pace: 1, mode: 'foot', skis: undefined, crew: undefined, fog: false, grid: true, nums: true, markers: true, fine: !SMALL, soft: true, weather: !SMALL, auto: true, seen: [], sheets: [], v: 3, wild: 1 + Math.floor(Math.random() * 1e6), sky: 1 + Math.floor(Math.random() * 1e6) };
+const S: Saved = { q: home.q, r: home.r, t: 8, walked: 0, rested: 8, pushed: 0, still: 8, met: undefined, miles: 0, pace: 1, mode: 'foot', skis: undefined, crew: undefined, fog: true, grid: true, nums: true, markers: true, fine: !SMALL, soft: true, weather: !SMALL, auto: true, seen: [], sheets: [], v: 3, wild: 1 + Math.floor(Math.random() * 1e6), sky: 1 + Math.floor(Math.random() * 1e6) };
 try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.fine ?? S.soft }, view); // soft shadows were once part of the fine detail: whoever had switched that off keeps both off
   if (s && Number.isInteger(s.q)) {
   if (!s.wild && [...(s.sheets || []), sheetOf(s.q, s.r).join()].some(k => !charts.plan(...unkey(k)))) S.wild = 0; // wild land charted before there were kinds of country stays as it was
   if (!s.v) { // saved when Galadran Shore still lay one map further east and one further south: whoever stood on it moves along
     const go = (q: number, r: number): Spot => sheetOf(q, r).join() === '2,-2' ? [q - COLS, r - ROWS] : [q, r]; [s.q, s.r] = go(s.q, s.r); s.seen = (s.seen || []).map(k => key(...go(...unkey(k)))); s.v = 2;
   }
+  s.fog ??= false; // new journeys hide what is unexplored, and those begun before that go on as they were
   s.rested ??= Math.floor((s.t - 8) / 24) * 24 + 8; // saved when every day still began at 08:00
   s.still ??= s.t; // saved before hours without travel were counted
   if (!(s.v > 2)) { s.pushed = Math.max(0, Math.floor(s.walked - BOOK.day + .01)) || 0; s.v = 3; } // saved when it was hexes that were counted, not hours
@@ -157,21 +160,26 @@ const digits = createEl('canvas'); digits.width = 396; digits.height = 64;
 const figures = () => { const g = digits.getContext('2d'); g.clearRect(0, 0, 396, 64); g.fillStyle = '#fff'; g.font = '58px "Share Tech Mono",monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 11; i++) g.fillText(i < 10 ? String(i) : '-', i * 36 + 18, 35); }; figures();
 const digTex = new THREE.CanvasTexture(digits); digTex.flipY = false; digTex.anisotropy = 8;
 digits.ownerDocument.fonts?.load('40px "Share Tech Mono"').then(() => { figures(); digTex.needsUpdate = true; }).catch(() => {}); // the map does not wait for its typeface
-const U = { uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(.045, .045, .025) }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: +S.fine }, ...veilUniforms() };
+const U = { uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(.045, .045, .025) }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: 0 }, uTable: { value: new THREE.Color(0x7f95a9) }, ...veilUniforms() };
 
+const DEEP = 60; // new land comes up from as far down as the table lies
 const GL = `
 uniform sampler2D uFog;
 vec2 hexOf(vec2 p){ vec2 a=p-vec2(-930.977+${EVEN}*43.30127,-937.5); float q=(.57735027*a.x-a.y/3.)/50., r=a.y/75.; vec3 c=vec3(q,-q-r,r), n=floor(c+.5), d=abs(n-c);
   if(d.x>d.y&&d.x>d.z) n.x=-n.y-n.z; else if(d.z>=d.y) n.z=-n.x-n.y; return vec2(n.x+(n.z+${EVEN}-mod(n.z+${EVEN},2.))*.5,n.z); }
 vec2 hexC(vec2 h){ return vec2(86.60254*(h.x+.5*mod(h.y+${EVEN},2.))-930.977,75.*h.y-937.5); }
 vec2 cell(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec2(0.):texelFetch(uFog,i,0).rg; }
-bool inMap(vec2 h){ return cell(h).g>.5; }
+bool inMap(vec2 h){ return cell(h).g>.002; }
+float up(float g){ return g*g*(3.-2.*g); } // how far a hex has come up since it was put on the map, where green goes from just over 0 to 1
+float below(float g){ return ${DEEP}.*(1.-up(g)); }
 float hexEdge(vec2 l){ l=abs(l); return 43.30127-max(l.x,dot(l,vec2(.5,.8660254))); }
 vec2 across(vec2 l){ vec2 a=abs(l); return a.x>dot(a,vec2(.5,.8660254))?vec2(sign(l.x),0.):vec2(.5*sign(l.x),.8660254*sign(l.y)); }
-float fogAt(vec2 p){ vec2 h=hexOf(p), l=p-hexC(h), c=cell(h), k=cell(hexOf(hexC(h)+across(l)*86.6)); float f=c.r;
-  if(c.g<.5){ float m=1e9; for(int i=0;i<6;i++){ float g=float(i)*1.0471976; vec2 a=vec2(cos(g),sin(g))*86.6, e=cell(hexOf(hexC(h)+a)); float d=distance(l,a); if(e.g>.5&&d<m){ m=d; f=e.r; } } } // just off the edge: follow the nearest real hex
-  else if(k.g>.5&&c.r>k.r) f=mix(k.r,c.r,smoothstep(0.,7.,hexEdge(l)));
-  return f; }`;
+// How hidden the land is at a spot, and how far it has come up.
+vec2 landAt(vec2 p){ vec2 h=hexOf(p), l=p-hexC(h), c=cell(h), k=cell(hexOf(hexC(h)+across(l)*86.6)); float f=c.r, n=c.g;
+  if(c.g<.002){ float m=1e9; for(int i=0;i<6;i++){ float g=float(i)*1.0471976; vec2 a=vec2(cos(g),sin(g))*86.6, e=cell(hexOf(hexC(h)+a)); float d=distance(l,a); if(e.g>.002&&d<m){ m=d; f=e.r; n=e.g; } } } // just off the edge: follow the nearest real hex
+  else if(k.g>.002&&c.r>k.r) f=mix(k.r,c.r,smoothstep(0.,7.,hexEdge(l)));
+  return vec2(f,n); }
+float fogAt(vec2 p){ return landAt(p).x; }`;
 const GLF = GL + `
 uniform sampler2D uDig; uniform vec2 uHover,uSel; uniform float uGrid,uNums,uTime; uniform vec3 uInk,uPen; // uPen: half the line's width, its kind, and its opacity, or less than 0 for each surface's own
 float hash2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
@@ -190,10 +198,11 @@ vec3 hexInk(vec3 c, vec2 p, float strong){ vec2 h=hexOf(p), l=p-hexC(h); float e
   if(distance(h,uSel)<.1){ c=mix(c,vec3(1.,.97,.85),.12); c=mix(c,vec3(.25,.024,.015),1.-smoothstep(2.6,2.6+w,e)); c=mix(c,vec3(.93,.9,.8),(1.-smoothstep(4.2,4.2+w,e))*smoothstep(2.6,2.6+w,e)); }
   return c; }`;
 // Unexplored ground lies flat as blank paper; "low" is where a thing sinks to when its hex is hidden.
+// The sea is LEVEL: one sheet of it lies under many hexes, so it cannot come up with any of them.
 // Trees and houses dwindle into the ground just before they are too far off to be drawn; houses hold out KEEP times as far.
-const THINGS = -14, BUILT = '*1.0', KEEP = '2.';
+const THINGS = -14, BUILT = '*1.0', LEVEL = '*0.', KEEP = '2.';
 const bend = (low: number, only = '') => (sh: { vertexShader: string }) => {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GL + '\nvarying vec3 vW; varying float vF;' + (only === '*top' ? 'attribute float top;' : '') + (only === '*1.' ? '\n#define LAND\nattribute float hgt;' : '') + (low === THINGS ? '\nuniform vec3 uEye; uniform float uReach; attribute float skin; varying float vSkin,vRise;' + DRESS_V : ''))
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + GL + '\nvarying vec3 vW; varying float vF,vUp;' + (only === '*top' ? 'attribute float top;' : '') + (only === '*1.' ? '\n#define LAND\nattribute float hgt;' : '') + (low === THINGS ? '\nuniform vec3 uEye; uniform float uReach; attribute float skin; varying float vSkin,vRise;' + DRESS_V : ''))
     .replace('#include <project_vertex>', `vec4 mvPosition=vec4(transformed,1.);
 #ifdef LAND
 mvPosition.y+=hgt;
@@ -203,7 +212,11 @@ ${low === THINGS ? DRESS_AT + 'vSkin=skin; vRise=transformed.y;' : ''}
 ${low === THINGS ? `mvPosition.xyz*=1.-smoothstep(.78,1.,distance(uEye,instanceMatrix[3].xyz)/(uReach*${only === BUILT ? KEEP : '1.'}));` : ''}
 mvPosition=instanceMatrix*mvPosition;
 #endif
-vec4 wp=modelMatrix*mvPosition; vF=fogAt(wp.xz); wp.y=mix(wp.y,${low.toFixed(1)},vF${only}); vW=wp.xyz; mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`)
+vec4 wp=modelMatrix*mvPosition; vec2 la=landAt(wp.xz); vF=la.x;${low === THINGS ? `
+#ifdef USE_INSTANCING
+vec2 own=cell(hexOf((modelMatrix*instanceMatrix[3]).xz)); la.y=own.r>.998?0.:own.g; // what stands comes up with its own hex. It is not there before, nor under blank paper, where it would stick out at the sides
+#endif
+` : ''} vUp=up(la.y); wp.y=mix(wp.y,${low.toFixed(1)},vF${only})${only === LEVEL ? '' : '-below(la.y)'};${low === THINGS ? ' if(la.y<.002) wp=vec4(0.,-900.,0.,1.);' : ''} vW=wp.xyz; mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`)
     .replace('#include <worldpos_vertex>', 'vec4 worldPosition=wp;');
 };
 // What casts a shadow. Ground that is not on the map yet casts none.
@@ -212,9 +225,11 @@ const material = (opts: THREE.MeshStandardMaterialParameters, low: number, frag?
   const m = new THREE.MeshStandardMaterial({ roughness: .95, metalness: 0, ...opts });
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, frag?.uniforms); bend(low, only)(sh);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + '\nvarying vec3 vW; varying float vF;' + WEATHERED.head + (frag?.head || ''))
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLF + '\nvarying vec3 vW; varying float vF,vUp; uniform vec3 uTable;' + WEATHERED.head + (frag?.head || ''))
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + WEATHERED.white).replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + WEATHERED.shade);
     for (const [a, b] of frag?.put || []) sh.fragmentShader = sh.fragmentShader.replace(`#include <${a}>`, `#include <${a}>\n${b}`);
+    // New land fades in from the color of the table it comes up from. Just before the light falls on it, so that both are lit alike.
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', `{ float in1=${low === THINGS ? 'vUp' : 'up(cell(hexOf(vW.xz)).g)'}; if(in1<1.){ diffuseColor.rgb=mix(uTable,diffuseColor.rgb,in1); diffuseColor.a*=in1; totalEmissiveRadiance*=in1; normal=normalize(mix((viewMatrix*vec4(0.,1.,0.,0.)).xyz,normal,in1)); } }\n#include <lights_physical_fragment>`);
   };
   m.customProgramCacheKey = () => (frag?.id || 'o') + low + only;
   return m;
@@ -247,7 +262,7 @@ const landMat = (s: Sheet) => material({ map: s.page.col }, 2, { id: 'land', uni
    float near=1.-smoothstep(300.,1500.,distance(cameraPosition,vW)); diffuseColor.rgb*=1.+near*((vn(vW.xz*.9)+vn(vW.xz*2.3)*.6)-.8)*.2;
    float trees=(1.-texture2D(uNrm,vMapUv).a)*smoothstep(.76,.98,distance(uEye,vW)/uReach); diffuseColor.rgb*=1.-trees*(.5+.22*(vn(vW.xz*.11)-.5)); // woods too far off for trees keep their dark
    diffuseColor.rgb=mix(diffuseColor.rgb,${PAPER}*(.93+.1*vn(vW.xz*.05)+.05*vn(vW.xz*.6)),smoothstep(.004,.08,vF)); float cut=smoothstep(.01,.1,vF)*(1.-smoothstep(.85,.97,vF)); diffuseColor.rgb*=1.-.22*cut;
-   if(vW.y>-.4&&cut<.5) diffuseColor.rgb=hexInk(diffuseColor.rgb,vW.xz,.55);`],
+   if(vW.y+below(cell(mh).g)>-.4&&cut<.5) diffuseColor.rgb=hexInk(diffuseColor.rgb,vW.xz,.55);`],
   ['normal_fragment_maps', `vec3 tn=texture2D(uNrm,vMapUv).xyz*2.-1.; normal=normalize((viewMatrix*vec4(mix(normalize(tn),vec3(0.,1.,0.),vF),0.)).xyz);
    if(uFine>.5&&vF<.99){ vec3 up=vec3(0.,1.,0.), g=vec3(1.), h=g, k=g; float rock=smoothstep(.93,.74,normalize(tn).y); // grass on the level, rock on the slopes
      vec3 a=mix((dress(up,vW,vec2(0.),${GRASS}.,1.,.55,g)+dress(up,vW.zyx,vec2(.4),${GRASS}.,2.7,.55,h))*.5,dress(up,vW,vec2(0.),${ROCK}.,1.,1.,k),rock);
@@ -259,22 +274,23 @@ earth.castShadow = true; earth.customDepthMaterial = depthMat(2, '*top');
 const brim = new THREE.Mesh(new THREE.BufferGeometry(), material({ color: 0x6f8fae, transparent: true, opacity: .82, side: THREE.DoubleSide, roughness: .3 }, 0)); earth.frustumCulled = brim.frustumCulled = false; scene.add(earth, brim);
 /** Upright strips: their corners, which way they face, which corners are the upper ones, and their triangles. */
 type Strip = Record<'p' | 'n' | 't' | 'i', number[]>;
+const rim = new Set<string>(); // the hexes that may have nothing beside them
 function cutEdge() {
   const wall: Strip = { p: [], n: [], t: [], i: [] }, wet: Strip = { p: [], n: [], t: [], i: [] };
   const strip = (w: Strip, pts: number[][], nx: number, nz: number, lo: (x: number, z: number) => number, hi: (x: number, z: number) => number) => { const s = w.p.length / 3; pts.forEach(([x, z], k) => { w.p.push(x, hi(x, z), z, x, lo(x, z), z); w.n.push(nx, 0, nz, nx, 0, nz); w.t.push(1, 0); if (k) { const a = s + k * 2 - 2; w.i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }); };
-  for (const t of SHEETS) for (const h of t.hexes) { const i = h.q - t.sx * COLS, j = h.r - t.sy * ROWS; if (t.whole && i && j && i < COLS - 1 && j < ROWS - 1) continue; const [cx, cz] = hexCentre(h.q, h.r), H = (x: number, z: number) => groundOf(t, x, z);
+  for (const k of rim) { const h = HEXES.get(k), [sx, sy] = sheetOf(h.q, h.r), t = SHEETS.find(t => t.sx === sx && t.sy === sy), [cx, cz] = hexCentre(h.q, h.r), H = (x: number, z: number) => groundOf(t, x, z); let open = false;
     for (let s = 0; s < 6; s++) {
-      const a = s * Math.PI / 3, nx = Math.cos(a), nz = Math.sin(a); if (exists(...hexAt(cx + nx * 86.6, cz + nz * 86.6))) continue;
+      const a = s * Math.PI / 3, nx = Math.cos(a), nz = Math.sin(a); if (exists(...hexAt(cx + nx * 86.6, cz + nz * 86.6))) continue; open = true;
       // Kept a hair inside the hex, so each point rises and sinks with its own hex and not the one next door.
       const P = (k: number) => { const b = a + (k - .5) * Math.PI / 3; return [cx + 49.96 * Math.cos(b), cz + 49.96 * Math.sin(b)]; }, A = P(1), B = P(0), pts: number[][] = [];
       for (let k = 0; k <= 26; k++) pts.push([mix(A[0], B[0], k / 26), mix(A[1], B[1], k / 26)]);
       strip(wall, pts, nx, nz, () => BASE, H);
       if (pts.some(p => H(p[0], p[1]) < 0)) strip(wet, pts.map(p => [p[0] - nx * .4, p[1] - nz * .4]), nx, nz, (x, z) => Math.min(0, H(x, z)), () => 0);
-    } }
+    } if (!open) rim.delete(k); }
   for (const [m, w] of [[earth, wall], [brim, wet]] as [THREE.Mesh, typeof wall][]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(w.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(w.n, 3)); g.setAttribute('top', new THREE.Float32BufferAttribute(w.t, 1)); g.setIndex(w.i); m.geometry.dispose(); m.geometry = g; }
 }
 const waterFrag = (s: Sheet): Paint => ({ id: 'sea', uniforms: { uSdf: s.uSdf, uSheet: { value: new THREE.Vector2(s.sx * COLS, s.sy * ROWS) }, uAt: { value: new THREE.Vector2(s.ox, s.oz) } }, head: 'uniform sampler2D uSdf,uTint; uniform vec2 uAt;' + OWN, put: [
-  ['map_fragment', `vec2 sh=hexOf(vW.xz); if(!own(sh)||!inMap(sh)) discard; vec2 sz=vec2(textureSize(uSdf,0)); float dd=-texture2D(uSdf,((vW.xz-uAt+1000.)/2000.*(sz-1.)+.5)/sz).r; if(dd<-14.) discard;
+  ['map_fragment', `vec2 sh=hexOf(vW.xz); vec2 sc=cell(sh); if(!own(sh)||sc.g<.002||sc.g<1.&&sc.r>.5) discard; vec2 sz=vec2(textureSize(uSdf,0)); float dd=-texture2D(uSdf,((vW.xz-uAt+1000.)/2000.*(sz-1.)+.5)/sz).r; if(dd<-14.) discard;
    vec3 wc=mix(vec3(.42,.55,.62),vec3(.105,.185,.32),smoothstep(0.,120.,dd)); wc*=.93+.14*vn(vW.xz*.012+uTime*.01);
    vec2 tr=vec2(0.,(vW.z+937.5)/75.); tr.x=(vW.x+930.977)/86.60254-.25; vec4 tint=texture2D(uTint,(tr+vec2(100.5,140.5))/200.); float melt=smoothstep(.62,.86,texelFetch(uTint,ivec2(floor(sh+vec2(100.5,140.5))),0).a);
    wc=mix(wc,pow(tint.rgb,vec3(2.2))*mix(1.25,.62,smoothstep(0.,120.,dd)),min(tint.a,.45)*(1.-melt)*(1.-smoothstep(25.,150.,dd)));
@@ -291,7 +307,7 @@ const riverMat = material({ color: 0x86a9c0, vertexColors: true, roughness: .3, 
   ['color_fragment', `float melt=(1.-vColor.g)*(1.-vF); diffuseColor.rgb=mix(cool,mix(vec3(1.,.4,.05),vec3(.6,.07,.01),smoothstep(.4,.9,vn(vW.xz*.2+uTime*.06))),melt);`], ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*melt*.9;']] });
 // Rivers: a ribbon laid in each valley, narrowing toward its spring.
 function ribbon(rivers: number[][][]) {
-  const p: number[] = [], ix: number[] = [], heat: number[] = [], lot = (c: number[]) => HEXES.get(key(...hexAt(c[0], c[1]))), hot = new Set<number[][]>(rivers.filter(r => lot(r[r.length - 1])?.molten)); // what runs into a molten lake is molten as far up as the burning lands go
+  const p: number[] = [], ix: number[] = [], heat: number[] = [], lot = (c: number[]) => LAND.get(key(...hexAt(c[0], c[1]))), hot = new Set<number[][]>(rivers.filter(r => lot(r[r.length - 1])?.molten)); // what runs into a molten lake is molten as far up as the burning lands go
   for (const r of rivers) if (!hot.has(r) && [...hot].some(o => o.some(c => Math.hypot(c[0] - r[r.length - 1][0], c[1] - r[r.length - 1][1]) < 4))) hot.add(r);
   for (const r of rivers) { const s = p.length / 3, w = r.map(c => +(hot.has(r) && lot(c)?.land === 'lava')); w.forEach((_, i) => { const n = w.slice(Math.max(0, i - 4), i + 5), v = 1 - n.reduce((a, b) => a + b) / n.length; heat.push(1, v, v, 1, v, v); }); r.forEach((c, i) => { const a = r[Math.max(0, i - 1)], b = r[Math.min(r.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = c[2] * .62, nx = -(b[1] - a[1]) / l * w, nz = (b[0] - a[0]) / l * w;
     p.push(c[0] + nx, c[3] + .15, c[1] + nz, c[0] - nx, c[3] + .15, c[1] - nz); if (i) { const k = s + i * 2 - 2; ix.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); } }); }
@@ -325,14 +341,33 @@ const SURFACE = { id: 'thing', head: 'varying float vSkin,vRise;' + DRESS_V + DR
 const built = (k: string) => /^(box|roof|cyl|tip|pyr)$/.test(k), objMat = ['', BUILT].map(o => material({ vertexColors: true, flatShading: true }, THINGS, SURFACE, o)), objDepth = ['', BUILT].map(o => depthMat(THINGS, o)), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), CO = new THREE.Color();
 /* ---------- adding a sheet to the world ---------- */
 const centroid = (g: Named) => { const p = g.keys.map(k => hexCentre(...unkey(k))), m = [0, 1].map(j => p.reduce((s, v) => s + v[j], 0) / p.length); return p.sort((a, b) => Math.hypot(a[0] - m[0], a[1] - m[1]) - Math.hypot(b[0] - m[0], b[1] - m[1]))[0]; };
-const waits = new Map<number, number>(); // hexes that lie as blank paper a moment longer, so new land unfolds as a wave
 function tinge(h: Hex) { // the banks of a molten lake reach into the hexes around it, so those count as molten too
-  const i = slot(h.q, h.r) * 2, near = h.t === 'water' ? [] : neighbours(h.q, h.r).map(n => HEXES.get(key(...n))), hot = h.molten || near.some(n => n?.molten) && !near.some(n => n?.t === 'water' && !n.molten);
+  const i = slot(h.q, h.r) * 2, near = h.t === 'water' ? [] : neighbours(h.q, h.r).map(n => LAND.get(key(...n))), hot = h.molten || near.some(n => n?.molten) && !near.some(n => n?.t === 'water' && !n.molten);
   const c = hot ? '#f24e18' : h.land ? STYLES[h.land].water : '#5a7690'; tintData.set([1, 3, 5].map(j => parseInt(c.slice(j, j + 2), 16)), i); tintData[i + 3] = hot ? 255 : h.land && h.land !== 'lava' ? 115 : 0; tintTex.needsUpdate = true;
 }
-function chart(hexes: Hex[], sites: Site[]) { for (const h of hexes) {
-  HEXES.set(key(h.q, h.r), h); tinge(h); if (h.molten) for (const n of neighbours(h.q, h.r)) { const o = HEXES.get(key(...n)); if (o) tinge(o); }
-  fogData[slot(h.q, h.r) + 1] = fogData[slot(h.q, h.r)] = 255; } SITES.push(...sites); fogTex.needsUpdate = true; }
+function chart(hexes: Hex[], sites: Site[]) { // this land is made; it is shown when its ring is
+  for (const h of hexes) { LAND.set(key(h.q, h.r), h); tinge(h); if (h.molten) for (const n of neighbours(h.q, h.r)) { const o = LAND.get(key(...n)); if (o) tinge(o); } }
+  for (const s of sites) { const k = key(s.q, s.r); standing.set(k, [...standing.get(k) ?? [], s]); } if (CENTRE) sortOut(hexes);
+}
+/* ---------- the rings ---------- */
+// The map grows a ring of hexes at a time round the place where the party stood when it opened. A ring waits until all of it is made, so the sheets the land is made in are never seen.
+const standing = new Map<string, Site[]>(), ahead: Hex[][] = [], RIPPLE = 45, RISE = 1000, rising = new Map<number, number>(); // the hexes still coming up, and since when
+let CENTRE: Spot = null, ringsOf: (k: string) => number = null, spreading = 0, pending = (): string[] => [], arrived = () => {};
+const sortOut = (hexes: Iterable<Hex>) => { for (const h of hexes) (ahead[L.apart([h.q, h.r], CENTRE)] ||= []).push(h); };
+/** How far all land is made: no farther than the sheets still to come, nor than the first one has been filled in. */
+const made = () => { let n = ringsReady(pending(), ringsOf); if (first.hexes.length < first.total) for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) { const h: Spot = [first.sx * COLS + q, first.sy * ROWS + r]; if (!LAND.has(key(...h))) n = Math.min(n, L.apart(h, CENTRE) - 1); } return n; };
+/** Puts these hexes on the map. They come up in a second, unless there is nobody to see it. */
+function bring(hexes: Hex[], still = calm || !shown || root.ownerDocument.hidden) { const now = performance.now();
+  for (const h of hexes) { const k = key(h.q, h.r), i = slot(h.q, h.r); if (HEXES.has(k)) continue; HEXES.set(k, h); rim.add(k); fogData[i] = S.fog && !seen.has(k) ? 255 : 0; fogData[i + 1] = still ? 255 : 1; if (!still) rising.set(i + 1, now); const s = standing.get(k); if (s) SITES.push(...s); }
+  fogTex.needsUpdate = stir = dim = true; cutEdge();
+}
+/** Shows the next ring, and the others after it, for as long as their land is there. at once: without a pause between them. */
+function spread(atOnce = false) {
+  if (spreading || !CENTRE || gone()) return; if (posing) { spreading = win.setTimeout(() => { spreading = 0; spread(); }, 200); return; }
+  const far = made(), next = () => { const n = ahead.findIndex(a => a?.length); return n >= 0 && n <= far ? n : -1; }; let n = next(); if (n < 0) return;
+  if (atOnce || calm || !shown || root.ownerDocument.hidden) { const all: Hex[] = []; for (; n >= 0; n = next()) all.push(...ahead[n].splice(0)); bring(all, true); } else bring(ahead[n].splice(0));
+  if (next() < 0) { kindle(); arrived(); } else spreading = win.setTimeout(() => { spreading = 0; spread(); }, clamp(3000 / (Math.min(far, ahead.length) - n), RIPPLE, 160)); // a few rings take their time, many do not keep anybody waiting
+}
 function lore(s: Pick<PackedSheet, 'roadPaths' | 'roads' | 'riverHexes' | 'canyonHexes' | 'regions'>): Named[] { // roads, rivers, canyons and the names of regions
   layRoads(L, roads, s.roadPaths, s.roads);
   for (const k of s.riverHexes) riverHex.add(k); for (const k of s.canyonHexes) canyonHex.add(k);
@@ -365,7 +400,7 @@ const giveBack = (s: Sheet) => { s.patch.group.visible = false; s.patch.s = null
 function stride(p: Patch, t: Tile, n: number) { t.m.geometry = t.geo[n] ||= (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', flat.pos); g.setAttribute('normal', flat.nor); g.setAttribute('uv', flat.uv); g.setAttribute('hgt', p.hgt); g.setIndex(flat.index(t.t, n)); g.boundingSphere = t.ball; return g; })(); t.n = n; }
 function lay(s: Sheet) { // the ground and water of a sheet
   s.uNrm = { value: null }; s.uSdf = { value: null }; show(s, s.page); s.mat = landMat(s);
-  const sea = new THREE.Mesh(seaGeo, material({ transparent: true, roughness: .46 }, 0, waterFrag(s))); sea.position.set(s.ox, 0, s.oz); sea.receiveShadow = true; scene.add(sea);
+  const sea = new THREE.Mesh(seaGeo, material({ transparent: true, roughness: .46 }, 0, waterFrag(s), LEVEL)); sea.position.set(s.ox, 0, s.oz); sea.receiveShadow = true; scene.add(sea);
 }
 function settleSheet(s: Sheet) { // a finished sheet can be drawn from afar
   const hgt = new Float32Array(R * R); for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) hgt[j * R + i] = s.H[(j * G + i) * 4] / 64;
@@ -398,11 +433,10 @@ function tend(now: number, lens: THREE.PerspectiveCamera = camera, tall = vh * r
     for (const m of c.up) { m.geometry = u > 1 && AFAR[m.name] || GEO[m.name]; m.castShadow = m.name !== 'dot' && u < 2.6 * c.far; }
   }
 }
-const redraw = () => { cutEdge(); kindle(); stir = true; renderer.shadowMap.needsUpdate = true; };
-function addSheet(made: PackedSheet) { const s = made as unknown as Sheet; // a finished sheet; it unfolds from the side nearest the party
-  const far = s.hexes.map(h => L.apart([h.q, h.r], [S.q, S.r])), lo = Math.min(...far), now = performance.now(); s.hexes.forEach((h, i) => waits.set(slot(h.q, h.r), now + (far[i] - lo) * 45));
+let shown = true, posing = false; // shown: a tab behind another has no size, and nothing is drawn for it. posing: the map's picture is being taken
+function addSheet(made: PackedSheet) { const s = made as unknown as Sheet; // a finished sheet; its hexes are shown with their rings
   chart(s.hexes, s.sites); SHEETS.push(s); for (const g of lore(made)) { const o = g.more && REGIONS.find(o => o.name === g.name); if (o) o.keys.push(...g.keys); else if (!g.more || planned) REGIONS.push(g); }
-  s.page = s.low = page(2, made.low.col, made.low.nrm, made.low.sdf); lay(s); settleSheet(s); scene.add(ribbon(made.rivers)); redraw();
+  s.page = s.low = page(2, made.low.col, made.low.nrm, made.low.sdf); lay(s); settleSheet(s); scene.add(ribbon(made.rivers)); dim = true;
 }
 let stir = true, shaded = 0; const turning = new Map<number, number>();
 /* ---------- the first sheet, laid out blank and filled in round by round ---------- */
@@ -411,7 +445,7 @@ SHEETS.push(first); lay(first); lend(first);
 function addPart(p: Round) {
   const s = first;
   if (p.first) {
-    Object.assign(s, { total: p.first.total, names: lore(p.first) }); const d = p.first.sdf, o = s.page.sdf.image.data; for (let i = 0; i < d.length; i++) o[i] = THREE.DataUtils.toHalfFloat(d[i]); s.page.sdf.needsUpdate = true;
+    Object.assign(s, { total: p.first.total }); REGIONS.push(...lore(p.first)); const d = p.first.sdf, o = s.page.sdf.image.data; for (let i = 0; i < d.length; i++) o[i] = THREE.DataUtils.toHalfFloat(d[i]); s.page.sdf.needsUpdate = true;
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const v = clamp(d[(j * N + i) * 2] * 4, -127, 127); s.shore[j * G + i] = v > 0 ? Math.ceil(v) : Math.floor(v); } scene.add(ribbon(p.first.rivers));
   }
   if (p.rect) {
@@ -419,7 +453,7 @@ function addPart(p: Round) {
     for (let j = Math.ceil(y0 / 2); j <= y1 / 2; j++) for (let i = Math.ceil(x0 / 2); i <= x1 / 2; i++) s.H[j * G + i] = Math.round(clamp(p.H[(j * 2 - y0) * w + i * 2 - x0], -500, 500) * 64); raise(s); nrm.needsUpdate = col.needsUpdate = true;
   }
   chart(p.hexes, p.sites); s.hexes.push(...p.hexes); s.sites.push(...p.sites); s.grown.push(...plant(Object.entries(p.kinds), new THREE.Sphere(new THREE.Vector3(s.ox, 0, s.oz), 1500)));
-  s.names = s.names.filter(g => { const c = centroid(g); if (!exists(...hexAt(c[0], c[1]))) return true; g.c = c; REGIONS.push(g); }); redraw();
+  dim = true; spread();
 }
 // Takes in the rounds as they come, never two at once. After the last one the sheet is held like any other, and what stands on it comes and goes by the cluster.
 async function unroll(each: (f: number) => void) {
@@ -443,12 +477,16 @@ const routeM = new THREE.InstancedMesh(new THREE.SphereGeometry(2.6, 10, 7), new
 /* ---------- weather and smoke ---------- */
 // The fronts move with the party's clock and stand still when it does: what is seen coming leaves time to decide.
 const fronted = frontsOver(ATLAS, S);
+// Until all of the map is there, everything goes into making it: what only adds to its looks is off, and comes on afterwards as this device has it set.
+const EXTRAS = ['fine', 'soft', 'weather', 'auto'] as const, extra = (k: typeof EXTRAS[number]) => !!complete && S[k]; let complete = 0, gathering = 0;
+// The weather follows from the clock, so it is known from the start, and travel and the dial reckon with it. It is only drawn later, and gathers in a few seconds.
+const GATHER = 2500, gathered = () => gathering < 1 ? fronts.map(f => ({ ...f, power: f.power * gathering })) : fronts;
 let fronts: Front[] = [], driftedTo = NaN, above: ReturnType<typeof skyOver> = null, halted = '';
-function drift(time: number) { if (time === driftedTo) return; if (!above) return; driftedTo = time; above.fronts = fronts = fronted(time); mark(); if (!moving) omen(); else if (performance.now() - toldAt > 120) { toldAt = performance.now(); omen(pawn.position.x, pawn.position.z); } }
+function drift(time: number) { if (time === driftedTo || !S.weather || !CENTRE) return; driftedTo = time; fronts = fronted(time); if (above) above.fronts = gathered(); mark(); if (!moving) omen(); else if (performance.now() - toldAt > 120) { toldAt = performance.now(); omen(pawn.position.x, pawn.position.z); } }
 let toldAt = 0;
 // The hexes that have weather over them, one texel each: tinted, and outlined where it ends. This lies over the clouds, or a storm would hide it.
 const markData = new Uint8Array(SPAN * SPAN * 4), markTex = new THREE.DataTexture(markData, SPAN, SPAN, THREE.RGBAFormat);
-function mark() { markData.fill(0); for (const { q, r, front } of reach(L, fronts).values()) { if (!exists(q, r)) continue; const c = parseInt(markOf(front).slice(1), 16); markData.set([c >> 16, c >> 8 & 255, c & 255, 255], slot(q, r) * 2); } markTex.needsUpdate = true; }
+function mark() { markData.fill(0); if (above) for (const { q, r, front } of reach(L, fronts).values()) { if (!exists(q, r)) continue; const c = parseInt(markOf(front).slice(1), 16); markData.set([c >> 16, c >> 8 & 255, c & 255, 255], slot(q, r) * 2); } markTex.needsUpdate = true; }
 const MARKS = { uniforms: { uFog: U.uFog, uMark: { value: markTex } }, head: GL + `
 uniform sampler2D uMark; vec4 markAt(vec2 h){ ivec2 i=ivec2(floor(h+vec2(100.5,140.5))); return i.x<0||i.y<0||i.x>199||i.y>199?vec4(0.):texelFetch(uMark,i,0); }
 vec3 paint(vec3 c, vec3 p, float px){ vec2 h=hexOf(p.xz); vec4 k=markAt(h); if(k.a<.5||p.y<-4.) return c; vec2 l=p.xz-hexC(h), m=hexC(h); float rim=1e3;
@@ -465,10 +503,10 @@ function omen(...at: number[]) {
 }
 $('dial').onclick = () => { if (sign) { fly(sign.x, sign.z, clamp(sign.r * 6, 1300, 2400)); hold(); } };
 function raiseSky() {
-  if (S.weather && !above) above = skyOver(renderer, scene, U, SMALL, calm); else if (!S.weather && above) { above.off(); above.free(); above = null; fronts = []; } driftedTo = NaN; litAt = -9; light(S.t); omen();
+  if (extra('weather') && !above) above = skyOver(renderer, scene, U, SMALL, calm); else if (!S.weather) { above?.off(); above?.free(); above = null; fronts = []; } driftedTo = NaN; litAt = -9; light(S.t); omen();
 }
 // Hearths in every settlement, and black smoke over molten rock.
-const hearths = smoke('fogAt(spot)', GL, { uFog: U.uFog }); scene.add(hearths.mesh);
+const hearths = smoke('(inMap(hexOf(spot))?fogAt(spot):1.)', GL, { uFog: U.uFog }); scene.add(hearths.mesh);
 function kindle() {
   const out: Plume[] = []; for (const s of SITES) if (s.kind !== 'danger') for (let i = 0, n = { city: 7, town: 4, village: 2 }[s.kind as string]; i < n; i++) { const a = HEX.hash(s.x, s.z, i) * 6.28, d = s.rad * .7 * Math.sqrt(HEX.hash(s.x, s.z, i + 20)), x = s.x + Math.cos(a) * d, z = s.z + Math.sin(a) * d; out.push({ x, y: T.heightAt(x, z) + 8, z, size: 4 + 2 * HEX.hash(s.x, s.z, i + 40) }); }
   for (const h of HEXES.values()) if (h.molten && HEX.hash(h.q, h.r, 9) < .5) { const [x, z] = hexCentre(h.q, h.r); out.push({ x, y: 2, z, size: 17, ash: 1 }); } hearths.set(out.slice(0, 900)); mark(); // new land may lie under weather already
@@ -478,7 +516,7 @@ const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereL
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 const DAY: [number, string, number, string, string, number, string][] = [ // hour, sun colour, strength, sky, ground bounce, sky strength, backdrop
   [0, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a'], [5, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#2c3850'], [6.5, '#ffb37a', 2.0, '#b7a9b8', '#6b5a4a', 1.25, '#8f8794'], [8, '#ffe8c6', 3.3, '#cfdcec', '#9b8763', 1.45, '#8ba0b3'], [12, '#fff3dc', 3.5, '#dbe6f2', '#a8956e', 1.6, '#93a8ba'], [16, '#ffe2b0', 3.3, '#d3dbe6', '#9b8763', 1.45, '#8fa1b1'], [18.5, '#ff9a5c', 2.3, '#c3a5a8', '#6b5a4a', 1.2, '#a08a8c'], [20, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#33405a'], [24, '#9db4e2', .85, '#6b7ea8', '#33394a', 1.5, '#27324a']];
-let litAt = -9, posing = false; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
+let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
 const hours = daylight(S.sky), { sunup, sundown } = hours, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours);
 // Takes the full clock, days and all, and stretches that day onto the table above, where night ends at 5 and falls at 20.
 function skyAt(time: number): Daylight {
@@ -493,7 +531,7 @@ function light(time: number) {
   const s = overLand(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
 }
 function shine(s: ReturnType<typeof skyAt>) {
-  sun.color = s.sun; sun.intensity = s.power; sky.color = s.sky; sky.groundColor = s.ground; sky.intensity = s.fill; scene.background = s.back; scene.fog.color = s.back; table.material.color = s.back.clone().multiply(new THREE.Color(.62, .74, .95));
+  sun.color = s.sun; sun.intensity = s.power; sky.color = s.sky; sky.groundColor = s.ground; sky.intensity = s.fill; scene.background = s.back; scene.fog.color = s.back; table.material.color = U.uTable.value = s.back.clone().multiply(new THREE.Color(.62, .74, .95));
   sunDir.copy(s.dir);
 }
 // The shadow map covers what is in view, and is redrawn only when the view has moved on enough.
@@ -515,16 +553,22 @@ let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
 const look = (q: number, r: number) => { stir = true; seen.add(key(q, r)); for (const n of neighbours(q, r)) seen.add(key(...n)); };
 if (!seen.size) look(S.q, S.r);
-if (!exists(S.q, S.r)) { await unroll(f => say('Unrolling the map', f)); open = true; }
-for (const [i, k] of S.sheets.entries()) while (!exists(S.q, S.r)) { // back to where the party stood, however many tries it takes: it must not lose its place
+const there = (q: number, r: number) => LAND.has(key(q, r));
+if (!there(S.q, S.r)) { await unroll(f => say('Unrolling the map', f)); open = true; }
+for (const [i, k] of S.sheets.entries()) while (!there(S.q, S.r)) { // back to where the party stood, however many tries it takes: it must not lose its place
   try { await grown(k, (t, f) => say(`Returning to land ${i + 1} of ${S.sheets.length}`, (i + f) / S.sheets.length)); break; }
   catch (e) {
     console.error(e); say(`Land ${i + 1} of ${S.sheets.length} could not be charted. The party is still where it was.`, i / S.sheets.length);
     const b = $('reload'); b.hidden = false; if (!gone()) await new Promise(ok => { b.onclick = ok; end.addEventListener('abort', ok); }); b.hidden = true; if (gone()) { renderer.dispose(); return; }
   }
 }
-if (!exists(S.q, S.r)) Object.assign(S, { q: home.q, r: home.r });
-{ const at = key(S.q, S.r); ashore([...HEXES.values()]); if (at !== key(S.q, S.r)) look(S.q, S.r); }
+if (!there(S.q, S.r)) Object.assign(S, { q: home.q, r: home.r });
+{ const at = key(S.q, S.r); ashore([...LAND.values()]); if (at !== key(S.q, S.r)) look(S.q, S.r); }
+// All of the map is made, the sheets first that the next ring needs. A phone, which has less room, is given what lies around the party, and more when it gets near the edge.
+CENTRE = [S.q, S.r]; ringsOf = ringsTo(L, CENTRE); if (planned && !S.sheets.includes(START.join())) S.sheets.unshift(START.join());
+const charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b), saved = [...S.sheets], wanted = !SMALL ? WHOLE : planned ? ATLAS.map(seat).filter(at => Math.hypot(at[0] - START[0], at[1] - START[1]) < 1.5).map(at => at.join()) : DRAWN.map(m => seat(m).join());
+let jobs = inOrder(wanted, saved, planned, ringsOf).filter(k => !charted(...unkey(k))); pending = () => jobs.filter(k => !charted(...unkey(k)));
+sortOut(LAND.values()); spread(true);
 // A drawn map goes down before any land that touches it, so that the new land is the one to give way.
 async function grown(k: string, tell: Tell) {
   const [a, b] = unkey(k), has = (x: number, y: number) => SHEETS.some(s => s.sx === x && s.sy === y); if (has(a, b)) return;
@@ -576,7 +620,7 @@ const legsOf = (path: Spot[]): Point[][] => {
 function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) => l.slice(i ? 1 : 3)).map(([x, z]) => [x, Math.max(standY(x, z), S.fog ? 2 : 0) + 3.6, z])); }
 
 /* ---------- panels ---------- */
-const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
+const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = (i: { link?: string }): string => /^https:\/\/watabou\.github\.io\//.test(i.link || '') ? i.link : '';
 const tiring = () => means().where !== 'water' && !BOOK.free && BOOK.tired !== 'never'; // a ship carries the party
 const drain = (walked = S.walked) => { const k = stamina({ walked }, BOOK), none = worn({ walked }, BOOK); root.style.setProperty('--stamina', k.toFixed(4)); root.classList.toggle('fresh', k > .995); root.classList.toggle('worn', none); const el = $('stamina'), t = none ? 'Worn out' : 'Stamina', v = Math.round(k * 100); el.ariaValueNow = String(v); el.ariaValueText = none ? t : v > 66 ? 'High' : v > 33 ? 'Half' : 'Low'; if (el.firstChild.textContent !== t) el.firstChild.textContent = t; };
 // Two buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
@@ -595,8 +639,8 @@ function drawBar() {
 function drawInfo() {
   const el = $('info'); el.hidden = !sel; U.uSel.value.fromArray(sel || [-999, -999]); if (!sel) { route = null; drawRoute(); listPlaces(); return; }
   if (!exists(...sel)) {
-    const k = sheetOf(...sel).join(), busy = jobs.includes(k), rest = missing(k); route = null; drawRoute(); listPlaces();
-    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="btn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="btn" id="between">Chart the whole continent</button>` : ''}</div>`);
+    const k = sheetOf(...sel).join(), busy = jobs.includes(k) || there(...sel), rest = missing(k); route = null; drawRoute(); listPlaces();
+    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act"><button class="btn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button>${rest.length > 1 ? `<button class="btn" id="between">Chart the whole continent</button>` : ''}</div>`);
     $('close').onclick = () => { sel = null; drawInfo(); view.focus({ preventScroll: true }); }; el.classList.remove('more'); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
   const [q, r] = sel, h = HEXES.get(key(q, r)), kind = kindOf(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = place && (h.town || !root.classList.contains('player')) && linkOf(place); // a dungeon's map tells its secrets: only the GM gets it
@@ -632,7 +676,7 @@ const gather = () => { for (const g of REGIONS) g.c ||= centroid(g); const by = 
 gather();
 const GROUPS = { Cities: 'City', Towns: 'Town', Villages: 'Village', 'Points of interest': 'Dungeon', Regions: 'Region', Maps: 'Map' };
 const listPlaces = () => {
-  const el: HTMLElement = $('groups'), on = places.map(p => !(p[5] ? hidden(...p[5]) : p[6].filter(k => !hidden(...unkey(k))).length < 3)), is = on.map((v, i) => v ? places[i][0] : '').join('|'); if (el.dataset.on === is) return; el.dataset.on = is;
+  const el: HTMLElement = $('groups'), on = places.map(p => !(p[5] ? unseen(...p[5]) : p[6].filter(k => !unseen(...unkey(k))).length < 3)), is = on.map((v, i) => v ? places[i][0] : '').join('|'); if (el.dataset.on === is) return; el.dataset.on = is;
   const open = new Set([...el.querySelectorAll<HTMLElement>('details[open]')].map(d => d.dataset.group));
   fill(el, Object.entries(GROUPS).map(([name, kind]) => { const own = places.map((p, i): [Listed, number] => [p, i]).filter(([p, i]) => on[i] && p[1] === kind); return own.length ? `<details data-group="${name}" ${open.has(name) ? 'open' : ''}><summary>${name}<span>${own.length}</span></summary><ul>${own.map(([p, i]) => `<li><button data-i="${i}">${esc(p[0])}${kind === 'Dungeon' ? `<span>${kind}</span>` : ''}</button></li>`).join('')}</ul></details>` : ''; }).join(''));
 };
@@ -657,7 +701,7 @@ $('bar').addEventListener('keydown', e => {
 });
 
 /* ---------- new land ---------- */
-const beside = (a: number, b: number) => SHEETS.some(s => Math.abs(s.sx - a) < 2 && Math.abs(s.sy - b) < 2), charted = (a: number, b: number) => SHEETS.some(s => s.sx === a && s.sy === b);
+const beside = (a: number, b: number) => SHEETS.some(s => Math.abs(s.sx - a) < 2 && Math.abs(s.sy - b) < 2);
 const wayTo = (a: number, b: number) => { const p = sheetOf(S.q, S.r), [x, y] = L.toMap(a - p[0], b - p[1]), v = (y < 0 ? 'north' : y > 0 ? 'south' : '') + (x < 0 ? 'west' : x > 0 ? 'east' : ''); return v ? 'to the ' + v : 'around you'; };
 // Every sheet not charted yet: first the continent's own, then the coasts and sea around it, and those nearest k first.
 function missing(k: string) {
@@ -665,26 +709,21 @@ function missing(k: string) {
   for (let y = FRAME.y0 - 1; y <= FRAME.y1 + 1; y++) for (let x = FRAME.x0 - 1; x <= FRAME.x1 + 1; x++) if (!charted(x, y) && !jobs.includes(x + ',' + y)) out.push([x, y]);
   return out.sort((p, q) => far(p) - far(q)).map(p => p.join());
 }
-const charting = new Charting(S.sheets, {
+// One bar for all of the map: the sheets that are there, and how much there is of the next one.
+const progress = (f = 0) => { const note = $('note'), n = SHEETS.length, all = n + pending().length; note.hidden = false; fill(note, `Unrolling the map<i style="width:${Math.round((n - 1 + f) / Math.max(1, all - 1) * 100)}%"></i>`); };
+const charting = new Charting(jobs, {
   charted: k => charted(...unkey(k)),
-  async chart(k) {
-    const note = $('note'); note.hidden = false;
-    const tell = (t: string, f: number) => { fill(note, `${drawn(k) ? 'Unrolling another map' : onContinent(...unkey(k)) ? 'Charting the land' : 'Charting the coast'} ${wayTo(...unkey(k))}<i style="width:${Math.round(f * 100)}%"></i>`); };
-    tell('', .02); await grown(k, tell);
-  },
-  after(k) { if (!drawn(k) && !S.sheets.includes(k)) S.sheets.push(k); save(); $('note').hidden = !jobs.length; gather(); label(); tally(); listPlaces(); whereabouts(); muster(); if (!moving) drawInfo(); },
+  async chart(k) { progress(); await grown(k, (_, f) => progress(f)); },
+  after(k) { if (!drawn(k) && !S.sheets.includes(k)) S.sheets.push(k); save(); $('note').hidden = !jobs.length; if (sel && !exists(...sel) && !moving) drawInfo(); spread(); },
   failed(k) { // the journey keeps the land it has saved, in its place, and the land after it waits
     const note = $('note'); note.hidden = false; fill(note, `<span>The ${drawn(k) ? 'map' : onContinent(...unkey(k)) ? 'land' : 'coast'} ${wayTo(...unkey(k))} could not be charted</span><button class="btn" id="retry">Try again</button>`); $('retry').onclick = () => { retry(); view.focus({ preventScroll: true }); }; if (!moving) drawInfo();
   },
-}), { jobs } = charting;
+}); ({ jobs } = charting);
+arrived = () => { gather(); label(); listPlaces(); whereabouts(); muster(); if (!moving) drawInfo(); }; // the rings have come as far as they can for now
 function retry() { void charting.retry(); if (!moving) drawInfo(); }
-function ask(k: string) { if (LIMIT(...unkey(k))) charting.ask(k); }
+function ask(k: string) { if (LIMIT(...unkey(k))) for (const o of [...planned ? coastsBefore(k, saved) : [], k]) charting.ask(o); }
 // Six hexes from an unmapped edge is a day and a half on foot: time enough to have the next land ready.
 const scout = () => { for (const [a, b] of [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]]) ask(sheetOf(S.q + a, S.r + b).join()); };
-// Show full map: draws back to the whole continent, uncovers it and charts all that is missing. The land is kept with the journey, as any charted land is.
-let full = false;
-const tally = () => { const n = SHEETS.length, all = (FRAME.x1 - FRAME.x0 + 3) * (FRAME.y1 - FRAME.y0 + 3); $('full').textContent = full && n < all ? `Charted ${n} of ${all}` : 'Show full map'; };
-$('full').onclick = () => { full = true; if (S.fog) { S.fog = $('fog').checked = false; save(); } missing(sheetOf(S.q, S.r).join()).forEach(ask); tally(); hold(); wide(); drawInfo(); };
 $('reroll').hidden = planned; // there is no wild land in a generated world
 // New wild lands: the drawn maps and the clock stay, everything between and around them is dealt afresh. Asks once more before it does.
 { const b = $('reroll'); let sure = 0; b.onclick = () => {
@@ -754,27 +793,30 @@ $('ways').onclick = e => { const b = (e.target as Element).closest('button'); if
 let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
 for (const [n, f] of [['color', v => ({ color: v })], ['line', v => ({ line: v })], ['opacity', v => ({ opacity: +v })], ['width', v => ({ width: +v })]] as [string, (v: string) => Partial<Pen>][]) $('pen-' + n).oninput = () => bridge?.pen?.(f(($('pen-' + n) as HTMLInputElement).value));
-const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { rule(); U.uNums.value = +S.nums; U.uFine.value = +S.fine; if (!S.soft && !S.weather) shadows.free(); raiseSky(); if (!S.auto && quality.step) { quality.reset(); sharpness(); behind = true; } };
+const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather')) shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
 $('markers').parentElement.hidden = !pins; for (const n of ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto', 'fog'] as const) { $(n).checked = S[n]; $(n).onchange = () => { if (n === 'grid' && pen) { bridge?.pen?.({ on: $(n).checked }); return; } S[n] = $(n).checked; layer(); if (town) shelter(town); save(); drawInfo(); }; }
+const boxes = () => { for (const k of EXTRAS) { const b = $(k), l = b.parentElement; b.checked = extra(k); b.disabled = !complete; l.dataset.title ??= l.title; l.title = complete ? l.dataset.title : 'Comes on by itself once all of the map is there'; } }; boxes();
 
 // Skis or the like belong to the party. Without them nothing is kept, so a journey saved before there were any is still the same.
 $('skis').checked = !!S.skis; $('skis').parentElement.hidden = BOOK.free || !BOOK.terrain || BOOK.lands.arctic.pace !== 2; $('skis').onchange = () => { S.skis = $('skis').checked || undefined; save(); drawInfo(); };
 $('crew').checked = S.crew !== false; $('crew').parentElement.hidden = BOOK.free; $('crew').onchange = () => { S.crew = $('crew').checked ? undefined : false; save(); };
 
 /* ---------- camera ---------- */
-const span = () => { if (full) return { x: (FRAME.x0 + FRAME.x1) / 2 * COLS * HW, z: (FRAME.y0 + FRAME.y1) / 2 * ROWS * 75, w: FRAME.x1 - FRAME.x0 + 3, h: FRAME.y1 - FRAME.y0 + 3 }; const a = SHEETS.map(s => s.sx), b = SHEETS.map(s => s.sy), x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...b), z1 = Math.max(...b); return { x: (x0 + x1) / 2 * COLS * HW, z: (z0 + z1) / 2 * ROWS * 75, w: x1 - x0 + 1, h: z1 - z0 + 1 }; };
-const wholeD = () => { const b = span(); return clamp(2330 / Math.min(1, camera.aspect * .8) * Math.max(b.w, b.h), 1500, 4900 * Math.max(b.w, b.h)); };
+const span = () => { if (!SMALL) return { x: (FRAME.x0 + FRAME.x1) / 2 * COLS * HW, z: (FRAME.y0 + FRAME.y1) / 2 * ROWS * 75, w: FRAME.x1 - FRAME.x0 + 3, h: FRAME.y1 - FRAME.y0 + 3 }; const a = SHEETS.map(s => s.sx), b = SHEETS.map(s => s.sy), x0 = Math.min(...a), x1 = Math.max(...a), z0 = Math.min(...b), z1 = Math.max(...b); return { x: (x0 + x1) / 2 * COLS * HW, z: (z0 + z1) / 2 * ROWS * 75, w: x1 - x0 + 1, h: z1 - z0 + 1 }; };
+const farOff = (sheets: number) => clamp(2330 / Math.min(1, camera.aspect * .8) * sheets, 1500, 4900 * sheets), wholeD = () => { const b = span(); return farOff(Math.max(b.w, b.h)); };
 const fly = (x: number, z: number, d: number) => { const g = cam.goal; g.x = x; g.z = z; g.d = d; g.tilt = d < 700 ? .72 : .9; };
 const vast = () => Math.max(1, town.half / 209); // how much larger the open town is than a village
 const townD = () => 455 * vast() / Math.min(1, camera.aspect * .85);
-const wide = () => { if (town) { Object.assign(cam.goal, { x: 0, z: 0, d: townD(), tilt: .86 }); return; } const b = span(), d = wholeD(), [x, z] = L.fromMap(vw >= 1000 ? d * -.04 : 0, d * .026); fly(b.x + x, b.z + z, d); cam.goal.tilt = .98; };
+// Looks at a place from so far, and a little past it, where the panels leave room.
+const from = (x: number, z: number, d: number) => { const [a, b] = L.fromMap(vw >= 1000 ? d * -.04 : 0, d * .026); fly(x + a, z + b, d); cam.goal.tilt = .98; };
+const wide = () => { if (town) { Object.assign(cam.goal, { x: 0, z: 0, d: townD(), tilt: .86 }); return; } const b = span(); from(b.x, b.z, wholeD()); };
 const hold = () => { const g = cam.goal; if (town) { g.d = clamp(g.d, 14, 900 * vast()); g.tilt = clamp(g.tilt, .06, 1.5); g.x = clamp(g.x, -town.half, town.half); g.z = clamp(g.z, -town.half, town.half); return; } const b = span(); g.d = clamp(g.d, 130, 5200 * Math.max(b.w, b.h)); g.tilt = clamp(g.tilt, .2, 1.5); g.x = clamp(g.x, b.x - b.w * 953 - 200, b.x + b.w * 953 + 200); g.z = clamp(g.z, b.z - b.h * 975 - 200, b.z + b.h * 975 + 200); };
 const ray = new THREE.Raycaster(), V2 = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const cast = (cx: number, cy: number) => { ray.setFromCamera(V2.set(cx / vw * 2 - 1, 1 - cy / vh * 2), camera); return ray.ray; };
 const onPlane = (cx: number, cy: number) => cast(cx, cy).intersectPlane(plane, new THREE.Vector3());
 function hexUnder(cx: number, cy: number, beyond?: boolean): Spot | undefined { // march the ray down until it meets the ground
   const { origin: o, direction: d } = cast(cx, cy); if (d.y > -.01) return null; let t = Math.max(0, (150 - o.y) / d.y); const by = Math.max(4, cam.d / 550);
-  for (let i = 0; i < 900; i++, t += by) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = hexAt(x, z); if (exists(...h)) { if (y <= (hidden(...h) ? 2 : standY(x, z)) + .1) return h; } else if (y < 0) { const k = sheetOf(...h); return beyond && !charted(...k) && beside(...k) && LIMIT(...k) ? h : null; } } return null;
+  for (let i = 0; i < 900; i++, t += by) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, h = hexAt(x, z); if (exists(...h)) { if (y <= (hidden(...h) ? 2 : standY(x, z)) + .1) return h; } else if (y < 0) { const k = sheetOf(...h); return beyond && (there(...h) || !charted(...k) && beside(...k)) && LIMIT(...k) ? h : null; } } return null;
 }
 const ptr = new Map<number, [number, number]>(); let moved = 0, pinch: number[] = null, hover: [number, number] | null = null;
 view.addEventListener('contextmenu', e => e.preventDefault());
@@ -803,7 +845,7 @@ const labels: Label[] = [], named = new Set<Site | Named>();
 function label() {
   const add = (l: Partial<Label> & Pick<Label, 'p' | 'pri' | 'reach'> & { cls: string; html: string }) => { l.el = createDiv(); l.el.className = 'lab ' + l.cls; fill(l.el, l.html); $('labels').append(l.el); l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; labels.push(l as Label); };
   for (const s of SITES) if (!named.has(s)) { named.add(s); add({ cls: s.kind === 'city' ? 'city' : '', html: (s.kind === 'danger' ? SKULL : '') + esc(s.name), p: new THREE.Vector3(s.x, s.y + (s.kind === 'city' ? 46 : s.kind === 'village' ? 20 : 34), s.z), hex: [s.q, s.r], pri: s.kind === 'city' ? 0 : 1, reach: { city: 16000, town: 4600, village: 3300, danger: 3300 }[s.kind] }); }
-  for (const g of REGIONS) if (!named.has(g)) { named.add(g); add({ cls: 'region', html: esc(g.name), p: new THREE.Vector3(g.c[0], T.heightAt(g.c[0], g.c[1]) + 26, g.c[1]), names: g.keys, pri: g.keys.length > 60 ? 2 : 3, reach: 1500 + g.keys.length * 48 }); }
+  for (const g of REGIONS) if (!named.has(g) && exists(...hexAt(g.c[0], g.c[1]))) { named.add(g); add({ cls: 'region', html: esc(g.name), p: new THREE.Vector3(g.c[0], T.heightAt(g.c[0], g.c[1]) + 26, g.c[1]), names: g.keys, pri: g.keys.length > 60 ? 2 : 3, reach: 1500 + g.keys.length * 48 }); }
   labels.sort((a, b) => a.pri - b.pri);
 }
 label();
@@ -882,7 +924,7 @@ function townFrame(now: number, dt: number) {
 // The sides of these hexes that no other of them shares, in the picture's pixels.
 const F = flatOf(L), rimOf = (keys: string[]) => { const all = new Set(keys); return keys.flatMap(k => { const [x, y] = F.to(...hexCentre(...unkey(k))), R = 50 * SCALE; return neighbours(...unkey(k)).filter(n => !all.has(key(...n))).map(n => { const [u, v] = F.to(...hexCentre(...n)), a = Math.atan2(v - y, u - x); return [-1, 1].map(d => [x + Math.cos(a + d * Math.PI / 6) * R, y + Math.sin(a + d * Math.PI / 6) * R] as Point); }); }); };
 async function picture() {
-  while (!gone() && (moving || busy || posing || jobs.some(k => [...seen].some(h => sheetOf(...unkey(h)).join() === k)))) await wait(200); if (gone()) return null;
+  while (!gone() && (moving || busy || posing || [...seen].some(k => !HEXES.has(k) && (LAND.has(k) || jobs.includes(sheetOf(...unkey(k)).join()))))) await wait(200); if (gone()) return null;
   const out = createEl('canvas'), g = out.getContext('2d'), side = 1024, w = side / SCALE, high = 20000; out.width = F.width; out.height = F.height; g.fillStyle = '#efdfb8'; g.fillRect(0, 0, out.width, out.height);
   const known = [...seen].filter(k => HEXES.has(k)), squares = new Set<string>(); for (const k of known) { const [x, y] = F.to(...hexCentre(...unkey(k))); for (const a of [-66, 66]) for (const b of [-66, 66]) if (x + a >= 0 && y + b >= 0 && x + a < out.width && y + b < out.height) squares.add([(x + a) / side | 0, (y + b) / side | 0].join()); }
   // Cut along the hexes' own outlines: the ground's grid is too coarse for that, so the land is drawn one hex further than it shows.
@@ -890,7 +932,7 @@ async function picture() {
   const lens = new THREE.PerspectiveCamera(Math.atan(w / 2 / high) * 360 / Math.PI, 1, 100, high + 1000), top = new THREE.OrthographicCamera(-w / 2, w / 2, w / 2, -w / 2, 1, 3000); { const [x, z] = L.fromMap(0, -1); lens.up.set(x, 0, z); top.up.set(x, 0, z); }
   const tell = $('note'), idle = tell.hidden, away = [table, pawn, bands, routeM, hearths.mesh], were = away.map(o => o.visible), eyes = { sel: U.uSel.value.clone() }, dark = haze.near, deep = haze.far;
   const hide = () => { for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = wider.has(key(h.q, h.r)) ? 0 : 255; fogTex.needsUpdate = true; };
-  posing = true; if (idle) { tell.hidden = false; tell.textContent = 'Updating the Atlas scene'; }
+  posing = true; for (const i of rising.keys()) fogData[i] = 255; rising.clear(); if (idle) { tell.hidden = false; tell.textContent = 'Updating the Atlas scene'; }
   try {
     for (const k of squares) {
       const [i, j] = unkey(k), [x, z] = F.from((i + .5) * side, (j + .5) * side); lens.position.set(x, high, z); lens.lookAt(x, 0, z); lens.updateMatrixWorld(); top.position.set(x, 1500, z); top.lookAt(x, 0, z); top.updateMatrixWorld();
@@ -913,17 +955,17 @@ async function picture() {
 }
 // Somebody else moves the party: no time goes by, and Undo takes it back.
 function go(q: number, r: number) {
-  if (moving || busy) return 'The party is on its way.'; if (!exists(q, r)) return 'Nobody has charted that land yet.';
+  if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h)); arrived(); } // it does not wait for its ring
+  if (!exists(q, r)) return 'Nobody has charted that land yet.';
   if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r }); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
-if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('full').before(b); }
+if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'btn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : wet(q, r) ? 'Open water' : 'Wild lands');
 const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
-let shown = true; // a tab behind another has no size, and nothing is drawn for it
 const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); banded = ''; title(town ? town.name : realm); omen(); measure(); };
-const watch = new ResizeObserver(size); watch.observe(root); end.addEventListener('abort', () => { watch.disconnect(); above?.free(); meter.free(); renderer.dispose(); renderer.forceContextLoss(); }); size(); layer(); settle(); drawInfo(); if (bridge?.near) fly(pawn.position.x, pawn.position.z, 900); else wide(); Object.assign(cam, cam.goal); // the map opens at rest, seen whole, or near the party when it takes over from a flat one
+const watch = new ResizeObserver(size); watch.observe(root); end.addEventListener('abort', () => { watch.disconnect(); above?.free(); meter.free(); renderer.dispose(); renderer.forceContextLoss(); }); size(); layer(); settle(); drawInfo(); if (bridge?.near) fly(pawn.position.x, pawn.position.z, 900); else from(pawn.position.x, pawn.position.z, farOff(1)); Object.assign(cam, cam.goal); // the map opens at rest over the party, and nearer to it when it takes over from a flat one
 for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = hidden(h.q, h.r) ? 255 : 0; fogTex.needsUpdate = true;
 let last = performance.now(), beat = 0;
 const bare = (what: THREE.Scene) => meter.part(renderer.shadowMap.needsUpdate ? 'Land, sun shade' : 'Land', () => renderer.render(what, camera));
@@ -932,7 +974,7 @@ const gauge = () => { const yes = root.classList.contains('perf'); $('perf').hid
 view.addEventListener('keydown', e => { if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'p') { root.classList.toggle('perf'); gauge(); e.preventDefault(); } });
 function frame(now: number) {
   if (gone()) return; if (!shown || posing) { last = now; onFrame(frame); return; }
-  if (S.auto && open && !busy && quality.feed(now - last)) { sharpness(); behind = true; } // before anything is drawn, for this empties the canvas
+  if (extra('auto') && open && !busy && quality.feed(now - last)) { sharpness(); behind = true; } // before anything is drawn, for this empties the canvas
   meter.begin(); const dt = Math.min(.05, (now - last) / 1000); last = now; const g = cam.goal, e = calm ? 1 : 1 - Math.exp(-dt * 7);
   if (held.size) { const v = g.d * dt * .7, on = (...k: string[]) => k.some(x => held.has(x)) ? 1 : 0, fx = on('arrowright', 'd') - on('arrowleft', 'a'), fz = on('arrowdown', 's') - on('arrowup', 'w'), c = Math.cos(g.yaw), s = Math.sin(g.yaw); g.x += (fx * c + fz * s) * v; g.z += (fz * c - fx * s) * v; g.yaw += (on('q') - on('e')) * dt * 1.6; g.d *= 1 + (on('-') - on('+', '=')) * dt * 1.5; g.tilt += (on('r') - on('f')) * dt; hold(); }
   for (const k of ['x', 'z', 'd', 'yaw', 'tilt'] as const) cam[k] += (g[k] - cam[k]) * e;
@@ -941,17 +983,20 @@ function frame(now: number) {
   camera.position.y = Math.max(camera.position.y, standY(camera.position.x, camera.position.z) + 14); camera.lookAt(cam.x, cy, cam.z); camera.near = Math.max(2, cam.d * .04); camera.far = cam.d * 2 + 14000; camera.updateProjectionMatrix(); haze.near = 2600 + cam.d * 1.5; haze.far = 6200 + cam.d * 2.2; camera.updateMatrixWorld();
   if (!calm) U.uTime.value = now / 1000 % 3600;
   if (stir) { stir = false; turning.clear(); for (const h of HEXES.values()) { const i = slot(h.q, h.r), w = hidden(h.q, h.r) ? 255 : 0; if (fogData[i] !== w) turning.set(i, w); } }
-  if (turning.size) { let some = false; for (const [i, w] of turning) { if (!calm && waits.get(i) > now) continue; const v = fogData[i]; some = true; fogData[i] = calm ? w : w > v ? Math.min(w, v + Math.ceil(dt * 420)) : Math.max(w, v - Math.ceil(dt * 420)); if (fogData[i] === w) { turning.delete(i); waits.delete(i); } } if (some) fogTex.needsUpdate = dim = true; }
+  if (turning.size) { let some = false; for (const [i, w] of turning) { const v = fogData[i]; some = true; fogData[i] = calm ? w : w > v ? Math.min(w, v + Math.ceil(dt * 420)) : Math.max(w, v - Math.ceil(dt * 420)); if (fogData[i] === w) turning.delete(i); } if (some) fogTex.needsUpdate = dim = true; }
+  if (rising.size) { for (const [i, t] of rising) { const v = clamp((now - t) / RISE) * 255; fogData[i] = Math.max(1, v); if (v >= 255) rising.delete(i); } fogTex.needsUpdate = dim = true; }
+  else if (!complete && open && !spreading && (!jobs.length || charting.stuck)) { complete = now; layer(); boxes(); }
+  if (above && gathering < 1) { gathering = calm ? 1 : clamp((now - complete) / GATHER); above.fronts = gathered(); }
   if (behind || ++beat % 5 === 0) tend(now); if (dim && now - shaded > 140) { dim = false; shaded = now; renderer.shadowMap.needsUpdate = true; } // shadows follow what changes, but not every frame
   table.position.x = cam.x; table.position.z = cam.z; shade();
   if (hover && !ptr.size) { U.uHover.value.fromArray(hexUnder(hover[0], hover[1]) || [-999, -999]); } else U.uHover.value.set(-999, -999);
   const big = clamp(cam.d / 620, 1, 7); pawn.scale.setScalar(big); for (const b of bands.children) { b.scale.setScalar(big); (b.userData as Tagged).label.p.y = b.position.y + 36 * big; } routeM.material.color.set(0xfffaf0);
   $('needle').style.transform = `rotate(${cam.yaw - NORTH}rad)`;
-  hearths.uniforms.uTime.value = U.uTime.value; hearths.uniforms.uShow.value = S.weather ? 1 - HEX.step(2200, 3600, cam.d) : 0;
+  hearths.uniforms.uTime.value = U.uTime.value; hearths.uniforms.uShow.value = extra('weather') ? 1 - HEX.step(2200, 3600, cam.d) : 0;
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
-  S.soft || above ? shadows.render(scene, camera, S.soft ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
+  extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); drawLabels(); meter.end(told); onFrame(frame);
 }
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { above.fronts = fronts = list; mark(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; if (above) above.fronts = list; mark(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
 // The other parties take their places: again whenever one of them moves, and whenever more land is there to stand on.
 // The markers of the GM's notes, those the players do not see paler than the rest.
 function setMarks() {
@@ -973,14 +1018,12 @@ function muster() {
   dim = true;
 }
 if (desk) { Object.assign(desk, { map: live, picked: () => town ? null : sel, look: ([q, r]: Spot) => { if (town) leave(); const [x, z] = spot(q, r); shut(); fly(x, z, 480); sel = [q, r]; drawInfo(); }, onchange: () => { muster(); if (sel && !moving) drawInfo(); } }); } muster();
-measure(); onFrame(frame); say('Ready', 1); for (const m of DRAWN) ask(seat(m).join());
-// A generated world fills in from the party outward, all of it. A phone, which has less room, is given what lies around the party.
-if (planned) { const o = START.join(), far = (m: { at: Spot }) => Math.hypot(m.at[0] - START[0], m.at[1] - START[1]); if (!S.sheets.includes(o)) S.sheets.unshift(o); for (const m of (ATLAS as { at: Spot }[]).slice().sort((a, b) => far(a) - far(b))) if (!SMALL || far(m) < 1.5) ask(m.at.join()); }
+measure(); onFrame(frame); say('Ready', 1);
 onFrame(() => onFrame(() => { Object.assign($('load').style, { opacity: 0, pointerEvents: 'none' }); window.setTimeout(() => $('load').remove(), 750); }));
 if (!open) {
-  const note = $('note'); note.hidden = false; const tell = (f: number) => { fill(note, `Unrolling the map<i style="width:${Math.round(f * 100)}%"></i>`); }; tell(first.hexes.length / first.total);
-  try { await unroll(f => { tell(f); gather(); label(); listPlaces(); }); }
-  catch (e) { console.error(e); note.textContent = 'The rest of the map could not be drawn. Reload the page to try again.'; return; }
-  open = true; note.hidden = true; if (!moving && sel) drawInfo();
+  progress();
+  try { await unroll(() => progress()); }
+  catch (e) { console.error(e); $('note').textContent = 'The rest of the map could not be drawn. Reload the page to try again.'; return; }
+  open = true; $('note').hidden = true; spread(); if (!moving && sel) drawInfo();
 } charting.run(); if (!gone()) cross();
 }
