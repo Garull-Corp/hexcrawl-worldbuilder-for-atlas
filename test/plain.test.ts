@@ -30,5 +30,5 @@ it('closes the 3D map on screen when the GM chooses 2D only, and offers it again
 });
 it('goes by the world of the scene in front, not by the one there was before', () => { expect(scene(['6'], true, 6).scenes.bare(false)).toBe(true); expect(scene(['5'], true, 6).scenes.bare(false)).toBe(false); });
 it('says what each way is, and what it needs', () => {
-  expect(wayTold(true, true)).toContain('travel takes no time in 2D yet'); expect(wayTold(false, true)).toContain('opens as an Atlas scene in 2D'); expect(wayTold(false, false)).toContain('2D needs Atlas VTT'); for (const able of [true, false]) expect(wayTold(true, able)).toContain('no 3D map');
+  expect(wayTold(true, true)).toContain('journeys move the clock'); expect(wayTold(false, true)).toContain('opens as an Atlas scene in 2D'); expect(wayTold(false, false)).toContain('2D needs Atlas VTT'); for (const able of [true, false]) expect(wayTold(true, able)).toContain('no 3D map');
 });

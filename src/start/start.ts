@@ -42,7 +42,7 @@ const SIZES: [Choice, string, string][] = [['shard', 'Shard', 'grows as you play
 const WAYS = [['both', '2D and 3D'], ['plain', '2D only']];
 /** What a way to play comes to. able: Atlas is there, and with it a map in 2D. */
 export const wayTold = (plain: boolean, able: boolean) => !able && !plain ? 'Without Atlas VTT the world opens in 3D, in a tab. 2D needs Atlas VTT 0.25 or newer, turned on.'
-  : plain ? 'An Atlas scene, and no 3D map is ever loaded. Rests and waits move the clock, but travel takes no time in 2D yet. Hex cards, routes and the party window are only in 3D. You can change this in the settings.' : 'It opens as an Atlas scene in 2D, and “3D” lays a 3D map over it for you. That takes a computer with good graphics. You can change this in the settings.';
+  : plain ? 'An Atlas scene, and no 3D map is ever loaded. Rests, waits and journeys move the clock there too. Hex cards and the party window are only in 3D. You can change this in the settings.' : 'It opens as an Atlas scene in 2D, and “3D” lays a 3D map over it for you. That takes a computer with good graphics. You can change this in the settings.';
 
 /** Where the worlds are kept: in this browser, or with the plugin. */
 export interface Shelf { list(): Kept[]; keep(id: string, chart: Chart): boolean; forget(id: string): void }
