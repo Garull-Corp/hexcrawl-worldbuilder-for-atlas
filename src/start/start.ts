@@ -39,6 +39,11 @@ const TOPS: [Tops, string, string][] = [['pointy', 'Pointy top', '12 2.500 20.20
 /** Each with how many hexes it is across and down. */
 const SIZES: [Choice, string, string][] = [['shard', 'Shard', 'grows as you play'], ...([['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] as [Size, string][]).map(([v, text]): [Size, string, string] => { const n = Math.sqrt(shareOf(latticeOf({ size: v }))) * 4; return [v, text, `${n * COLS} by ${n * ROWS}`]; })];
 
+const WAYS = [['both', '2D and 3D'], ['plain', '2D only']];
+/** What a way to play comes to. able: Atlas is there, and with it a map in 2D. */
+export const wayTold = (plain: boolean, able: boolean) => !able && !plain ? 'Without Atlas VTT the world opens in 3D, in a tab. 2D needs Atlas VTT 0.25 or newer, turned on.'
+  : plain ? 'An Atlas scene, and no 3D map is ever loaded. Rests and waits move the clock, but travel takes no time in 2D yet. Hex cards, routes and the party window are only in 3D. You can change this in the settings.' : 'It opens as an Atlas scene in 2D, and “3D” lays a 3D map over it for you. That takes a computer with good graphics. You can change this in the settings.';
+
 /** Where the worlds are kept: in this browser, or with the plugin. */
 export interface Shelf { list(): Kept[]; keep(id: string, chart: Chart): boolean; forget(id: string): void }
 export interface Start {
@@ -46,20 +51,22 @@ export interface Start {
   /** Where a world opens; or open, where a page has no address of its own. */
   address?: (world: string) => string; open?: (id: string) => void;
   /** A new world is agreed on; id is null if it could not be kept. The popup waits until this is done. */
-  ready: (chart: Chart, id: string | null) => void | Promise<void>; missing?: boolean;
+  ready: (chart: Chart, id: string | null, plain: boolean) => void | Promise<void>; missing?: boolean;
+  /** Where a world can be played in 2D only (plain, above), whether there is what it takes: Atlas VTT. Without this the page does not ask. */
+  flat?: () => boolean;
   /** Another way to a world, below the button. */
   also?: { text: string; press: () => void };
   /** The finished land that is kept on this device, where this is the page to see it. */
   lands?: { list(): Promise<Trip[]>; drop(id?: string): Promise<void>; keep(id: string): Promise<void> };
 }
-export function startPage(element: HTMLElement, { shelf, licence, address = () => '#', open, ready, missing, also, lands }: Start) {
+export function startPage(element: HTMLElement, { shelf, licence, address = () => '#', open, ready, missing, flat, also, lands }: Start) {
   const root = createDiv(), $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s); root.className = 'start';
   fill(root, `<canvas role="img" aria-hidden="true"></canvas><div class="home"><main><p class="lost" role="status"${missing ? '' : ' hidden'}>That world is not in this browser.</p><button class="make" type="button">Generate world</button><ul class="kept" aria-label="Your worlds"></ul><button class="other also" type="button" hidden></button><section class="lands" aria-labelledby="start-lands" hidden><h2 id="start-lands">Land kept on this device</h2><p>It makes a map open much faster. Without it the map is made again, and the world and its journey stay as they are.</p><ul></ul><button class="all" type="button">Remove all</button></section></main>
     <footer>Worlds are made with <a href="https://azgaar.github.io/Fantasy-Map-Generator/" target="_blank" rel="noopener">Azgaar's Fantasy Map Generator</a> (<a href="${licence}" target="_blank">licence</a>). The hexes follow <a href="https://watabou.itch.io/perilous-shores" target="_blank" rel="noopener">Perilous Shores</a> by Watabou, whose generators also draw the towns and dungeons.</footer></div>
     <div class="making" hidden><p role="status"></p><div class="bar"><i></i></div><button class="other" type="button">Cancel</button></div>
-    <section class="popup" role="dialog" aria-labelledby="start-asks" aria-describedby="start-tells" hidden><ol class="steps" aria-label="Steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><h1 id="start-asks" tabindex="-1"></h1><p id="start-tells"></p><fieldset class="tops sizes" hidden><legend>Size</legend>${SIZES.map(([v, text, hexes]) => `<label><input type="radio" name="size" value="${v}"><span>${text}<small>${hexes}</small></span></label>`).join('')}<small class="about">In hexes. A shard is one piece of a large world, and you add the others one by one, in the direction you choose. Another size is another world.</small></fieldset><fieldset class="tops kinds" hidden><legend>Hexes</legend>${TOPS.map(([v, text, points]) => `<label><input type="radio" name="tops" value="${v}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="${points}"/></svg>${text}</label>`).join('')}<small>A world keeps the kind it is made with.</small></fieldset><div class="does"></div></section>`);
+    <section class="popup" role="dialog" aria-labelledby="start-asks" aria-describedby="start-tells" hidden><ol class="steps" aria-label="Steps">${STEPS.map(s => `<li>${s}</li>`).join('')}</ol><h1 id="start-asks" tabindex="-1"></h1><p id="start-tells"></p><fieldset class="tops sizes" hidden><legend>Size</legend>${SIZES.map(([v, text, hexes]) => `<label><input type="radio" name="size" value="${v}"><span>${text}<small>${hexes}</small></span></label>`).join('')}<small class="about">In hexes. A shard is one piece of a large world, and you add the others one by one, in the direction you choose. Another size is another world.</small></fieldset><fieldset class="tops kinds" hidden><legend>Hexes</legend>${TOPS.map(([v, text, points]) => `<label><input type="radio" name="tops" value="${v}"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="${points}"/></svg>${text}</label>`).join('')}<small>A world keeps the kind it is made with.</small></fieldset><fieldset class="tops ways" hidden><legend>Play in</legend>${WAYS.map(([v, text]) => `<label><input type="radio" name="ways" value="${v}" aria-describedby="start-way">${text}</label>`).join('')}<small id="start-way" aria-live="polite"></small></fieldset><div class="does"></div></section>`);
   element.replaceChildren(root);
-  const canvas = $<HTMLCanvasElement>('canvas'), stage = stageOn(canvas, place), seen: Made[] = [], kinds = [...root.querySelectorAll<HTMLInputElement>('.kinds input')], sizes = [...root.querySelectorAll<HTMLInputElement>('.sizes input')], middle = () => [root.clientWidth / 2, root.clientHeight / 2]; let at = -1, tops: Tops = 'pointy', large: Choice = 'large'; stage.to(PAPER, [0, 0], 0);
+  const canvas = $<HTMLCanvasElement>('canvas'), stage = stageOn(canvas, place), seen: Made[] = [], kinds = [...root.querySelectorAll<HTMLInputElement>('.kinds input')], ways = [...root.querySelectorAll<HTMLInputElement>('.ways input')], sizes = [...root.querySelectorAll<HTMLInputElement>('.sizes input')], middle = () => [root.clientWidth / 2, root.clientHeight / 2]; let at = -1, tops: Tops = 'pointy', large: Choice = 'large', plain = false; stage.to(PAPER, [0, 0], 0);
   let now = new AbortController(); const turn = () => { now.abort(); return (now = new AbortController()).signal; }; // whatever the page was busy with stops when it turns to something else
   const only = (part?: string) => { for (const s of ['.home', '.making', '.popup']) $(s).hidden = s !== part; }, see = (label: string) => { canvas.ariaHidden = label ? 'false' : 'true'; canvas.setAttribute('aria-label', label); };
 
@@ -76,9 +83,10 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   };
   const home = async (trouble = '') => { const signal = turn(); seen.length = 0; at = -1; see(''); only(); await stage.to(PAPER, middle(), .7); if (signal.aborted) return; $('.lost').hidden = !trouble; $('.lost').textContent = trouble; only('.home'); $('.make').focus(); };
   const busy = (text: string, share: number) => { $('.making p').textContent = text; $('.bar i').style.width = Math.max(2, share * 100) + '%'; };
+  const way = () => { const able = flat?.() ?? false; for (const k of ways) { k.checked = (k.value === 'plain') === plain; k.disabled = k.value === 'plain' && !able && !plain; } $('#start-way').textContent = wayTold(plain, able); };
   /** The popup: what it asks, what it tells, and what can be answered. The first answer is the way on. */
   const ask = (step: number, asks: string, tells: string, answers: [string, () => void][], choice?: 'size' | 'tops') => {
-    $('.sizes').hidden = choice !== 'size'; $('.kinds').hidden = choice !== 'tops'; for (const k of sizes) k.checked = k.value === large; for (const k of kinds) { k.checked = k.value === tops; k.disabled = false; }
+    $('.sizes').hidden = choice !== 'size'; $('.kinds').hidden = choice !== 'tops'; $('.ways').hidden = choice !== 'tops' || !flat; way(); for (const k of sizes) k.checked = k.value === large; for (const k of kinds) { k.checked = k.value === tops; k.disabled = false; }
     root.querySelectorAll('.steps li').forEach((li, i) => { li.classList.toggle('done', i < step); if (i === step) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
     $('h1').textContent = asks; $('#start-tells').textContent = tells;
     $('.does').replaceChildren(...answers.map(([text, run], i) => { const b = createEl('button'); b.type = 'button'; b.className = i ? 'other' : 'make'; b.textContent = text; b.onclick = run; return b; })); only('.popup'); $('h1').focus({ preventScroll: true });
@@ -117,11 +125,13 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   for (const k of sizes) k.onchange = () => { large = k.value as Choice; void propose(); };
   for (const k of kinds) k.onchange = () => { tops = k.value as Tops; $('#start-tells').textContent = lies(seen[at].name); void cover(turn(), 1.2); };
 
+  for (const k of ways) k.onchange = () => { plain = k.value === 'plain'; way(); };
+
   // Step 3: the journey.
   const begin = () => {
     const { name, charts } = seen[at], chart = charts[tops], id = seen[at].id + endingOf(chart), signal = now.signal, go = async (id: string | null) => {
-      const all = [...root.querySelectorAll<HTMLButtonElement>('.does button')]; for (const b of [...all, ...kinds]) b.disabled = true; all[0].textContent = 'Setting out…';
-      try { await ready(chart, id); } catch (e) { console.error(e); if (!signal.aborted) ask(1, 'Try again?', `The journey could not begin. ${e instanceof Error ? e.message : e}`, [['Try again', () => go(id)], ['Back to the hexes', lay], ['Back to the world', () => agree()]]); }
+      const all = [...root.querySelectorAll<HTMLButtonElement>('.does button')]; for (const b of [...all, ...kinds, ...ways]) b.disabled = true; all[0].textContent = 'Setting out…';
+      try { await ready(chart, id, plain); } catch (e) { console.error(e); if (!signal.aborted) ask(1, 'Try again?', `The journey could not begin. ${e instanceof Error ? e.message : e}`, [['Try again', () => go(id)], ['Back to the hexes', lay], ['Back to the world', () => agree()]]); }
     };
     if (shelf.keep(id, chart)) { void go(id); return; }
     ask(1, 'Set out anyway?', `${name} does not fit in this browser's storage. It is lost when you leave the page.`, [['Begin anyway', () => go(null)], ['Back to the world', () => agree()]]);

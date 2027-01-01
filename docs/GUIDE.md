@@ -7,7 +7,7 @@ Everything the plugin does, in detail. To begin, the [README](../README.md) is e
 "Generate a world" builds a continent from nothing but a random number, in [one of three sizes](#the-size-of-a-world). It goes in steps, and each waits to be agreed on:
 
 1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The size is chosen here too, or a [shard](#a-world-that-grows-by-shards) to begin with. The last six can be gone back to.
-2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops). From here you can still go back to the world.
+2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops), and you choose whether to play it in 2D and 3D or in [2D only](#2d-only). From here you can still go back to the world.
 3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
 
 It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator/) inside the plugin; nothing is sent anywhere. Past the edge of the continent one more ring of sheets grows, which closes the land off with sea. A world that was made stays as it is, whatever a later version of the plugin would make.
@@ -89,6 +89,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 
 - The [game system](#game-systems), which fills in all the rules.
 - The world: a generated one, or the one of your own maps. Each has journeys of its own. "Generate a world", also a command, opens the page for a new one, where those there are can be deleted too.
+- Whether the generated world that is open is played in 2D and 3D or in [2D only](#2d-only).
 - The name of the world. Left empty, it is the name of the first map.
 - Miles and feet, or kilometres and metres. That changes only what is shown: distances are kept in miles, so no journey and no travel time changes. It is no part of the game system.
 - The size of a hex. An Atlas scene keeps the size it was made with.
@@ -152,7 +153,25 @@ Atlas VTT and Atlas Online show flat maps only, so a generated world is one firs
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
 - The picture of a large world is a JPEG of 8850 by 9036 pixels, about 13 MB. That of a medium one has about 7 MB, and of a small one 3 or 4. A smaller copy lies beside it in Atlas's library. The picture is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
-- Without Atlas, a generated world opens in 3D in a tab.
+- Without Atlas, a generated world opens in 3D in a tab, unless it is [2D only](#2d-only).
+
+#### 2D only
+
+For those who do not like the 3D look, or whose computer is too weak for it. "Play in" stands in step 2 of making a world, and in the settings for the world that is open. "2D and 3D" is chosen at first, and worlds made before there was a choice have both.
+
+- A world in 2D only is its Atlas scene and nothing else. "2D" and "3D" are gone from the top, so is the command that switches between them, and no 3D map is ever started, not even in the background. The clock, rests, weather, fog, encounters, tokens and players online work as they always do in 2D.
+- You can change your mind at any time. The land, the journey, the parties and the notes stay as they are.
+- It needs Atlas VTT 0.25 or newer, turned on. Without it "2D only" cannot be chosen, and a world that has it already shows a page that says so in place of the map.
+- Maps of your own always have their 3D map, because their scenes are drawn from it.
+
+These are only in 3D for now, and a world in 2D only does without them:
+
+- **Travel by the clock**: the route to a hex and how long it takes, pace and means of travel, and "Go on" after an encounter stopped a journey. A token that is moved takes no time.
+- **The card of a hex**: its terrain and rules, how far it is, and the links to Watabou's towns and dungeons.
+- **Notes on hexes**: reading them on the map, and linking them or choosing a marker there. You can still write [the properties](#notes-on-hexes) into a note yourself, and its marker shows in 2D once it is set to be shown to players.
+- **The window for parties**, where they are made, changed and switched. [Their notes](#parties-as-notes) and their tokens work, and opening the scene of another party goes over to it.
+- **Villages, towns and cities in 3D.**
+- The switch that turns the weather off or on, and "New wild lands".
 
 #### How the 3D map fills in
 

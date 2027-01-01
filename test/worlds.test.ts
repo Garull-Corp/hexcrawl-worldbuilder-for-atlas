@@ -118,3 +118,11 @@ it('the same land with the other hexes is another world, whose numbers are its o
   plugin.notes.journey().write(walked(3, -20)); await pass(); expect(notes.Gulls.hex).toBe(FLATTOP.num(3, -20)); expect(notes.Gulls.hex).toBe('-0703'); await v.begin(); expect(v.plugin.world.chart.tops).toBe('flat'); expect(v.plugin.notes.journey().read().state).toEqual(walked(3, -20));
   v.plugin.choose('5'); await pass(); expect(notes.Gulls.hex).toBe('0209'); v.plugin.shelf.forget('5-flat'); expect(Object.keys(v.plugin.kept.charts)).toEqual(['5']);
 });
+it('a world is in 2D only when the GM says so, and keeps its journey either way', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)), 6: JSON.stringify(chart('Cuthia', 6)) }, journeys: { 5: walked(1, 1) } }), page = { createEl: () => ({}), remove() {} }, el = { createDiv: () => page }; expect(v.plugin.plain).toBe(false); // saved before there was a choice
+  v.plugin.plain = true; await pass(); expect(v.disk.plain).toEqual(['5']); expect(v.disk.journeys[5]).toEqual(walked(1, 1)); expect(v.disk.charts[5]).toBe(JSON.stringify(chart('Sagria', 5)));
+  await v.begin(); expect(v.plugin.plain).toBe(true); screen.options = null; v.plugin.mount(el, v.plugin.atlas.bridge('tab')).dispose(); expect(screen.options).toBeNull(); // no 3D map, also without Atlas
+  v.plugin.choose('6'); expect(v.plugin.plain).toBe(false); v.plugin.choose('drawn'); v.plugin.plain = true; expect(v.plugin.plain).toBe(false); v.plugin.choose('5'); expect(v.plugin.plain).toBe(true);
+  v.plugin.plain = false; v.open(); expect(screen.options).not.toBeNull(); v.plugin.plain = true; v.plugin.shelf.forget('5'); await pass(); expect(v.disk.plain).toEqual([]);
+});
+it('nonsense for the worlds in 2D only is as if nothing was saved', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { plain: 'all' }); expect(plugin.kept.plain).toEqual([]); });
