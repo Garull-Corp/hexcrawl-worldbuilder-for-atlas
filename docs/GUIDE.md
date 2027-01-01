@@ -83,6 +83,23 @@ Watabou's generators draw every village, town and city. "Open town map" on the c
 - A copy of the vault has them too. Obsidian Sync takes only a plugin's own files along, and not these: add them again on the other device.
 - Watabou allows use of the maps as you like. Credit is welcome, and selling the maps themselves is not.
 
+## Dungeons
+
+Every dungeon on the map can be opened in two ways, and you choose for each one:
+
+- **Make Atlas dungeon** opens Atlas VTT's own dungeon generator with the name filled in. You choose the kind of place, its floors and its look there. "Create scene" makes it an Atlas scene with walls, doors and lights, and opens it. From then on the button says "Open Atlas dungeon".
+- **Open Watabou's map** shows Watabou's One Page Dungeon in your browser.
+
+In 3D both are on the card of the hex. In 2D, press the pin in [the bar at the bottom left](#time-in-2d) and then the name of the dungeon: its card opens on the left. Only the GM has them, and only for a dungeon the party has explored or you have revealed.
+
+- The two are different dungeons of the same name, with other rooms. Choosing one does not take the other away.
+- Each dungeon has one Atlas scene in each world. It opens again with all you have changed in it, also after you rename or move it. If you delete the scene, you can make a new one.
+- Close the generator without "Create scene" and nothing is kept.
+- From 3D the map goes over to 2D while the generator is open, and comes back if you close it.
+- Atlas takes a while to draw a dungeon. A cave with three floors took about 25 seconds.
+- Deleting a world leaves the scenes of its dungeons in Atlas.
+- It needs Atlas VTT 0.25 or newer, turned on. Without it, and on the web page, there is only Watabou's map.
+
 ## Settings
 
 Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts again with the new ones when the settings are closed.
@@ -168,7 +185,7 @@ For those who do not like the 3D look, or whose computer is too weak for it. "Pl
 These are only in 3D for now, and a world in 2D only does without them:
 
 - **The route to a hex**, drawn on the map before the party sets out. In 2D the token is moved first, and [its journey counted](#travel-in-2d) after that.
-- **The card of a hex**: its terrain and rules, how far it is, and the links to Watabou's towns and dungeons.
+- **The card of a hex**: its terrain and rules, how far it is, and the links to Watabou's towns. [Dungeons](#dungeons) have a card of their own in 2D.
 - **Notes on hexes**: reading them on the map, and linking them or choosing a marker there. You can still write [the properties](#notes-on-hexes) into a note yourself, and its marker shows in 2D once it is set to be shown to players.
 - **The window for parties**, where they are made, changed and switched. [Their notes](#parties-as-notes) and their tokens work, and opening the scene of another party goes over to it.
 - **Villages, towns and cities in 3D.**
@@ -209,7 +226,7 @@ At the top left the GM has the same sky dial as in 3D: the day, the sun or the m
 - The tent opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
 - A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
 - Moving the token takes no time and costs no stamina, unless you [have it counted](#travel-in-2d).
-- The pin lists the cities, towns, villages, dungeons and regions the party has explored. A press on one moves the view there, and the party stays where it is.
+- The pin lists the cities, towns, villages, dungeons and regions the party has explored. A press on one moves the view there, and the party stays where it is. For a [dungeon](#dungeons) it also opens a card with its maps.
 - The arrow is Undo. It takes back the last rest, wait, journey or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
 - With free travel there is no stamina and nothing is met, but time can still pass.
 - Scenes of maps of your own have neither the dial nor this bar. Time passes there in 3D.
