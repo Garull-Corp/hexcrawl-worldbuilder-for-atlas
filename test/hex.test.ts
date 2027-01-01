@@ -1,6 +1,7 @@
 // The sums over hexes, for both ways they can stand. What Atlas and Perilous Shores do with theirs is written out here in their own terms, so that the two cannot drift apart.
 import { describe, expect, it } from 'vitest';
 import { COLS, FLATTOP, FRAME, HW, POINTY, ROWS, key, latticeOf, sheetOf } from '../src/generator/hex';
+import { SCALE, WIDE, flatOf } from '../src/map/bridge';
 import type { Spot } from '../src/generator/types';
 
 const some: Spot[] = []; for (let q = -25; q < 25; q += 3) for (let r = -60; r < 30; r++) some.push([q, r]);
@@ -36,4 +37,14 @@ it('lie in rows where their tops are pointy, each odd one half a hex further eas
 it('lie in columns where their tops are flat, each odd one half a hex further south', () => {
   const at = (a: number, b: number) => FLATTOP.toMap(...FLATTOP.hexCentre(...FLATTOP.hexOf(String(a).padStart(2, '0') + String(b).padStart(2, '0'))));
   for (let a = 0; a < ROWS; a++) for (let b = 0; b < COLS; b++) { const [x, y] = at(a, b); expect(x).toBeCloseTo(75 * (a - FLATTOP.first[1] * ROWS) - 937.5, 6); expect(y).toBeCloseTo(HW * (b + .5 * (a & 1)) - 930.977, 6); }
+});
+describe.each([POINTY, FLATTOP])('the picture of hexes with $tops tops', L => {
+  const F = flatOf(L), all = [...Array(4 * COLS * 4 * ROWS).keys()].map(i => [FRAME.x0 * COLS + i % (4 * COLS), FRAME.y0 * ROWS + Math.floor(i / (4 * COLS))]), at = all.map(([q, r]) => F.to(...L.hexCentre(q, r))), long = 50 * SCALE, [w, h] = L.flat ? [long, WIDE / 2] : [WIDE / 2, long];
+  it('has its first hex flush in the corner, as the grid of Atlas has, and holds every other', () => {
+    for (const i of [0, 1]) { const v = at.map(p => p[i]), edge = [w, h][i]; expect(Math.min(...v)).toBeCloseTo(edge, 6); expect([F.width, F.height][i] - Math.max(...v) - edge).toBeGreaterThanOrEqual(-1); expect([F.width, F.height][i] - Math.max(...v) - edge).toBeLessThan(2); }
+  });
+  it('has each hex where Atlas draws one', () => { // its grid: cells of this width, and every other column, or row, half a cell on
+    for (const [x, y] of at) { const [a, b] = L.flat ? [x, y] : [y, x], n = Math.round((a - long) / (1.5 * long)), m = (b - WIDE / 2 - (n & 1) * WIDE / 2) / WIDE; expect(a).toBeCloseTo(long + 1.5 * long * n, 6); expect(Math.abs(m - Math.round(m))).toBeLessThan(1e-6); }
+  });
+  it('is turned back to the same place', () => { for (const [x, z] of [[0, 0], [123, -456]]) F.from(...F.to(x, z)).forEach((v, i) => expect(v).toBeCloseTo([x, z][i], 6)); });
 });
