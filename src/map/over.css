@@ -30,9 +30,11 @@
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over #places .to{display:block}
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over #bar .menu{right:auto;bottom:calc(100% + 14px);width:max-content;min-width:210px;max-width:min(400px,calc(100cqw - 40px));height:auto;max-height:calc(100cqh - 110px - var(--head,0px) - var(--lift,0px))}
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over #bar #groups{width:300px}
+.hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over #bar #stores{width:330px}
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over #bar .asks{width:236px;padding:2px 10px 10px;white-space:normal}
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over.phone #bar .pick{position:static} /* so that every menu opens at the left edge of the bar, and has the width of a phone */
 .hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over.phone #bar .menu{max-width:calc(100cqw - 16px)}
+.hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over.phone #bar .pick>.hexbtn .to,.hexcrawl-stage .hexcrawl-over.hexcrawl-over.hexcrawl-over.phone #bar.full #supply b{display:none} /* all of them fit beside the settings */
 .hexcrawl.hexcrawl-over .menu form{display:flex;align-items:center;gap:8px;padding:8px;border-top:1px solid var(--line)}
 .hexcrawl.hexcrawl-over .menu form .hexbtn{flex:1;width:auto;min-height:40px;border:2px solid var(--redink)}
 .hexcrawl.hexcrawl-over .menu input{width:62px;height:40px;padding:4px;border:2px solid var(--redink);border-radius:5px;background:#fff;color:inherit;text-align:center}

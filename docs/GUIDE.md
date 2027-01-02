@@ -192,7 +192,7 @@ The website draws the 2D map of a generated world itself too. "2D" and "3D" at t
 
 - **Look around.** Drag the map, and zoom with the wheel or two fingers. With the keyboard, the arrow keys or W, A, S and D move the map, and plus and minus zoom. The buttons at the bottom right zoom too, go to the party, and show the whole map.
 - **Move the party** by dragging its flag. That takes no time until you have [the journey counted](#travel-in-2d).
-- **The dial and the bar** work [as they do over an Atlas scene](#time-in-2d): rests, waits, places, Undo and, in a world of shards, "Add shard".
+- **The dial and the bar** work [as they do over an Atlas scene](#time-in-2d): rests, waits, food and water, places, Undo and, in a world of shards, "Add shard".
 - **Settings**, the last button at the bottom right, has the art style, the weather and the way back to your worlds. On a phone it opens the other buttons too.
 - **Fog and weather** look as they do in an Atlas scene, but no rain or snow moves over the map.
 - **Both maps share one journey**: place, hour, stamina and explored land stay when you switch. The steps that Undo could take back do not.
@@ -247,13 +247,13 @@ The first time the 3D map of a journey opens, it asks whether to keep the land o
 
 #### Time in 2D
 
-At the top left the GM has the same sky dial as in 3D: the day, the sun or the moon, the weather over the party, the name of the place, and the stamina left along the edge of the banner. Point at the dial for the exact hour and for what the weather does. At the bottom left is a bar with rests, places and Undo, and "Add shard" in [a world of shards](#a-world-that-grows-by-shards). Players see none of this, at the table or online.
+At the top left the GM has the same sky dial as in 3D: the day, the sun or the moon, the weather over the party, the name of the place, and the stamina left along the edge of the banner. Point at the dial for the exact hour and for what the weather does. At the bottom left is a bar with rests, [food and water](#food-and-water), places and Undo, and "Add shard" in [a world of shards](#a-world-that-grows-by-shards). Players see none of this, at the table or online.
 
 - The tent opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
 - A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
 - Moving the token takes no time and costs no stamina, unless you [have it counted](#travel-in-2d).
 - The pin lists the cities, towns, villages, dungeons and regions the party has explored. A press on one moves the view there, and the party stays where it is. For a [dungeon](#dungeons) it also opens a card with its maps.
-- The arrow is Undo. It takes back the last rest, wait, journey or move of the token, one after the other: the time, the stamina, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
+- The arrow is Undo. It takes back the last rest, wait, journey, change of the supplies or move of the token, one after the other: the time, the stamina, the supplies, the place, and the hexes explored with their fog. Going to 3D or back keeps the clock but forgets these steps. Atlas's own undo moves only the token.
 - With free travel there is no stamina and nothing is met, but time can still pass.
 - Scenes of maps of your own have neither the dial nor this bar. Time passes there in 3D.
 
@@ -440,7 +440,7 @@ Click a hex in 3D, and a small tag beside it says how far it is and when the par
 
 These are the 2024 rules. [The settings](#settings) can change them.
 
-- The tent in the travel bar opens the choice of a short or a long rest, the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
+- The tent in the travel bar opens the choice of a short or a long rest, the pouch the party's [food and water](#food-and-water), the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
 - The stamina bar, under the name on the sky dial, empties over 8 hours of travel, and a long rest fills it. A ship carries the party, so sailing costs none. For each [means of travel](#means-of-travel) you can set whether it tires the party.
 - 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again, even in a cart that does not tire the party, and so does rowing a boat that does. A GM who wants a watch kept all night has to count that as a rest too.
 - "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
@@ -455,6 +455,19 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - While time passes, a Skip button stands in place of Undo. It goes straight to the end of the wait, the rest or the whole journey, and so does the space bar. What happens is the same as when you watch: the party still explores every hex on its way, and still stops for a storm, an encounter or its saves. After the saves the journey is watched again, until you skip it once more.
 - A wait or a rest takes 10 seconds to watch at the most, however many hours it has.
 - A generated world has the clock, the rests, the waits and the journeys [in 2D too](#time-in-2d).
+
+## Food and water
+
+The pouch in the bar at the bottom, in 2D and in 3D, opens the party's supplies. Switch on "Track food and water" there, and the map counts what the party eats and drinks. It is off at first, and each party has its own.
+
+- **Rations.** One feeds one person for a day: by both D&D books that is 1 lb of food, or 1 gallon of water. A number can be changed with − and +, or typed. Type `+7` to add 7, for example after foraging or a stop in a town, and `-7` to take 7 away. The map rolls nothing: the card of a hex shows the DC for foraging, and the players roll.
+- **People to feed** begins as the number of members in [the party's note](#parties-as-notes), or 4 where there are none. Change it for guests and mounts, or when the party does. By the 2024 book a Large creature, such as a horse, needs as much as 4 people.
+- **Each midnight takes a day's worth**, whether the party travels, rests, waits or sails, and also by [Free](#free) at Slow. Where no time goes by, nothing is used up.
+- **The button tells how many days are left**, of whichever runs out first. It turns red at one day or less, and a message says so after the journey, rest or wait that brought the party there. Another comes when food or water has run out. On a phone in 2D, in [a world of shards](#a-world-that-grows-by-shards), there is only room for the color.
+- **Before a journey**, its card says from which day on there will not be enough. Nothing stops the party. What hunger and thirst do to the characters is up to you.
+- **Undo** takes the supplies back with the hour and the place. Your own changes are a step of Undo too, and several in a row are one.
+
+Switched off, the numbers are kept for the next time.
 
 ## Weather
 

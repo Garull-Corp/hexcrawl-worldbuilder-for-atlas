@@ -79,7 +79,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   function refresh() {
     if (gone()) return; const S = state(); party = spot(S.q, S.r);
     const now = S.fog === false ? '' : S.seen.join(' ') || ' '; if (now !== seen) { seen = now; veil = null; if (now) { veil = new Path2D(); veil.rect(0, 0, F.width, F.height); for (const ring of ringsOf(L, new Set(S.seen))) trace(veil, ring, true); } }
-    clock?.show(map, { grid: L, rules, encounters, shards, dungeons: bridge?.dungeons, art, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
+    clock?.show(map, { grid: L, rules, encounters, shards, dungeons: bridge?.dungeons, art, roster, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
     const { omen, drawn } = sky.now(S, (q, r) => still.water(q, r)); drawings = drawn().filter(d => !player || !d.hidden || S.fog === false).map(d => { const path = new Path2D(); trace(path, d.points, !!d.fill); for (const hole of d.holes ?? []) trace(path, hole, true); return { d, path }; }); clock?.omen(omen); stir();
   }
   let telling = 0; const tell = (text: string) => { const note = $('#note'); note.textContent = text; note.hidden = false; win.clearTimeout(telling); telling = win.setTimeout(() => { note.hidden = true; }, 5000); };

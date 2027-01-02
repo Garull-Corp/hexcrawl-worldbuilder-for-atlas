@@ -11,6 +11,7 @@ import type { State } from '../party/journey';
 import { savesLine } from '../party/log';
 import type { Recorder } from '../party/log';
 import type { Tally } from '../party/sheets';
+import { consume, lacking } from '../party/supplies';
 import { camped, clock, owed, sailed, saveDC, spell, walk, worn } from './clock';
 import type { Walk } from './clock';
 import { esc } from './markup';
@@ -100,7 +101,8 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
   function tripOf(route: Spot[]): Trip {
     const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hours = legs.reduce((a, b) => a + b), wait = hours - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, rules), dawn = () => clock(walk(S, legs, true, rules).t).day, day = clock(S.t + hours).day;
     const far = tiring() && (rules.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, rules), rules) : on.pushed > S.pushed);
-    return { hexes: legs.length, hours, far, soon: rules.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on day ${day}`, more: `${rules.free ? ' No time goes by.' : far ? `${rules.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(rules.check))} up to ${esc(rules.target)} ${saveDC({ pushed: on.pushed - 1 }, rules)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}` };
+    const short = rules.free ? '' : lacking(S.supplies, S.t, far ? walk(S, legs, true, rules).t : S.t + hours);
+    return { hexes: legs.length, hours, far, soon: `${rules.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on day ${day}`}${short && '<br>Supplies will not last'}`, more: `${rules.free ? ' No time goes by.' : far ? `${rules.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(rules.check))} up to ${esc(rules.target)} ${saveDC({ pushed: on.pushed - 1 }, rules)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}${short && `<br>${short}`}` };
   }
 
   /** Takes the party along a way. rests: it makes camp whenever it is worn out. Nothing comes back when the map was closed meanwhile. */
@@ -123,7 +125,7 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
       const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
       const h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), set = S.t, st = tiring() ? walk(S, [h], false, rules) : sailed(S, h, means().where === 'water' && S.crew !== false, rules); // what spares the party on land or in the air is no rest either: it counts as a crew at work
       const by = means(); await guide.leg?.(i, st, h);
-      delay += h - fair; toll?.spent(S, st); Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, isFree(by) ? 'Free travel' : by.name, !rules.free && !isFree(by) && paceOf(by, S.pace) || undefined, rules.hex);
+      delay += h - fair; toll?.spent(S, st); consume(S, st.t); Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, isFree(by) ? 'Free travel' : by.name, !rules.free && !isFree(by) && paceOf(by, S.pace) || undefined, rules.hex);
       const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && rules.storms && !rules.free && !isFree(by) && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '', checks = guide.checks();
       if (checks && metOnWay(checks, set, S.t)) { await guide.meet(left ? on : null); if (guide.gone()) return null; halted = storm ? `${storm} ${MET}` : MET; break; } if (storm) { halted = storm; break; }
     }

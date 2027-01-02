@@ -201,7 +201,7 @@ export class AtlasScenes implements Host {
   }
 
   /** The sky dial and the party's bar lie over the flat map of a generated world, and nowhere else. */
-  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards, dungeons, art } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, dungeons, art, look: (x, z) => this.look(x, z) }); }
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards, dungeons, art } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, dungeons, art, roster: this.notes, look: (x, z) => this.look(x, z) }); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */

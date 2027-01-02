@@ -16,6 +16,8 @@ import { camped, clock, daylight, hours as inHours, idled, longTold, spanAt, spe
 import { lightOf } from './daylight';
 import { skyDial } from './dial';
 import { staminaBar } from './strip';
+import { larder } from './larder';
+import { consume, mouthsOf, warning } from '../party/supplies';
 import { middle, placesMenu } from './places';
 import { perch, type Rect, type Side } from './perch';
 import { dot } from './dots';
@@ -63,7 +65,7 @@ export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Uni
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
   view: HTMLCanvasElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement; art: HTMLSelectElement;
-  mode: HTMLButtonElement; rest: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
+  mode: HTMLButtonElement; rest: HTMLButtonElement; supply: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
   tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
 }
@@ -650,8 +652,8 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 /* ---------- panels ---------- */
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = watabou;
 const vigor = staminaBar(root), drain = (walked = S.walked) => vigor(worn({ walked }, BOOK) ? 0 : stamina({ walked }, BOOK), worn({ walked }, BOOK), phone());
-// Three buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
-const MENUS = { mode: 'ways', rest: 'rests', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'places'] as const;
+// Four buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
+const MENUS = { mode: 'ways', rest: 'rests', supply: 'stores', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'supply', 'places'] as const;
 // On a phone the places and the tools stand on their own, and in a town the tools are in the bar that is there.
 const arrange = () => { const small = phone(), put = (el: HTMLElement, home: HTMLElement, before: HTMLElement | null) => { if (el.parentElement !== home) home.insertBefore(el, before); }; put($('spots'), small ? root : $('bar'), small ? $('note') : $('undo').parentElement); put($('kit'), small ? root : root.classList.contains('town') ? $('tbar') : $('bar'), small ? $('parties') : null); };
 const flap = (k: keyof typeof MENUS, on: boolean) => { unfolded($(k), on); if (k === 'places') root.classList.toggle('listing', on); }; tellNames($('bar'));
@@ -659,8 +661,12 @@ const flap = (k: keyof typeof MENUS, on: boolean) => { unfolded($(k), on); if (k
 function fold(back = false) { for (const k of OPENERS) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; flap(k, false); if (back) $(k).focus(); } }
 function unfold(k: keyof typeof MENUS) {
   fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK, means().id, S.pace) + effectsOf(BOOK, means(), S.pace));
-  menu.hidden = false; flap(k, true); (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
+  menu.hidden = false; flap(k, true); (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('input, button, summary'))?.focus(); if (k === 'supply') $('shortage').hidden = true;
 }
+// The GM's changes of the supplies, when several come in a row, are one step for Undo. stocked: how many steps there were with the last of them.
+let stocked = 0; const stores = larder($('supply'), $('stores'), { now: () => S.supplies, mouths: () => mouthsOf(bridge?.roster), set(s) { if (moving) return; if (!past.length || stocked !== past.length) { keep(); stocked = past.length; } S.supplies = s; $('shortage').hidden = true; save(); drawBar(); drawInfo(); } });
+/** Tells what the last step has brought the party to run out of. */
+const shortage = () => { const text = warning((JSON.parse(past.at(-1) ?? '{}') as State).supplies, S.supplies), card = $('shortage'); card.hidden = !text; fill(card, text && `<p>${text}</p><button class="shut" aria-label="Close">×</button>`); if (text) card.querySelector('button').onclick = () => { card.hidden = true; view.focus({ preventScroll: true }); }; };
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
 // While time passes, Skip stands where Undo does. Undo is back there the moment all is over, so a second press meant for Skip must not reach it.
 let skipGone = -Infinity;
@@ -672,7 +678,7 @@ const offerSkip = (on: boolean) => {
 $('skip').onclick = () => passing.skip();
 win.addEventListener('keydown', e => { const at = e.target as HTMLElement; if (e.key !== ' ' || !moving || calm || !(root.contains(at) || at === root.ownerDocument.body) || at.closest('button,a,input,select,textarea,summary,dialog,[contenteditable]')) return; e.preventDefault(); passing.skip(); }, on);
 function drawBar() {
-  drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
+  drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest', 'supply'] as const) $(k).disabled = moving; stores(); if (moving) fold();
   const by = means(), told = toldNow(by, S.pace), does = effectNow(BOOK, by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; b.setAttribute('aria-description', does); $('by').dataset.tip = told + (does && `\n${does}`); fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
@@ -718,7 +724,7 @@ function drawInfo() {
 }
 // The tag and the card stand beside their hex and follow it. What else lies on the map is only measured a few times a second.
 let surveyed = 0, clear: Rect[] = [], room: Rect = null, sized = { w: 0, h: 0 }, side: Side | undefined, away = false;
-const OTHERS = ['dial', 'stamina', 'ribbon', 'places', 'groups', 'note', 'keepland', 'met', 'bar', 'ways', 'rests', 'settings', 'layers', 'tools'] as const;
+const OTHERS = ['dial', 'stamina', 'ribbon', 'places', 'groups', 'note', 'keepland', 'met', 'bar', 'ways', 'rests', 'stores', 'shortage', 'settings', 'layers', 'tools'] as const;
 function survey() {
   const o = root.getBoundingClientRect(), el = $('info'), head = parseFloat(win.getComputedStyle(root).getPropertyValue('--head')) || 0; surveyed = performance.now();
   clear = [...OTHERS.map(k => $(k)), ...root.closest('.hexcrawl-stage')?.querySelectorAll('.hexcrawl-flip') ?? []].map(e => e.getBoundingClientRect()).filter(b => b.width && b.height).map(b => ({ left: b.left - o.left, top: b.top - o.top, right: b.right - o.left, bottom: b.bottom - o.top }));
@@ -760,7 +766,7 @@ root.addEventListener('focusout', e => { const open = root.querySelector('.menu:
 $('rests').addEventListener('click', () => fold(true), true);
 root.addEventListener('keydown', e => {
   const b = e.target as HTMLElement, menu = within(b)?.querySelector<HTMLElement>('.menu'); if (!menu || menu.hidden) return;
-  if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; } if (menu === $('groups')) return;
+  if (e.key === 'Escape') { fold(true); e.preventDefault(); e.stopPropagation(); return; } if (menu === $('groups') || menu === $('stores')) return;
   const next = nextIn(menu, b, e.key); if (next) { next.focus(); e.preventDefault(); }
 });
 
@@ -805,7 +811,7 @@ const rollSaves = (n = 1) => new Promise<'on' | 'rest' | ''>(done => {
 // The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; name: what kind of rest it is, or nothing for a wait; on: what there is then still to do, given the hours that are left.
 const make = async (camp: Walk, name: string, on: (left: number) => Onward | null) => {
   const { to, met, left } = stay(S, camp, wary() ? meets.checks : null, BOOK), from = S.t, tired = S.walked, long = to.rested !== S.rested;
-  await passing.pass(from, to.t, k => long && drain(tired * (1 - k)), { most: LONGEST }); toll?.spent(S, to, name === BOOK.shortName && left < .01); Object.assign(S, to); log?.rest(from, S.t, name, met); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
+  await passing.pass(from, to.t, k => long && drain(tired * (1 - k)), { most: LONGEST }); toll?.spent(S, to, name === BOOK.shortName && left < .01); consume(S, to.t); Object.assign(S, to); log?.rest(from, S.t, name, met); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
 };
 
 /* ---------- encounters ---------- */
@@ -835,16 +841,16 @@ async function travel(rests: boolean) {
     entered() { look(S.q, S.r); drawBar(); whereabouts(); },
     saves(n) { passing.start(); moving = false; settle(); moving = true; drawBar(); const shut = () => toll?.stopped(past.length); end.addEventListener('abort', shut, { once: true }); return rollSaves(n).finally(() => end.removeEventListener('abort', shut)); }, // closed while it asks, the map never hears an answer
   });
-  if (!done) return; ({ halted, delay } = done); moving = false; settle(); drawInfo(); toll?.stopped(past.length);
+  if (!done) return; ({ halted, delay } = done); moving = false; shortage(); settle(); drawInfo(); toll?.stopped(past.length);
 }
 function place(x: number, z: number, turn?: number) {
   const by = means(), { where } = by, air = where === 'air' && !isFree(by), over = T.sdAt(x, z) <= 0, w = !air && (where === 'water' ? over || water(...hexAt(x, z)) : over && !icy(...hexAt(x, z))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest; who travels by Free is on foot, and on water in a ship
   bridge?.placed(x, z, moving); pawn.position.set(x, standY(x, z) + (w ? .4 : .2), z); foot.visible = !w; ship.visible = w; if (w && turn != null) ship.rotation.y = -turn;
 }
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
-$('undo').onclick = () => { if (performance.now() - skipGone < 400) return; const step = past.length, o = past.pop(); if (!o) return; halted = ''; delay = 0; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
+$('undo').onclick = () => { if (performance.now() - skipGone < 400) return; const step = past.length, o = past.pop(); if (!o) return; stocked = 0; $('shortage').hidden = true; halted = ''; delay = 0; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; toll?.undone(step); };
-async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; passing.start(); drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); toll?.stopped(past.length); }
+async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; passing.start(); drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; shortage(); settle(); drawInfo(); toll?.stopped(past.length); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK), BOOK.shortName); $('long').onclick = () => rest(camped(S, BOOK), BOOK.longName, true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) void rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };

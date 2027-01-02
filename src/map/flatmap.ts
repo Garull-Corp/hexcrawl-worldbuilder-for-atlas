@@ -21,10 +21,12 @@ import type { Journey, State } from '../party/journey';
 import { recorder } from '../party/log';
 import { tally } from '../party/sheets';
 import type { Offer, Tally } from '../party/sheets';
+import { consume, warning } from '../party/supplies';
+import type { Supplies } from '../party/supplies';
 
 /** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with. place: where the party is. way: what there is to say or to ask of a journey; the same object for as long as it is the same. */
-export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; place: string; way: Way | null }
-/** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. leap: the party was there at once, and there is nothing to count. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
+export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; place: string; way: Way | null; supplies?: Supplies }
+/** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. leap: the party was there at once, and there is nothing to count. saves: a journey waits until these are rolled. note: why the last one stopped, what the weather cost it, and what the party runs out of. The last three are markup. */
 export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string; leap?: true } } | { saves: string } | { note: string };
 /** A place the party knows: its name, its kind, and where its middle lies in the world. link: to Watabou's drawing of it. */
 export interface Known { name: string; kind: string; x: number; z: number; link?: string }
@@ -42,7 +44,9 @@ export interface FlatMap extends LiveMap {
   answer(said: 'on' | 'rest' | ''): void;
   /** The GM is done with what way tells: the move takes no time, or the note is read. */
   leave(): void;
-  /** Takes back the last rest, wait or journey, or the last time the party was moved. */
+  /** The GM has changed the supplies. Changes in a row are one step for Undo. */
+  supply(s: Supplies): void;
+  /** Takes back the last rest, change of the supplies, wait or journey, or the last time the party was moved. */
   undo(): void;
   /** What the buttons of an encounter do: it is rolled anew, what it broke off goes on, or the GM is done with it. */
   reroll(): Promise<void>; goOn(): Promise<void>; part(): void;
@@ -79,10 +83,14 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   const hours = daylight(S.sky), dark = (t: number) => spanAt(t, hours).night, past: string[] = [], keep = () => past.push(JSON.stringify(stepOf(S))), wary = () => !!meets?.checks.on && !rules.free;
   const part = () => { if (S.met && !S.met.gone) S.met = { ...S.met, gone: true }; }, wrote = () => { write(); changed(); }; let busy = false, over = false;
   const meet = async (on: Onward | null) => { write(); const now = await rolled(); if (!over) { S.met = on ? { ...now, on } : now; log?.met(now); } }, rolled = async (): Promise<Met> => { const kind = ground(), night = dark(S.t), { t } = S; return { ...await meets.roll(kind, night), kind, night, at: [S.q, S.r], t }; };
+  /** What the last step has brought the party to run out of. */
+  const shortage = () => warning((JSON.parse(past.at(-1) ?? '{}') as State).supplies, S.supplies);
+  /** How many steps there were when the GM last changed the supplies. */
+  let stocked = 0;
   /** name: of a rest, or nothing for a wait. kind: what it is asked for as. */
   async function spend(goal: Walk, name = '', kind: 'short' | 'long' | '' = '') {
-    if (busy || over) return; forget(); keep(); const { to, met, left } = stay(S, goal, wary() ? meets.checks : null, rules); part(); const from = S.t; toll?.spent(S, to, kind === 'short' && left < .01); Object.assign(S, to); log?.rest(from, S.t, name, met);
-    if (met) { busy = true; try { await meet(rest(left, kind === 'long')); } finally { busy = false; } } if (!over) wrote(); toll?.stopped(past.length); // it has rested, also where the map was closed meanwhile
+    if (busy || over) return; forget(); keep(); const { to, met, left } = stay(S, goal, wary() ? meets.checks : null, rules); part(); const from = S.t; toll?.spent(S, to, kind === 'short' && left < .01); consume(S, to.t); Object.assign(S, to); log?.rest(from, S.t, name, met);
+    if (met) { busy = true; try { await meet(rest(left, kind === 'long')); } finally { busy = false; } } const short = shortage(); if (short) way = { note: short }; if (!over) wrote(); toll?.stopped(past.length); // it has rested, also where the map was closed meanwhile
   }
   /** The party goes this way, from where it is. All of it passes at once, but for the saves, which the GM has to answer. */
   async function travel(path: Spot[], rests: boolean) {
@@ -90,10 +98,10 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
     try {
       const end = await own.journey(path, rests, {
         gone: () => over, checks, meet, entered: () => look(S.q, S.r),
-        async camp(goal, on) { const { to, met, left } = stay(S, goal, checks(), rules), from = S.t; toll?.spent(S, to); Object.assign(S, to); log?.rest(from, S.t, rules.longName, met); if (met) await meet(on(left)); return met; },
+        async camp(goal, on) { const { to, met, left } = stay(S, goal, checks(), rules), from = S.t; toll?.spent(S, to); consume(S, to.t); Object.assign(S, to); log?.rest(from, S.t, rules.longName, met); if (met) await meet(on(left)); return met; },
         saves: n => new Promise(done => { way = { saves: savesTold(S, n, rules) }; asked = said => { asked = way = null; done(said); }; wrote(); }),
       });
-      if (!end) return; const note = [end.halted && end.halted !== MET && `<strong>${end.halted}</strong>`, lateTold(end.delay)].filter(Boolean).join(' '); way = note ? { note } : null; // what it has met has a card of its own
+      if (!end) return; const note = [end.halted && end.halted !== MET && `<strong>${end.halted}</strong>`, lateTold(end.delay), shortage()].filter(Boolean).join(' '); way = note ? { note } : null; // what it has met has a card of its own
     } finally { busy = false; toll?.stopped(past.length); } wrote();
   }
   const go = { short: () => spend(idled(S, rules.short, rules), rules.shortName, 'short'), long: () => spend(camped(S, rules), rules.longName, 'long') };
@@ -117,9 +125,16 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
     water,
     where, places,
     go: put,
-    told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, place: iced(S.q, S.r) && !region.has(key(S.q, S.r)) ? 'Frozen water' : where(S.q, S.r), way }; },
+    told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, place: iced(S.q, S.r) && !region.has(key(S.q, S.r)) ? 'Frozen water' : where(S.q, S.r), way, supplies: S.supplies }; },
     rest: how => typeof how === 'string' ? go[how]() : how > 0 ? spend(idled(S, how, rules)) : Promise.resolve(),
-    undo() { const step = past.length, o = !busy && !over && past.pop(); if (!o) return; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); toll?.undone(step); },
+    supply(s) {
+      if (busy || over) return; const n = past.length;
+      // The last move can still be counted after this, from where it began. So the change is a step before it, and the move begins with the new supplies.
+      if (moved) { if (stocked !== n - 1 || !stocked) past.splice(n - 1, 0, moved.was); past[past.length - 1] = moved.was = JSON.stringify({ ...JSON.parse(moved.was) as State, supplies: s }); stocked = past.length - 1; route = null; }
+      else if (stocked !== n || !n) { keep(); stocked = past.length; }
+      way = null; S.supplies = s; wrote();
+    },
+    undo() { const step = past.length, o = !busy && !over && past.pop(); if (!o) return; stocked = 0; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); toll?.undone(step); },
     async reroll() { const was = S.met; if (busy || over || !was) return; busy = true; try { const now = await rolled(); if (over) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); } finally { busy = false; } wrote(); },
     async goOn() { const on = S.met?.on; if (!on || busy || over) return;
       if ('to' in on) { if (leaps(rules, own.means())) { const no = put(...on.to); if (no) way = { note: no }; wrote(); return; } const path = own.findRoute(on.to); forget(); if (path) { keep(); await travel(path, on.rests); return; } way = { note: own.noWay(on.to) }; part(); wrote(); return; }

@@ -31,8 +31,8 @@ export interface Roster {
   watch(heard: () => void): () => void;
 }
 
-/** Another party in the same land, at the same hour, that has explored nothing yet, has no skis, and sails with a crew. */
-export const afresh = (s: State, at: Spot | null): State => ({ ...s, ...(at && { q: at[0], r: at[1] }), seen: [], miles: 0, walked: 0, rested: s.t, pushed: 0, still: s.t, mode: 'foot', pace: 1, skis: undefined, crew: undefined });
+/** Another party in the same land, at the same hour, that has explored nothing yet, has no skis and no supplies, and sails with a crew. */
+export const afresh = (s: State, at: Spot | null): State => ({ ...s, ...(at && { q: at[0], r: at[1] }), seen: [], miles: 0, walked: 0, rested: s.t, pushed: 0, still: s.t, mode: 'foot', pace: 1, skis: undefined, crew: undefined, supplies: undefined });
 
 /* ---------- how a note lists its members: "[[characters/Gibbs|Gibbs]]", "[[goblin-warrior|Goblin Warrior ×3]]" ---------- */
 export interface Entry { link: string; name: string; count: number }
