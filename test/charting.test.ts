@@ -1,10 +1,10 @@
 // Land is grown again each time a map opens. It must come back as it was charted, wherever the party stands by then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LIMIT, key, sheetOf } from '../src/generator/hex';
+import { POINTY, key, sheetOf } from '../src/generator/hex';
 import { growSheet, newWorld } from '../src/generator/world';
 import { Charting } from '../src/map/charting';
 import { ATLAS } from '../src/maps';
-import { stepOf } from '../src/party/journey';
+import { partyOf, setOut, stepOf } from '../src/party/journey';
 
 const wait = () => new Promise(r => setTimeout(r));
 /** A queue whose sheets take a moment each, what it made and what it said. Those in bad fail as often as they stand there. */
@@ -16,7 +16,7 @@ function charting(saved: string[], there: string[] = [], bad: string[] = []) {
   });
   return { c, made, said, most: () => most };
 }
-const scout = (q: number, r: number) => [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => sheetOf(q + a, r + b)).filter(k => LIMIT(...k)).map(k => k.join());
+const scout = (q: number, r: number) => [[6, 0], [-6, 0], [0, 6], [0, -6], [6, 6], [-6, 6], [6, -6], [-6, -6]].map(([a, b]) => sheetOf(q + a, r + b)).filter(k => POINTY.limit(...k)).map(k => k.join());
 
 describe('charting', () => {
   it('begins with the saved land, in its order, whatever the party looks at first', async () => {
@@ -50,6 +50,10 @@ describe('a sheet that fails', () => {
   it('is not one that was made but could not be shown', async () => {
     const made: string[] = [], c = new Charting(['1,0', '2,0'], { charted: k => made.includes(k), chart: async k => { made.push(k); }, after() { throw Error('no label'); }, failed() {} }); await c.run(); expect(made).toEqual(['1,0', '2,0']); expect(c.stuck).toBe(false);
   });
+});
+
+describe('a new journey', () => {
+  it('hides what is unexplored, and one that shows it goes on showing it', () => { const S = setOut([3, 4]); expect(S.fog).toBe(true); expect(partyOf({ ...S, fog: false }).fog).toBe(false); });
 });
 
 describe('undo', () => {

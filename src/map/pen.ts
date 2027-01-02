@@ -4,8 +4,8 @@ import { SCALE } from './bridge';
 export const LINES = ['solid', 'dashed', 'dotted'] as const;
 /** color: null leaves it to the map's own ink. width: in Atlas's pixels, of which a hex is 100 wide. */
 export interface Pen { on: boolean; color: string | null; opacity: number; width: number; line: typeof LINES[number] }
-/** The part of Atlas's grid that says how it looks. */
-export interface AtlasGrid { visible?: boolean; color?: string; opacity?: number; lineWidth?: number; lineType?: string }
+/** The part of Atlas's grid that says how it looks, and where it lies. */
+export interface AtlasGrid { type?: string; size?: number; offsetX?: number; offsetY?: number; visible?: boolean; color?: string; opacity?: number; lineWidth?: number; lineType?: string }
 
 const within = (n: unknown, low: number, high: number, or: number) => typeof n === 'number' && Number.isFinite(n) ? Math.min(high, Math.max(low, n)) : or;
 /** What Atlas's grid says, and what Atlas itself takes where it says nothing. */

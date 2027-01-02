@@ -1,6 +1,8 @@
 // What the generator hands round, and what the page gets from it.
 
-/** A hex by column and row. */
+import type { Lattice, Sized, Topped } from './hex';
+
+/** A hex by column and row, as the land counts them: see hex.ts. */
 export type Spot = [q: number, r: number];
 export type Terrain = 'water' | 'mountain' | 'forest-dark' | 'forest-light' | 'forest-dead' | 'desert' | 'plains' | 'swamp';
 export interface Place { name: string; link?: string }
@@ -10,12 +12,12 @@ export interface Region { name: string; hexes: Spot[]; more?: boolean }
 export interface Site { q: number; r: number; x: number; y: number; z: number; rad: number; kind: 'city' | 'town' | 'village' | 'danger'; walled: boolean; info: Partial<Town>; name: string }
 
 /** A map drawn in Watabou's Perilous Shores, as tools/extract.py writes it. at: its place, in whole maps from the first. */
-export interface DrawnMap {
+export interface DrawnMap extends Topped {
   name: string; origin: string; seed: number; at?: [number, number]; hexes: Hex[]; regions: { name: string; hexes: string[] }[]; roadHexes: string[][]; riverEdges: string[];
   coast: number[][]; forest: number[][]; leafy?: number[][]; rivers: number[][]; roads: number[][]; peaks: number[][]; dunes: number[]; icons: number[][];
 }
 /** One sheet of a world that was generated whole, planned already. See chart.ts. */
-export interface PlannedMap { name: string; seed: number; at: [number, number]; plan: Plan }
+export interface PlannedMap extends Topped, Sized { name: string; seed: number; at: [number, number]; plan: Plan }
 export type MapSheet = DrawnMap | PlannedMap;
 /** p: its four corners. door: where the drawing marks one. lit: whether a light burns in it after dark. */
 export interface VillageHouse { p: number[]; roof: string; lit?: boolean | number; door?: number[] }
@@ -47,7 +49,8 @@ export interface Stream { pts: number[][]; start?: number; end?: number; join?: 
 export type RoadEnd = Spot & { used?: boolean };
 /** Everything known so far, filled in sheet by sheet. */
 export interface World {
-  seed: number; tide: number; wild: number; kinds: boolean; countryAt: (x: number, z: number) => [string, number][]; hexes: Map<string, Hex>; sheets: OldSheet[]; names: Set<string>; regionOf: Map<string, string>;
+  /** How its hexes stand. */
+  hex: Lattice; seed: number; tide: number; wild: number; kinds: boolean; countryAt: (x: number, z: number) => [string, number][]; hexes: Map<string, Hex>; sheets: OldSheet[]; names: Set<string>; regionOf: Map<string, string>;
   roadPairs: Set<string>; roadHexes: Set<string>; roadEnds: RoadEnd[]; gulfs: number[][]; noise?: Noise; fields?: Noise; learn(s: Plan): void; mark(): () => void; plan(sx: number, sy: number): Plan | undefined; climate(q: number, r: number): Record<string, number>;
   /** Round a generated world: whether the nearest of its hexes are sea. */
   shore?(q: number, r: number): boolean;

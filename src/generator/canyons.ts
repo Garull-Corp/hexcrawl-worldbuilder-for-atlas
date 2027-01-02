@@ -1,15 +1,16 @@
 // Lays canyons over the dry country of a sheet. Like rivers they follow hex edges, but they run from the foot of one range to
 // the foot of another, throw off arms toward further mountains, and are frayed by short gullies on both sides.
 // Every choice is drawn from the place itself, never from the sheet's own run of luck, so nothing else on the sheet shifts.
-import { HW, OX, OY, hexCentre, hexAt, key, hash, clamp, mix, step, curve } from './hex';
+import { HW, OX, OY, key, hash, clamp, mix, step, curve } from './hex';
 import { REALMS } from './world';
+import type { Lattice } from './hex';
 import type { Canyon, Hex, Spot } from './types';
 
 interface Corner { k: string; x: number; z: number; hex: Hex[]; to: Corner[]; foot: boolean }
 type Trail = { path: Corner[]; cost: number };
 
 /** hexes: the whole sheet. rivers: their lines, which canyons keep clear of. inside: whether a hex lies off the sheet's rim. */
-export function layCanyons(hexes: Hex[], rivers: number[][][], roads: Spot[][], inside: (q: number, r: number) => boolean): { canyons: Canyon[]; canyonHexes: string[] } {
+export function layCanyons({ hexCentre, hexAt }: Lattice, hexes: Hex[], rivers: number[][][], roads: Spot[][], inside: (q: number, r: number) => boolean): { canyons: Canyon[]; canyonHexes: string[] } {
   const land = new Map(hexes.map(h => [key(h.q, h.r), h])), mesa = (h: Hex) => !!REALMS[h.land]?.mesa, dry = (h: Hex) => h.t === 'desert' || h.t === 'plains' && mesa(h);
   const none: { canyons: Canyon[]; canyonHexes: string[] } = { canyons: [], canyonHexes: [] }, most = Math.min(3, Math.round(hexes.filter(h => dry(h) && mesa(h)).length / 50) + (hexes.filter(h => h.t === 'desert' && !mesa(h)).length > 45 ? 1 : 0)); if (!most) return none;
   const wet = rivers.flat(), clear = (x: number, z: number, m: number) => wet.every(p => Math.abs(p[0] - x) > m || Math.abs(p[1] - z) > m || Math.hypot(p[0] - x, p[1] - z) > m);

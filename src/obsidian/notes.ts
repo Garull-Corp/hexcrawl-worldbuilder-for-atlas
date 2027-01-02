@@ -2,7 +2,9 @@
 // what is done on the map. The text under the properties is the GM's and is never touched. What would only clutter a note, such as every explored hex, is kept with the plugin.
 import { Notice, TFile, normalizePath } from 'obsidian';
 import type { Plugin, TAbstractFile } from 'obsidian';
-import { hexOf, key, neighbours, num } from '../generator/hex';
+import { POINTY, key } from '../generator/hex';
+import type { Lattice } from '../generator/hex';
+import { SHUT } from '../generator/shards';
 import type { Spot } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
 import { clock } from '../map/clock';
@@ -16,8 +18,8 @@ import { notesOf } from './vault';
 import type { Creature, Member, Party, Roster, Side } from '../party/roster';
 
 export const FOLDER = 'parties';
-/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, and what distances are written in. */
-export interface Ways { folder: string; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit }
+/** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, what distances are written in, and whether there is a travel log. grid: how the hexes of the world stand, and so what their numbers are. lies: which of them are on the map. */
+export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit; readonly logging?: boolean }
 /** A folder as it can be written in the settings, or nothing when it is none. */
 export const folderOf = (v: unknown) => typeof v !== 'string' ? '' : v.split(/[\\/]+/).map(s => s.trim()).filter(Boolean).join('/');
 /** A name as a file can have it. */
@@ -38,17 +40,19 @@ export function sortByWorld(book: Book, journeys: Record<string, State>, mark: s
 
 const PACE = ['Slow', 'Normal', 'Fast'];
 export const sideOf = (v: unknown): Side | null => /monster/i.test(String(v)) ? 'monsters' : /player/i.test(String(v)) ? 'players' : null;
-const text = (v: unknown) => { const h = hexOf(v); return h ? num(...h) : ''; };
+const text = (L: Lattice, v: unknown) => { const h = L.hexOf(v); return h ? L.num(...h) : ''; };
 
 export class PartyNotes implements Roster {
   /** The map on screen, once it can be asked for things. */
   live: LiveMap | null = null;
   /** The journey on screen was handed to a party: what belongs to it goes along. */
   oncarry = (_from: string, _to: string) => {};
+  /** A journey was written down: that of this party, in this world. */
+  onwrote = (_world: string, _id: string, _state: State) => {};
   private heard = new Set<() => void>(); private due = new Map<string, number>(); private ring = 0; private writing = new Set<string>(); private begun = false; private unnamed = new Set<string>(); private asked = new Map<string, string>();
 
   /** mark: which world it is now. */
-  constructor(private plugin: Plugin, private book: Book, private save: () => void, private mark: () => string, private ways: Ways = { folder: FOLDER, rules: RULES, unit: 'mi' }) {
+  constructor(private plugin: Plugin, private book: Book, private save: () => void, private mark: () => string, private ways: Ways = { folder: FOLDER, grid: POINTY, lies: () => true, rules: RULES, unit: 'mi' }) {
     const { vault, metadataCache, workspace } = plugin.app, ours = (f: TAbstractFile): f is TFile => f instanceof TFile && f.extension === 'md' && this.holds(f);
     workspace.onLayoutReady(() => { this.readAll(); this.tell(); });
     plugin.registerEvent(metadataCache.on('changed', file => { if (ours(file)) this.later('read:' + file.path, 700, () => { this.read(file); this.tell(); }); }));
@@ -95,11 +99,11 @@ export class PartyNotes implements Roster {
     const p = this.props(file), { parties } = this.book; if (!sideOf(p.side)) return; const other = parties[p.id as string];
     if (!p.id || typeof p.id !== 'string' || other && other.path !== file.path && this.plugin.app.vault.getFileByPath(other.path)) { void this.write(file, { id: crypto.randomUUID() }); return; } // written by hand, or a copy of another party's note
     if (this.due.has('write:' + p.id) || this.writing.has(p.id)) return; // it is about to be written, and will be read again after that
-    const hex = text(p.hex); this.question(p.id, file, hex ? '' : String(p.hex ?? '').trim()); if (!other) { parties[p.id] = { path: file.path, noted: hex, worlds: { [this.mark()]: { hex, state: null } } }; this.save(); return; }
+    const { grid } = this.ways, hex = text(grid, p.hex); this.question(p.id, file, hex ? '' : String(p.hex ?? '').trim()); if (!other) { parties[p.id] = { path: file.path, noted: hex, worlds: { [this.mark()]: { hex, state: null } } }; this.save(); if (hex && !this.on(hex)) new Notice(`${file.basename}: ${SHUT}`); return; }
     if (other.path !== file.path) { other.path = file.path; this.save(); } const k = other, here = this.here(p.id);
     if (!hex && !here.state && k.noted && (p.hex == null || p.hex === '')) { k.noted = here.hex = ''; this.save(); } // taken off the map
     if (!hex || hex === k.noted) { if (this.stands(p.id) !== k.noted) this.mirror(p.id); return; } // the plugin was switched off before it could write
-    k.noted = hex; this.save(); const no = this.put(p.id, hexOf(hex)); if (no) { new Notice(`${file.basename}: ${no}`); this.mirror(p.id); }
+    k.noted = hex; this.save(); const no = this.put(p.id, grid.hexOf(hex)); if (no) { new Notice(`${file.basename}: ${no}`); this.mirror(p.id); }
   }
   /** Says that a note names no hex of the map, once for each thing written there. The note stays as it is: somebody may still be typing. */
   private question(id: string, file: TFile, wrong: string) {
@@ -123,11 +127,15 @@ export class PartyNotes implements Roster {
   private fail = (e: Error) => { console.error(e); new Notice(`Hexcrawl Worldbuilder: the party's note could not be written. ${e.message}`); };
 
   /* ---------- the parties ---------- */
-  private at(id: string): Spot | null { const { state: s, hex } = this.here(id); return s ? [s.q, s.r] : hexOf(hex); }
+  private at(id: string): Spot | null { const { state: s, hex } = this.here(id); return s ? [s.q, s.r] : this.on(hex); }
+  /** The hex of that number, if it is on the map. */
+  private on(hex: string) { const at = this.ways.grid.hexOf(hex); return at && this.ways.lies(...at) ? at : null; }
   /** The same as its note should have it. */
-  private stands(id: string) { const at = this.at(id); return at ? num(...at) : ''; }
+  private stands(id: string) { const at = this.at(id); return at ? this.ways.grid.num(...at) : ''; }
   private one(id: string, file: TFile | null): Party { return { id, name: file?.basename ?? this.book.parties[id].path.replace(/^.*\/|\.md$/g, ''), side: sideOf(file && this.props(file).side) ?? 'players', at: this.at(id), members: file ? this.members(file) : [] }; }
   parties(): Party[] { return this.files.filter(f => sideOf(this.props(f).side) && this.book.parties[this.props(f).id as string]?.path === f.path).map(f => this.one(this.props(f).id as string, f)).sort((a, b) => a.side === b.side ? a.name.localeCompare(b.name) : a.side === 'players' ? -1 : 1); }
+  /** Who a players' party is, each with the path of its note, if there is one. Nobody for a band of monsters, or once its own note is gone. */
+  people(id: string) { const file = this.file(id), find = this.plugin.app.metadataCache; return !file || sideOf(this.props(file).side) !== 'players' ? null : { name: file.basename, people: this.members(file).map(({ name, link }) => ({ name, path: link && find.getFirstLinkpathDest(link, file.path)?.path || null })) }; }
   /** Its journey goes on even when its note is gone, and the note can be taken out of the trash again. */
   followed(): Party | null { const id = this.book.following; return this.travels(id) ? this.one(id, this.file(id)) : null; }
   follow(id: string | null, afresh?: State) {
@@ -135,23 +143,23 @@ export class PartyNotes implements Roster {
     this.book.following = id ?? ''; this.save(); if (id) this.mirror(id); this.tell();
   }
   journey(): Journey {
-    const id = this.book.following, here = this.here(id); // of this world, also when a map that is closing writes after the world has changed
-    return { read: () => { const at = hexOf(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
+    const id = this.book.following, world = this.mark(), here = this.here(id); // of this world, also when a map that is closing writes after the world has changed
+    return { read: () => { const at = this.on(here.hex); return { state: here.state ? structuredClone(here.state) : at && setOut(at), view: views.get() }; }, write: S => { views.set(S); const was = here.state; here.state = structuredClone(partyOf(S)); this.save(); this.mirror(id); this.onwrote(world, id, here.state); if (was?.q !== S.q || was?.r !== S.r) this.tell(); } };
   }
 
   async add(name: string, side: Side, at: Spot, state: State | null, carries?: string) {
-    const { vault } = this.plugin.app, title = titleOf(name); if (!title) throw Error('Give the party a name.');
+    const { vault } = this.plugin.app, title = titleOf(name), hex = this.ways.grid.num(...at); if (!title) throw Error('Give the party a name.');
     const path = normalizePath(`${this.folder}/${title}.md`); if (this.files.some(f => f.path.toLowerCase() === path.toLowerCase())) throw Error('There is a party of that name already.');
     if (!vault.getFolderByPath(this.folder)) await vault.createFolder(this.folder); const id = crypto.randomUUID();
-    this.book.parties[id] = { path, noted: num(...at), worlds: { [this.mark()]: { hex: num(...at), state: side === 'players' ? structuredClone(partyOf(state)) : null } } }; this.save();
-    const file = await vault.create(path, `---\nid: ${id}\nside: ${side}\nmembers: []\nhex: "${num(...at)}"\n---\n`); for (let i = 0; i < 60 && !this.props(file).id; i++) await sleep(50); // until Obsidian has read it
+    this.book.parties[id] = { path, noted: hex, worlds: { [this.mark()]: { hex, state: side === 'players' ? structuredClone(partyOf(state)) : null } } }; this.save();
+    const file = await vault.create(path, `---\nid: ${id}\nside: ${side}\nmembers: []\nhex: "${hex}"\n---\n`); for (let i = 0; i < 60 && !this.props(file).id; i++) await sleep(50); // until Obsidian has read it
     if (carries != null) this.oncarry(carries, id); this.mirror(id); this.tell(); return id;
   }
 
-  /** Sets it down, and leaves the note to whoever calls. */
+  /** Sets it down, and leaves the note to whoever calls. Whatever it met stays behind. By what it goes on, and whether it stands on ice, only a map can tell: the next one that opens for it does. */
   private put(id: string, at: Spot): string | null {
-    if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state;
-    if (s) { s.q = at[0]; s.r = at[1]; s.seen = [...new Set([...(s.seen ?? []), key(...at), ...neighbours(...at).map(n => key(...n))])]; } else here.hex = num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
+    if (!this.ways.lies(...at)) return SHUT; if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state, { grid } = this.ways;
+    if (s) { s.q = at[0]; s.r = at[1]; delete s.ice; s.placed = true; if (s.met && !s.met.gone) s.met = { ...s.met, gone: true }; if (this.ways.logging && s.log?.length) { s.log = [...s.log, { w: Date.now(), k: 'moved', t: s.t, to: [...at, ''] }]; this.onwrote(this.mark(), id, s); } s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
   }
   move(id: string, at: Spot) { const no = this.put(id, at); if (!no) this.tell(); return no; }
 

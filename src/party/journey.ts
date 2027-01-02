@@ -2,10 +2,11 @@
 import { sheetOf } from '../generator/hex';
 import type { Spot } from '../generator/types';
 import type { Met } from './encounters';
+import type { Entry } from './log';
 
-/** Where a party is, in which hour, how tired, and by what means it travels (mode: its id in the rules); the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; then how the map is to be seen. */
+/** Where a party is, in which hour, how tired, and by what means it travels (mode: its id in the rules); the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; whether it walked onto ice, whether it was set down here (placed) while no map was there to see on what, and the storms that have stopped it already, by what their parts share (kin in weather.ts); what it did, for the travel log; then how the map is to be seen. */
 export interface State {
-  q: number; r: number; t: number; walked: number; rested: number; pushed: number; still?: number; miles: number; pace: number; mode: string; skis?: boolean; crew?: boolean; fog: boolean; seen: string[]; sheets: string[]; v: number; wild: number; sky: number; met?: Met;
+  q: number; r: number; t: number; walked: number; rested: number; pushed: number; still?: number; miles: number; pace: number; mode: string; skis?: boolean; crew?: boolean; fog: boolean; seen: string[]; sheets: string[]; v: number; wild: number; sky: number; met?: Met; ice?: boolean; placed?: boolean; braved?: string[]; log?: Entry[];
   grid?: boolean; nums?: boolean; markers?: boolean; fine?: boolean; soft?: boolean; weather?: boolean; auto?: boolean;
 }
 
@@ -16,20 +17,25 @@ export interface Journey {
 }
 
 // The party's own: these travel with it from device to device. Land is grown again from wild and sheets, so those two belong together.
-const PARTY: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'pace', 'mode', 'skis', 'crew', 'fog', 'seen', 'sheets', 'v', 'wild', 'sky', 'met'];
+const PARTY: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'pace', 'mode', 'skis', 'crew', 'fog', 'seen', 'sheets', 'v', 'wild', 'sky', 'met', 'ice', 'placed', 'braved', 'log'];
 // The device's own: a phone does without the fine detail that a desktop shows.
 const VIEW: (keyof State)[] = ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto'];
 const pick = (s: Partial<State> | null, keys: (keyof State)[]) => Object.fromEntries(keys.filter(k => s?.[k] !== undefined).map(k => [k, s[k]])) as Partial<State>;
 
-// What a journey, a rest or a wait changes, and Undo therefore takes back. Not the pace, the skis, the crew, nor what the GM hides.
-const STEP: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'mode', 'seen', 'met'];
+// What a journey, a rest or a wait changes, and Undo therefore takes back. Of the log it is enough to know how long it was, for it only grows. Not the pace, the skis, the crew, nor what the GM hides.
+const STEP: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'mode', 'seen', 'met', 'ice', 'braved'];
+export type Step = Partial<State> & { logged?: number };
 
-export const partyOf = (s: Partial<State> | null) => pick(s, PARTY) as State, stepOf = (s: Partial<State> | null) => pick(s, STEP), viewOf = (s: Partial<State> | null) => pick(s, VIEW);
+export const partyOf = (s: Partial<State> | null) => pick(s, PARTY) as State, stepOf = (s: Partial<State> | null): Step => ({ ...pick(s, STEP), ...s?.log && { logged: s.log.length } }), viewOf = (s: Partial<State> | null) => pick(s, VIEW);
+/** Puts a journey back to such a step. What was not there at the time is gone again. */
+export const back = (S: State, { logged = 0, ...to }: Step) => { S.met = S.ice = S.braved = undefined; if (S.log) S.log = S.log.slice(0, logged); Object.assign(S, to); };
+/** Whether this storm is a new one to the party, which then knows it. The parts of one that splits are one, and so is one that comes back. */
+export const meetStorm = (S: Pick<State, 'braved'>, kin: string) => { if (S.braved?.includes(kin)) return false; S.braved = [...S.braved ?? [], kin].slice(-20); return true; };
 /** Whether two journeys are at the same point. Their keys may stand in another order, so they are laid out alike first. */
 export const same = (a: Partial<State> | null, b: Partial<State> | null) => JSON.stringify(partyOf(a)) === JSON.stringify(partyOf(b));
 
 /** A journey that begins in this hex, on the first morning, in land of its own. */
-export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(Math.random() * 1e6); return { q: at[0], r: at[1], t: 8, walked: 0, rested: 8, pushed: 0, still: 8, miles: 0, pace: 1, mode: 'foot', fog: false, seen: [], sheets: [sheetOf(...at).join()], v: 3, wild: seed(), sky: seed() }; };
+export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(Math.random() * 1e6); return { q: at[0], r: at[1], t: 8, walked: 0, rested: 8, pushed: 0, still: 8, miles: 0, pace: 1, mode: 'foot', fog: true, seen: [], sheets: [sheetOf(...at).join()], v: 3, wild: seed(), sky: seed() }; };
 
 // Named after the first map there was. Journeys and settings are saved under it, so the name stays.
 const STORE = 'bano-fjord-3d', VIEWS = STORE + ':view';

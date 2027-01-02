@@ -8,8 +8,11 @@ export const LANDS = { plains: 'Grassland', arctic: 'Arctic', desert: 'Desert', 
 export type LandKind = keyof typeof LANDS;
 export const LINES = { navigation: 'Navigation', foraging: 'Foraging', searching: 'Searching', encounters: 'Encounters at' } as const;
 /** The weather that does something to those inside it, by its name in weather.ts. */
-export const SKIES = ['Storm', 'Blizzard', 'Sandstorm', 'Rain', 'Snow', 'Blowing dust', 'Fog', 'Firestorm'] as const;
+export const SKIES = ['Storm', 'Blizzard', 'Sandstorm', 'Rain', 'Snow', 'Blowing dust', 'Fog', 'Firestorm', 'Deep freeze'] as const;
 export type Sky = typeof SKIES[number];
+/** The paces a party can choose from, in the order of their numbers in a journey: 0 slow, 1 normal, 2 fast. */
+export const GAITS = ['slow', 'normal', 'fast'] as const;
+export type Gait = typeof GAITS[number];
 
 /** Over what a means of travel can go. Whoever goes by air crosses everything. */
 export const WHERE = { land: 'Land', water: 'Water', both: 'Land and water', air: 'Air' } as const;
@@ -26,6 +29,8 @@ export interface Rules {
   means: Means[];
   /** How many times as fast as Normal the other two paces are, whatever the party travels by. */
   slower: number; faster: number;
+  /** Whether the travel menu tells what else each pace does, and what that is. */
+  paceEffects: boolean; paceTexts: Record<Gait, string>;
   /** Mountains, woods and so on slow the party, each as its row in lands says. */
   terrain: boolean;
   /** On a road the party goes as if the pace were set to Fast; or at the pace that is set, whatever the terrain; or a road is no help. */
@@ -44,6 +49,8 @@ export interface Rules {
   lines: boolean; lands: Record<LandKind, Ground>;
   /** Whether the sky dial tells what the weather does, and what that is. */
   effects: boolean; skies: Record<Sky, string>;
+  /** A house rule: whether weather slows the party, and how fast it is in each kind, as a share of what it would be. */
+  weatherSlows: boolean; weatherSpeed: Record<Sky, number>;
   /** The properties that make a note a character or a monster, with commas between; none: every note is one. */
   creature: string;
   /** What is shown of one. A property stands in braces, and a part between commas is left out when the note has none of its properties. */
@@ -51,11 +58,12 @@ export interface Rules {
 }
 
 const ground = (pace: Best, navigation: number, foraging: number, searching: number, encounters: string): Ground => ({ pace, navigation: `DC ${navigation}`, foraging: `DC ${foraging}`, searching: `DC ${searching}`, encounters: `${encounters} × 10 ft` });
-const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Lightly obscured, disadvantage on Perception checks that rely on sight', FOG = 'Heavily obscured: hard to see more than a few steps ahead.', EMBERS = 'Embers set dry things alight.';
+const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Lightly obscured, disadvantage on Perception checks that rely on sight', FOG = 'Heavily obscured: hard to see more than a few steps ahead.', EMBERS = 'Embers set dry things alight.', FREEZE = 'Extreme cold: each hour a DC 10 Constitution save, or 1 Exhaustion level. Warm clothes or resistance to cold spare it. Water freezes, and bears a party on foot.';
 /** The 2024 rules. The book has one row for forests, and none for molten rock. */
 export const RULES: Rules = {
   hex: 6, free: false,
   means: [{ id: 'foot', name: 'On foot', miles: 24, hours: 8, where: 'land', paces: true }, { id: 'ship', name: 'By ship', miles: 48, hours: 24, where: 'water', paces: false }, { id: 'fly', name: 'Flying', miles: 24, hours: 8, where: 'air', paces: true }], slower: .75, faster: 1.25,
+  paceEffects: true, paceTexts: { slow: 'Advantage on Wisdom (Perception or Survival) checks.', normal: 'Disadvantage on Dexterity (Stealth) checks.', fast: 'Disadvantage on Wisdom (Perception or Survival) and Dexterity (Stealth) checks.' },
   terrain: true, roads: 'fast', day: 8, tired: 'saves', check: 'Constitution save', target: 'DC', dc: 11, step: 1, toll: '1 level of Exhaustion',
   shortName: 'Short rest', short: 1, longName: 'Long rest', long: 8, gap: 16, storms: true, lines: true,
   lands: {
@@ -63,7 +71,8 @@ export const RULES: Rules = {
     swamp: ground(0, 15, 10, 20, '2d8'), mountain: ground(0, 15, 20, 20, '4d10'), water: ground(1, 10, 15, 15, '6d6'), lava: ground(0, 10, 30, 10, '6d6'),
   },
   effects: true,
-  skies: { Storm: `${LIGHT} and on ranged weapon attacks. Open flames go out.`, Blizzard: `${LIGHT} and on ranged weapon attacks.`, Sandstorm: `${LIGHT} and on ranged weapon attacks.`, Rain: `${LIGHT}.`, Snow: `${LIGHT}.`, 'Blowing dust': `${LIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, Disadvantage on Perception checks. ${EMBERS}` },
+  skies: { Storm: `${LIGHT} and on ranged weapon attacks. Open flames go out.`, Blizzard: `${LIGHT} and on ranged weapon attacks.`, Sandstorm: `${LIGHT} and on ranged weapon attacks.`, Rain: `${LIGHT}.`, Snow: `${LIGHT}.`, 'Blowing dust': `${LIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, Disadvantage on Perception checks. ${EMBERS}`, 'Deep freeze': FREEZE },
+  weatherSlows: false, weatherSpeed: { Storm: .5, Blizzard: .5, Sandstorm: .5, Rain: .75, Snow: .75, 'Blowing dust': .75, Fog: .75, Firestorm: .5, 'Deep freeze': 1 },
   creature: 'ac, hp', about: '{species} {class} {level}, CR {cr}, AC {ac}, HP {hp}, Passive Perception {passive_perception}',
 };
 
@@ -72,13 +81,13 @@ const all = <K extends string, V>(keys: readonly K[], f: (k: K) => V) => Object.
 // It sets the foraging DC by how much food there is, not by terrain, so those are the same as for 2024.
 const HARD: LandKind[] = ['arctic', 'forest-dark', 'swamp', 'mountain'];
 const OLD: Rules = {
-  ...RULES, roads: 'clear', lands: all(KINDS, k => ({ ...RULES.lands[k], pace: HARD.includes(k) ? 'half' : 2, searching: '', ...k === 'water' && { encounters: '' } })),
-  skies: { Storm: `${SIGHT} or hearing and on ranged weapon attacks. Open flames go out.`, Blizzard: `${SIGHT} or hearing and on ranged weapon attacks.`, Sandstorm: `${SIGHT} or hearing and on ranged weapon attacks.`, Rain: `${SIGHT} or hearing.`, Snow: `${SIGHT}.`, 'Blowing dust': `${SIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, disadvantage on Perception checks that rely on sight. ${EMBERS}` },
+  ...RULES, paceTexts: { slow: 'Able to use Stealth.', normal: '', fast: '−5 penalty to passive Wisdom (Perception) scores.' }, roads: 'clear', lands: all(KINDS, k => ({ ...RULES.lands[k], pace: HARD.includes(k) ? 'half' : 2, searching: '', ...k === 'water' && { encounters: '' } })),
+  skies: { Storm: `${SIGHT} or hearing and on ranged weapon attacks. Open flames go out.`, Blizzard: `${SIGHT} or hearing and on ranged weapon attacks.`, Sandstorm: `${SIGHT} or hearing and on ranged weapon attacks.`, Rain: `${SIGHT} or hearing.`, Snow: `${SIGHT}.`, 'Blowing dust': `${SIGHT}.`, Fog: FOG, Firestorm: `Choking ash: lightly obscured, disadvantage on Perception checks that rely on sight. ${EMBERS}`, 'Deep freeze': FREEZE },
 };
 // No rules text at all. What is switched off here has plain words too, for whoever switches it on.
 const PLAIN: Rules = {
   ...RULES, tired: 'rest', check: 'endurance check', target: 'Difficulty', toll: 'a level of fatigue', shortName: 'Break', longName: 'Camp', gap: 0,
-  lines: false, lands: all(KINDS, k => ({ pace: RULES.lands[k].pace, navigation: '', foraging: '', searching: '', encounters: '' })), effects: false, skies: all(SKIES, () => ''), creature: '', about: '',
+  lines: false, lands: all(KINDS, k => ({ pace: RULES.lands[k].pace, navigation: '', foraging: '', searching: '', encounters: '' })), effects: false, skies: all(SKIES, () => ''), paceEffects: false, paceTexts: all(GAITS, () => ''), creature: '', about: '',
 };
 export const SYSTEMS = { dnd2024: { name: 'D&D 2024', rules: RULES }, dnd2014: { name: 'D&D 2014', rules: OLD }, generic: { name: 'Generic', rules: PLAIN } } as const;
 export type System = keyof typeof SYSTEMS;
@@ -88,6 +97,8 @@ const alike = (a: unknown, b: unknown): boolean => a && b && typeof a === 'objec
 
 /** The least and the most that each number may be. */
 export const BOUNDS = { hex: [.1, 100], slower: [.001, 1000], faster: [.001, 1000], day: [1, 24], dc: [1, 30], step: [0, 10], short: [.1, 168], long: [.5, 720], gap: [0, 720] } as const;
+/** The same for the speed in a kind of weather. */
+export const THROUGH = [.05, 1] as const;
 /** The same for the speed of a means of travel. MOST: so many of them. */
 export const SPEED = { miles: [.1, 50_000], hours: [.1, 720] } as const, MOST = 50;
 const CHOICES: Partial<Record<keyof Rules, readonly string[]>> = { tired: ['saves', 'rest', 'never'], roads: ['fast', 'clear', 'none'] };
@@ -115,9 +126,15 @@ function listed(from: Record<string, unknown>) {
   from.slower = was('slow', 18, 1, 1000) / normal; from.faster = was('fast', 30, 1, 1000) / normal;
 }
 
+/** The game system that shares the most with these rules in what it says of terrain and weather. Of two alike, the first. */
+function nearest(r: Rules): Rules {
+  const like = (s: Rules) => SKIES.filter(k => r.skies[k] === s.skies[k]).length + KINDS.flatMap(k => Object.keys(s.lands[k]).filter(l => r.lands[k][l as keyof Ground] === s.lands[k][l as keyof Ground])).length + +(r.effects === s.effects) + +(r.lines === s.lines);
+  return Object.values(SYSTEMS).map(s => s.rules).reduce((a, b) => like(b) > like(a) ? b : a);
+}
+
 /** The rules as they were saved, with whatever is missing or makes no sense as it is in the 2024 book. */
 export function rulesOf(saved: unknown): Rules {
-  const from = { ...part(saved) }, out = structuredClone(RULES) as unknown as Record<string, unknown>, { lands, skies } = out as unknown as Rules;
+  const from = { ...part(saved) }, out = structuredClone(RULES) as unknown as Record<string, unknown>, { lands, skies, paceTexts, weatherSpeed } = out as unknown as Rules;
   if (typeof from.roads === 'boolean') from.roads = from.roads ? 'fast' : 'none'; if (from.daily === false) from.gap ??= 0; // saved before there were game systems
   if (!('means' in from)) listed(from); const means = meansIn(from.means); if (means.length) out.means = means;
   for (const k in RULES) {
@@ -126,6 +143,11 @@ export function rulesOf(saved: unknown): Rules {
   }
   for (const k in lands) { const was = part(part(from.lands)[k]); if (PACES.includes(was.pace as Best)) lands[k as LandKind].pace = was.pace as Best; for (const l in LINES) if (rightText(was[l])) lands[k as LandKind][l as keyof typeof LINES] = was[l]; }
   for (const k in skies) { const was = part(from.skies)[k]; if (rightText(was)) skies[k as Sky] = was; }
+  for (const k in weatherSpeed) { const was = part(from.weatherSpeed)[k]; if (within(was, THROUGH)) weatherSpeed[k as Sky] = was; }
+  // Rules saved before a pace had effects get those of the system they are most like, changed or not: whoever plays another game must not find the texts of 2024 among them.
+  if (!('paceTexts' in from)) { const s = nearest(out as unknown as Rules); Object.assign(paceTexts, s.paceTexts); if (typeof from.paceEffects !== 'boolean') out.paceEffects = s.paceEffects; } else for (const k in paceTexts) { const was = part(from.paceTexts)[k]; if (rightText(was)) paceTexts[k as Gait] = was; }
+  // Rules saved before there was a kind of weather get the text their own game system has for it, or they would no longer count as that system's.
+  const late = SKIES.filter(k => !(k in part(from.skies))); if (late.length && late.length < SKIES.length) for (const s of Object.values(SYSTEMS)) { const as = { ...out, skies: { ...skies, ...Object.fromEntries(late.map(k => [k, s.rules.skies[k]])) } } as unknown as Rules; if (alike(as, s.rules)) { Object.assign(skies, as.skies); break; } }
   return out as unknown as Rules;
 }
 
@@ -157,6 +179,8 @@ export function hoursInto(r: Rules, m: Means, chosen: number, wet: boolean, to: 
   if (m.where === 'water') return wet || to.wet ? paceHours(r, m, pace) : Infinity; // it lands at the shore
   return !to.wet ? footHours(r, m, pace, to.best, to.road) : m.where === 'both' ? paceHours(r, m, pace) : Infinity;
 }
+/** What a pace does besides the speed, if the rules tell that at all. */
+export const paceEffect = (r: Pick<Rules, 'free' | 'paceEffects' | 'paceTexts'>, pace: number) => !r.free && r.paceEffects && r.paceTexts[GAITS[pace]]?.trim() || '';
 /** So many hexes, in miles. */
 export const miles = (r: Rules, hexes: number) => +(hexes * r.hex).toFixed(1);
 

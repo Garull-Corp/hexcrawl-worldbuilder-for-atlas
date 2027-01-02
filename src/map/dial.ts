@@ -28,6 +28,7 @@ const LOOKS: Record<Shown, [Look, Look]> = {
   Blizzard: [['#5b6a78', '#98a7b4', '#8b9aa7', '#e6ebee', PALE, .25], ['#202a3c', '#47566e', '#54637b', '#93a2b6', PALE, .25]],
   Sandstorm: [['#7d5429', '#c8975a', '#8f6433', '#5f4020', PALE, .3], ['#2a1c10', '#5d4123', '#3d2a16', '#20150b', PALE, .25]],
   Fog: [['#9aa1a1', '#c9cbc6', '#aab0a9', '#8a9386', DARK, .45], ['#333c4a', '#5a6472', '#4a5462', '#343d4a', PALE, .45]],
+  'Deep freeze': [['#a9cbe0', '#e6f3f8', '#bcd3df', '#f3f9fb', DARK, .9], ['#16263f', '#3f6285', '#4d6a88', '#a7c4d8', PALE, 1]],
   Firestorm: [['#33120f', '#c14a1d', '#4a1a12', '#22100c', PALE, 0], ['#1c0908', '#8c2f12', '#33110c', '#150807', PALE, 0]],
 };
 
@@ -58,6 +59,8 @@ function art(kind: Shown, night: boolean, small: boolean): [string, string] {
     case 'Sandstorm': return ['', `<path d="M0 98V62Q8 46 22 56 30 40 46 52 58 46 66 62 74 70 70 80 96 88 126 80 124 66 134 58 142 42 158 50 172 38 182 52 196 48 200 62V98z" fill="${by('#a8743a', '#4a3219')}" opacity=".92"/>`
       + wind(by('#e9c48a', '#a07a48'), 1.8, 'M8 72Q28 62 46 70 58 76 50 80 42 82 42 76M136 70Q156 60 174 68 188 74 180 80 171 82 172 75M20 90Q60 82 100 90T184 88M14 40Q32 32 54 38M142 34Q160 28 178 36')];
     case 'Fog': return ['', `<g fill="${by('#eceae3', '#8b95a3')}">${[[-14, 70, 190, 14, .55], [24, 58, 190, 10, .4], [-6, 82, 214, 14, .7], [8, 44, 62, 8, .45], [134, 36, 70, 8, .45]].map(([x, y, w, h, o]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" opacity="${o}"/>`).join('')}</g>`];
+    case 'Deep freeze': { const star = (x: number, y: number, r: number) => [0, 1, 2].map(i => { const a = i * Math.PI / 3, c = +(Math.cos(a) * r).toFixed(1), s = +(Math.sin(a) * r).toFixed(1); return `M${x - c} ${y - s}L${x + c} ${y + s}`; }).join('');
+      return ['', lines(star(34, 34, 9) + star(164, 42, 11) + star(56, 62, 6) + star(140, 20, 6), '#fff', 1.6 * big) + dots(18, 23, .7, .7, '#fff')]; }
     case 'Firestorm': return [puff(38, 38, .95, '#1f0c0a') + puff(98, 12, .95, '#2c100c') + puff(160, 34, 1.05, '#1f0c0a'),
       '<path d="M0 98V84Q8 86 10 74 20 80 20 88 30 84 32 70 44 78 42 90 60 92 64 80 74 86 74 92H128Q128 82 138 76 140 86 150 88 154 78 164 68 170 80 168 88 180 86 184 74 192 82 200 82V98z" fill="#ff7a1a"/><path d="M0 98V92Q12 92 14 86 22 92 34 84 42 94 64 90 72 96 100 96 128 96 138 88 148 94 164 82 172 94 186 86 192 92 200 90V98z" fill="#ffc24a"/>' + dots(24, 91, .8, .8, '#ffa53a')];
   }

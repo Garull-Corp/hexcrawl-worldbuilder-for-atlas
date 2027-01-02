@@ -1,7 +1,7 @@
 // Random encounters: when the party meets something, and what the GM's own tables say it is. Whoever keeps the tables reads them: in Obsidian they stand in notes, or are folders of Atlas's encounters.
 // All of it is the GM's. None of it is handed to anything that players see.
 import type { Spot } from '../generator/types';
-import { camped } from '../map/clock';
+import { camped, idled } from '../map/clock';
 import type { Walk } from '../map/clock';
 import { LANDS, RULES } from '../map/rules';
 import type { LandKind, Rules } from '../map/rules';
@@ -39,6 +39,13 @@ export function metAtRest(c: Checks, from: Walk, to: Walk, r: Rules = RULES, las
     if (next.t > at.t && last <= began + 1e-6 && struck(c, dice)) { const a = Math.max(at.t, began); return a + dice() * (next.t - a); } at = next;
   }
 }
+
+/** A rest or a wait up to this point, as far as the party gets: an encounter breaks it off at its hour. left: the hours that are then still to go. checks: none where nothing can be met. */
+export function stay(from: Walk & { met?: Met }, goal: Walk, checks: Checks | null, r: Rules = RULES, dice: Dice = Math.random): { to: Walk; met: boolean; left: number } {
+  const at = checks ? metAtRest(checks, from, goal, r, from.met?.t, dice) : null, to = at == null || at > goal.t - 1e-6 ? goal : idled(from, at - from.t, r); return { to, met: at != null, left: goal.t - to.t };
+}
+/** What there is still to do of it. */
+export const rest = (left: number, long: boolean): Onward | null => left < .01 ? null : long ? { long: true } : { hours: left };
 
 /* ---------- what ---------- */
 /** What a table gave. text: in Markdown, with its dice rolled. from: the note it stands in, by which its links are found. fault: why there is none. atlas: the encounter in Atlas, by its id. */

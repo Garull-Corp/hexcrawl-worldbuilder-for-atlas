@@ -1,9 +1,10 @@
 // Invents the land beyond the exported map, one sheet of 22 x 26 hexes at a time.
 // growSheet(sx, sy, W) reads what is already known next to the new sheet, so terrain, rivers and roads carry on across the join.
 // It runs in the page or in a worker, so it touches no DOM. Same seed and same order of sheets, same world.
-import { offshore, fold, HW, OX, OY, COLS, ROWS, hexCentre, hexAt, neighbours, key, sheetOf, apart, clusterOf, rng, hash, clamp, mix, step, noiseField, LIMIT, FRAME, onContinent, curve } from './hex';
+import { latticeOf, fold, HW, OX, OY, COLS, ROWS, key, sheetOf, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
 import { layCanyons } from './canyons';
 import DRESS from '../data/styles.json';
+import type { Lattice } from './hex';
 import type { Hex, MapSheet, Plan, Realm, Region, RoadEnd, Spot, Stream, Terrain, Town, World } from './types';
 
 
@@ -31,12 +32,15 @@ export const REALMS: Record<string, Realm> = {
   glow: { title: 'Amber dunes', at: .94, s: { desert: 1, water: -.35, 'forest-dark': -.6, 'forest-dead': .1 }, leaf: 0, light: .5, palm: .15, words: 'Amber,Dust,Scorpion,Mirage,Salt' },
   lava: { title: 'Burning lands', at: .7, rare: .75, s: { mountain: .65, 'forest-dead': .7, plains: .2, desert: -4, swamp: -2 }, leaf: 0, light: 0, crater: 1, vein: '#f24e18', shard: '#2b2523', words: 'Ash,Ember,Cinder,Scorch,Black' },
 };
+/** The terrain of a hex as the rules and the tables of encounters have it. */
+export const kindOf = (h: Hex) => h.molten ? 'lava' : h.t === 'plains' && REALMS[h.land]?.snow === 1 ? 'arctic' : h.t;
+
 /* Which country lies where. The wild is cut into patches some 14 hexes across with ragged borders; cold kinds lie to the north
    and hot ones to the south. Around the drawn maps it fades into their own country, "home". Returns [name, share] pairs. */
 /** One patch of the wild: its middle, and its kind of country. */
 interface Patch { x: number; z: number; n: string }
-function countries(seed: number, drawn: number[][]) {
-  const F = noiseField(seed ^ 0x51ab3c7), SIZE = 1250, TOP = FRAME.y0 * ROWS * 75 - 975, DEEP = (FRAME.y1 - FRAME.y0 + 1) * ROWS * 75, cells = new Map<number, Patch>(), names = Object.keys(REALMS);
+function countries(seed: number, drawn: number[][], { frame }: Lattice) {
+  const F = noiseField(seed ^ 0x51ab3c7), SIZE = 1250, TOP = frame.y0 * ROWS * 75 - 975, DEEP = (frame.y1 - frame.y0 + 1) * ROWS * 75, cells = new Map<number, Patch>(), names = Object.keys(REALMS);
   const cell = (i: number, j: number) => {
     const k = i * 1000 + j; let c = cells.get(k); if (c) return c; const R = rng(seed ^ Math.imul(i + 500, 73856093) ^ Math.imul(j + 500, 19349663)); R();
     const x = (i + .5 + (R() - .5) * .8) * SIZE, z = (j + .5 + (R() - .5) * .8) * SIZE, south = clamp((z - TOP) / DEEP) + (R() - .5) * .24, w = names.map(n => (REALMS[n].rare || 1) * Math.exp(-(((south - REALMS[n].at) / .15) ** 2)) + 1e-6);
@@ -68,8 +72,8 @@ export const ADJ = 'Broken,Cursed,Forgotten,Forsaken,Haunted,Ruined,Shattered,Si
 export const GOOD = 'beauty,culture,happiness,leadership,nature,people,religion,safety,trade,wealth'.split(',');
 
 // Where the sea lies from a hex, as the City Generator wants it: 0 is east, .5 north, 1 west and -.5 south. Null without water beside it.
-export const seaward = (q: number, r: number, wet: (n: Spot) => boolean): number | null => {
-  const [x, z] = hexCentre(q, r), to = neighbours(q, r).filter(wet).map(n => hexCentre(...n)).map(([a, b]) => [a - x, b - z]); if (!to.length) return null;
+export const seaward = ({ hexCentre, neighbours, toMap }: Lattice, q: number, r: number, wet: (n: Spot) => boolean): number | null => {
+  const [x, z] = hexCentre(q, r), to = neighbours(q, r).filter(wet).map(n => hexCentre(...n)).map(([a, b]) => toMap(a - x, b - z)); if (!to.length) return null;
   const sum = to.reduce((s, d) => [s[0] + d[0], s[1] + d[1]], [0, 0]), [a, b] = Math.hypot(...sum) > 1 ? sum : to[0]; // water on opposite sides: either will do
   return Math.round(Math.atan2(-b, a) / Math.PI * 1000) / 1000 + 0; // + 0: no -0
 };
@@ -84,11 +88,11 @@ export const LIVING: Record<string, string> = { desert: 'desert', mountain: 'mou
 export const dungeonAt = (name: string, seed: number) => `https://watabou.github.io/one-page-dungeon/?seed=${seed}&name=${encodeURIComponent(name)}&from=perilous`;
 
 // Where each mountain and dune stands. range: how many of a hex's neighbours are mountains too.
-export function relief(all: Hex[], range: (h: Hex) => number): Pick<Plan, 'peaks' | 'dunes'> {
-  const peaks: number[][] = [], dunes: number[] = [];
+export function relief({ hexCentre, fromMap }: Lattice, all: Hex[], range: (h: Hex) => number): Pick<Plan, 'peaks' | 'dunes'> {
+  const peaks: number[][] = [], dunes: number[] = [], south = fromMap(0, 1);
   for (const h of all) {
     const [x, z] = hexCentre(h.q, h.r), a = (c: number): number => hash(h.q, h.r, c);
-    if (h.t === 'mountain') { const n = range(h); for (let i = 0; i < 3; i++) { const g = 2.1 * i + a(30) * 6.28, d = i ? 24 : 9 * a(31), K = REALMS[h.land], ht = (34 + n * 15 + a(32 + i) * 38) * (i ? .72 : 1) * (K?.high || 1); peaks.push([x + Math.cos(g) * d, z + Math.sin(g) * d + Math.min(26, ht * .18), ht * (1.25 + a(36 + i) * .4) * (K?.crater && !i ? 1.25 : 1), ht, K?.crater && !i ? 1 : 0]); } }
+    if (h.t === 'mountain') { const n = range(h); for (let i = 0; i < 3; i++) { const g = 2.1 * i + a(30) * 6.28, d = i ? 24 : 9 * a(31), K = REALMS[h.land], ht = (34 + n * 15 + a(32 + i) * 38) * (i ? .72 : 1) * (K?.high || 1); peaks.push([x + Math.cos(g) * d + south[0] * Math.min(26, ht * .18), z + Math.sin(g) * d + south[1] * Math.min(26, ht * .18), ht * (1.25 + a(36 + i) * .4) * (K?.crater && !i ? 1.25 : 1), ht, K?.crater && !i ? 1 : 0]); } }
     if (h.t === 'desert' && a(40) < .95) { dunes.push(x + (a(41) - .5) * 70, z + (a(42) - .5) * 60, 40 + a(43) * 38); if (a(44) < .35) dunes.push(x + (a(45) - .5) * 80, z + (a(46) - .5) * 70, 34 + a(47) * 26); }
   }
   return { peaks, dunes };
@@ -98,6 +102,7 @@ export function relief(all: Hex[], range: (h: Hex) => number): Pick<Plan, 'peaks
 /** Where three hexes meet, which is where rivers run. to: the corners next to it. high: how many of its hexes are mountains. */
 interface Corner { k: string; x: number; z: number; hex: Hex[]; to: Corner[]; wet?: boolean; ok?: boolean; high?: number }
 export function growSheet(sx: number, sy: number, W: World): Plan {
+  const { hexCentre, hexAt, neighbours, apart } = W.hex;
   const R = rng(W.wild ^ Math.imul(sx + 50, 73856093) ^ Math.imul(sy + 50, 19349663)), pick = <A>(a: ArrayLike<A>): A => a[R() * a.length | 0], F = W.fields ||= noiseField(W.wild ^ 0x2f6e2b1);
   const q0 = sx * COLS, r0 = sy * ROWS, mine = new Map<string, Hex>(), inside = (q: number, r: number, m = 0) => q >= q0 + m && q < q0 + COLS - m && r >= r0 + m && r < r0 + ROWS - m;
   const get = (q: number, r: number) => mine.get(key(q, r)) || W.hexes.get(key(q, r)), typeAt = (q: number, r: number) => get(q, r)?.t;
@@ -115,7 +120,7 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
     const pull: Record<string, number> = {}; for (const k of known) { const d = apart([k.q, k.r], [q, r]); if (d < 9) pull[fold(k.t)] = Math.max(pull[fold(k.t)] || 0, 1.7 * Math.exp(-(d - 1) / (2 + 1.6 * hash(k.q, k.r, 3)))); }
     for (const t in pull) score[t] += pull[t];
     if (W.shore) score.water += W.shore(q, r) ? 2.4 : -.6; // round a world that is planned in whole: sea beside its sea, land beside its land
-    const out = offshore(x, z); if (out > 0) { // outside the four by four: a coast 60 to 1130 units out, a few islands, then open sea
+    const out = W.hex.offshore(x, z); if (out > 0) { // outside the continent: a coast 60 to 1130 units out, a few islands, then open sea
       const coast = clamp(480 + 1500 * F.fbm(x / 1000 + 600, z / 1000, 3) + 150 * F.n(x / 230 + 610, z / 230), 60, 1130);
       if (out > 1300) score.water = 99; else if (out > coast + 160 && F.n(x / 170 + 620, z / 170) > .6) score.water = -9; else score.water += 8 * step(coast - 130, coast + 130, out);
     }
@@ -182,7 +187,7 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
     const coast = near(h, 'water') > 0, river = riverHexes.has(key(h.q, h.r)), walled = type !== 'village', seed = seedNo(), good = pick(GOOD), bad = pick(GOOD.filter(g => g !== good));
     const name = fresh(() => { const a = h.land && R() < .5 ? pick(REALMS[h.land].words.split(',')) : pick(WORD.a), b = pick(WORD.b); return R() < .13 ? `${a} ${b[0].toUpperCase() + b.slice(1)}` : a + (a.endsWith(b[0]) ? b.slice(1) : b); });
     const kind = coast ? (type === 'village' ? 'fishing' : 'port') : river && walled ? 'riverside' : LIVING[fold(h.t)], size = type === 'city' ? 40 + (R() * 15 | 0) : 15 + (R() * 16 | 0);
-    h.town = { name, type, walled, info: `A ${walled ? 'walled ' : ''}${kind} ${type} of abundant ${good} ${R() < .5 ? 'but' : 'and'} scarce ${bad}.`, link: drawnAt(type, name, { seed, size, river, coast, sea: seaward(h.q, h.r, n => typeAt(...n) === 'water'), shanty: type !== 'village' && R() < .5 }) };
+    h.town = { name, type, walled, info: `A ${walled ? 'walled ' : ''}${kind} ${type} of abundant ${good} ${R() < .5 ? 'but' : 'and'} scarce ${bad}.`, link: drawnAt(type, name, { seed, size, river, coast, sea: seaward(W.hex, h.q, h.r, n => typeAt(...n) === 'water'), shanty: type !== 'village' && R() < .5 }) };
   };
   const water = (h: Hex) => near(h, 'water') ? 1.6 : 0, live = (h: Hex) => ({ plains: 1.5, desert: .9, 'forest-dark': .9, 'forest-dead': .2, swamp: .4, mountain: -1.2 } as Record<string, number>)[fold(h.t)] + (riverHexes.has(key(h.q, h.r)) ? 1.3 : 0) + 2 * ((REALMS[h.land]?.folk || 1) - 1);
   const size = all.filter(land).length / all.length;
@@ -222,9 +227,9 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
   }
 
   // Journeys begun before there were kinds of country keep the land they had, without canyons.
-  const { canyons, canyonHexes } = W.kinds ? layCanyons(all, rivers.map(r => r.pts), roadPaths, (q, r) => inside(q, r, 1)) : { canyons: [], canyonHexes: [] };
+  const { canyons, canyonHexes } = W.kinds ? layCanyons(W.hex, all, rivers.map(r => r.pts), roadPaths, (q, r) => inside(q, r, 1)) : { canyons: [], canyonHexes: [] };
 
-  const { peaks, dunes } = relief(all, h => near(h, 'mountain'));
+  const { peaks, dunes } = relief(W.hex, all, h => near(h, 'mountain'));
   return { sx, sy, hexes: all, regions, rivers, riverHexes: [...riverHexes], canyons, canyonHexes, roadPaths, peaks, dunes, icons: [] };
 };
 
@@ -233,7 +238,8 @@ export function growSheet(sx: number, sy: number, W: World): Plan {
 // The first map sits at the middle. Any others are fixed too, each at its own place, and the land between is grown to join them.
 // wild: the seed of everything the drawn maps leave open. Journeys begun before there were kinds of country have none, and keep the land they had.
 export const newWorld = (maps: MapSheet[], wild?: number): World => {
-  const W = { seed: maps[0].seed, tide: wild ? (hash(wild % 9973, 5, 81) - .5) * .2 : 0, wild: wild || maps[0].seed, kinds: !!wild, countryAt: wild ? countries(wild, maps.map(m => [(m.at?.[0] || 0) * COLS * HW, (m.at?.[1] || 0) * ROWS * 75])) : (home => () => home)([['home', 1]] as [string, number][]), hexes: new Map(), sheets: [], names: new Set(), regionOf: new Map(), roadPairs: new Set(), roadHexes: new Set(), roadEnds: [], gulfs: [] } as World;
+  const hex = latticeOf(maps[0]), { hexCentre, hexAt, neighbours, frame } = hex;
+  const W = { hex, seed: maps[0].seed, tide: wild ? (hash(wild % 9973, 5, 81) - .5) * .2 : 0, wild: wild || maps[0].seed, kinds: !!wild, countryAt: wild ? countries(wild, maps.map(m => [(m.at?.[0] || 0) * COLS * HW, (m.at?.[1] || 0) * ROWS * 75]), hex) : (home => () => home)([['home', 1]] as [string, number][]), hexes: new Map(), sheets: [], names: new Set(), regionOf: new Map(), roadPairs: new Set(), roadHexes: new Set(), roadEnds: [], gulfs: [] } as World;
   W.learn = (s: Plan) => { for (const h of s.hexes) { W.hexes.set(key(h.q, h.r), h); const n = (h.town || h.danger)?.name; if (n) W.names.add(n); } for (const g of s.regions) { W.names.add(g.name); for (const h of g.hexes) W.regionOf.set(key(...h), g.name); } };
   // Remembers all that a new sheet changes, down to the names it takes and the roads it carries on. What comes back puts the world as it was, once.
   W.mark = () => {
@@ -268,7 +274,7 @@ export const newWorld = (maps: MapSheet[], wild?: number): World => {
   if (W.kinds) for (const s of fixed) { for (const h of s.hexes) { const n = (h.town || h.danger)?.name; if (n) W.names.add(n); } for (const g of s.regions) W.names.add(g.name); } // names on the drawn maps are taken, whichever land is charted first
   if (maps.some(M => 'plan' in M)) {
     // Its hexes say which country they are, and where two kinds meet they mix. Past its edge the last ones go on.
-    const N = noiseField(W.seed ^ 0x51ab3c7), x0 = FRAME.x0 * COLS, y0 = FRAME.y0 * ROWS, x1 = (FRAME.x1 + 1) * COLS - 1, y1 = (FRAME.y1 + 1) * ROWS - 1, within = (q: number, r: number) => W.hexes.get(key(clamp(q, x0, x1), clamp(r, y0, y1)));
+    const N = noiseField(W.seed ^ 0x51ab3c7), x0 = frame.x0 * COLS, y0 = frame.y0 * ROWS, x1 = (frame.x1 + 1) * COLS - 1, y1 = (frame.y1 + 1) * ROWS - 1, within = (q: number, r: number) => W.hexes.get(key(clamp(q, x0, x1), clamp(r, y0, y1)));
     const h0 = (m: Map<string, number>) => m.keys().next().value as string;
     W.countryAt = (x, z) => {
       const X = x + 46 * N.fbm(x / 120, z / 120, 3), Z = z + 46 * N.fbm(x / 120 + 40, z / 120, 3), h = hexAt(X, Z), sum = new Map<string, number>(); let all = 0;

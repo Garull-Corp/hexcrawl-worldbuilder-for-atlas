@@ -11,8 +11,9 @@ export interface AtlasRenderer {
   getMapImage(): { deps: { service: { client: { prebuild(read: () => Promise<ArrayBuffer>, of: { path: string; size: number; mtime: number }): Promise<unknown> }; open(file: TFile): Promise<{ handle: unknown }>; close(handle: unknown): void } } };
   getAppInstance(): { ticker: { started: boolean; start(): void; stop(): void } };
   getViewportInstance(): { setZoom(zoom: number, centred: boolean): void; moveCenter(x: number, y: number): void };
+  getGridSystem?(): { setGridType?(type: string): void } | null;
 }
 /** A scene's file. */
-export interface SceneFile { state: { background?: string | null; grid: Record<string, unknown>; objects: { tokens: Record<string, unknown>; fog?: Record<string, unknown> } } }
+export interface SceneFile { state: { background?: string | null; grid: Record<string, unknown>; objects: { tokens: Record<string, unknown>; fog?: Record<string, unknown> }; levels?: { id: string; elevation?: { bottom: number } }[] } }
 /** A note's properties. Anybody may have written them, so nothing is known of what they hold. */
 export type Props = Record<string, unknown>;

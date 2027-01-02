@@ -1,11 +1,12 @@
 // Each first map is a world of its own, and every party has one place and one journey in each. The plugin is the real one; Obsidian and the map on screen are stood in for.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FLATTOP, POINTY } from '../src/generator/hex';
 import HexcrawlPlugin from '../src/obsidian/plugin';
 import type { State } from '../src/party/journey';
 
 const screen = vi.hoisted(() => ({ options: null as any }));
 vi.mock('obsidian', () => {
-  class Plugin { constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
+  class Plugin { manifest = { id: 'hexcrawl', dir: 'hexcrawl' }; constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
   class Part {} return { Plugin, WorkspaceLeaf: Part, ItemView: Part, Modal: Part, PluginSettingTab: Part, AbstractInputSuggest: Part, TFolder: Part, Setting: Part, ButtonComponent: Part, Notice: Part, TFile: class { extension = 'md'; basename: string; constructor(public path: string) { this.basename = path.replace(/^.*\/|\.md$/g, ''); } }, normalizePath: (p: string) => p };
 });
 vi.mock('../src/obsidian/obsidian.css', () => ({}));
@@ -18,7 +19,7 @@ const walked = (q: number, r: number, wild = 77): State => ({ q, r, t: 30, miles
 async function vaultOf(notes: Record<string, Record<string, any>>, saved: any) {
   const { TFile } = await import('obsidian'), files = Object.keys(notes).map(n => new (TFile as any)(`parties/${n}.md`)); let on: Record<string, ((f?: any) => void)[]> = {};
   const hear = (what: string, f: () => void) => { (on[what] ??= []).push(f); }, app = {
-    vault: { on: hear, getMarkdownFiles: () => files, getFileByPath: (p: string) => files.find(f => f.path === p) ?? null }, workspace: { on: hear, onLayoutReady: (f: () => void) => f(), getLeavesOfType: (): unknown[] => [] }, plugins: { plugins: {} },
+    vault: { configDir: '.obsidian', adapter: { exists: async () => false }, on: hear, getMarkdownFiles: () => files, getFileByPath: (p: string) => files.find(f => f.path === p) ?? null }, workspace: { on: hear, onLayoutReady: (f: () => void) => f(), getLeavesOfType: (): unknown[] => [] }, plugins: { plugins: {} },
     metadataCache: { on: hear, getFileCache: (f: any) => ({ frontmatter: notes[f.basename] }) }, fileManager: { processFrontMatter: async (f: any, change: (p: any) => void) => { change(notes[f.basename]); on.changed.forEach(h => h(f)); } },
   };
   let plugin: any, map: any;
@@ -109,3 +110,28 @@ it('deleting a generated world takes its journeys and its scenes with it, and no
   expect(v.plugin.world.chart.seed).toBe(5); v.plugin.shelf.forget('5'); await pass(); expect(v.plugin.world.maps).toEqual([A]); expect(Object.keys(v.disk.charts)).toEqual(['6']); expect(Object.keys(v.disk.scenes).sort()).toEqual(['', '6/']); expect(Object.keys(v.disk.journeys).sort()).toEqual(['1', '6']);
 });
 it('a generated world that is no longer there gives way to the drawn maps', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { world: '5' }); expect(plugin.world.maps).toEqual([A]); });
+it('the same land with the other hexes is another world, whose numbers are its own', async () => {
+  const notes: any = { Gulls: gulls(), 'Old mill': { hex: '0412' } }, v = await vaultOf(notes, {}), { plugin } = v; v.open().follow('g', walked(15, 3)); await pass(); const flat = { ...chart('Sagria', 5), tops: 'flat' as const };
+  plugin.shelf.keep('5', chart('Sagria', 5)); plugin.shelf.keep('5-flat', flat); expect(Object.keys(plugin.kept.charts).sort()).toEqual(['5', '5-flat']);
+  plugin.choose('5'); await pass(); plugin.notes.journey().write(walked(2, 9)); await pass(); expect(notes.Gulls.hex).toBe('0209'); expect(plugin.grid).toBe(POINTY); expect(plugin.hexes.notes()[0].at).toEqual([4, 12]);
+  plugin.choose('5-flat'); await pass(); expect(plugin.grid).toBe(FLATTOP); expect(plugin.notes.journey().read().state).toBeNull(); expect(plugin.hexes.notes()[0].at).toEqual(FLATTOP.hexOf('0412'));
+  plugin.notes.journey().write(walked(3, -20)); await pass(); expect(notes.Gulls.hex).toBe(FLATTOP.num(3, -20)); expect(notes.Gulls.hex).toBe('-0703'); await v.begin(); expect(v.plugin.world.chart.tops).toBe('flat'); expect(v.plugin.notes.journey().read().state).toEqual(walked(3, -20));
+  v.plugin.choose('5'); await pass(); expect(notes.Gulls.hex).toBe('0209'); v.plugin.shelf.forget('5-flat'); expect(Object.keys(v.plugin.kept.charts)).toEqual(['5']);
+});
+it('a world is in 2D only when the GM says so, and keeps its journey either way', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)), 6: JSON.stringify(chart('Cuthia', 6)) }, journeys: { 5: walked(1, 1) } }), page = { createEl: () => ({}), remove() {} }, el = { createDiv: () => page }; expect(v.plugin.plain).toBe(false); // saved before there was a choice
+  v.plugin.plain = true; await pass(); expect(v.disk.plain).toEqual(['5']); expect(v.disk.journeys[5]).toEqual(walked(1, 1)); expect(v.disk.charts[5]).toBe(JSON.stringify(chart('Sagria', 5)));
+  await v.begin(); expect(v.plugin.plain).toBe(true); screen.options = null; v.plugin.mount(el, v.plugin.atlas.bridge('tab')).dispose(); expect(screen.options).toBeNull(); // no 3D map, also without Atlas
+  v.plugin.choose('6'); expect(v.plugin.plain).toBe(false); v.plugin.choose('drawn'); v.plugin.plain = true; expect(v.plugin.plain).toBe(false); v.plugin.choose('5'); expect(v.plugin.plain).toBe(true);
+  v.plugin.plain = false; v.open(); expect(screen.options).not.toBeNull(); v.plugin.plain = true; v.plugin.shelf.forget('5'); await pass(); expect(v.disk.plain).toEqual([]);
+});
+it('nonsense for the worlds in 2D only is as if nothing was saved', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { plain: 'all' }); expect(plugin.kept.plain).toEqual([]); });
+it('the newest world comes first in the list, whatever the seeds, and also after a restart', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { maps: [], charts: { 50: JSON.stringify(chart('Old', 50)) } }), names = () => v.plugin.worlds.map((w: any) => w.name); // Old is from before the order was kept
+  for (const [name, seed] of [['First', 900], ['Second', 5], ['Third', 300]] as const) v.plugin.shelf.keep('', chart(name, seed)); expect(names()).toEqual(['Third', 'Second', 'First', 'Old']);
+  await pass(); await v.begin(); expect(names()).toEqual(['Third', 'Second', 'First', 'Old']); v.plugin.shelf.forget('5'); v.plugin.shelf.keep('', chart('First', 900)); expect(names()).toEqual(['First', 'Third', 'Old']); expect(v.plugin.kept.made).toEqual(['300', '900']);
+});
+it('a party moved through its note leaves the ice and what it met behind', async () => {
+  const notes: any = { Gulls: gulls() }, v = await vaultOf(notes, {}); v.open().follow('g', { ...walked(15, 3), ice: true, met: { text: 'Wolves' } as State['met'] }); await pass(); await v.write('Gulls', '1510');
+  const s = v.open().journey().read().state!; expect(s).toMatchObject({ q: 15, r: 10, placed: true, met: { text: 'Wolves', gone: true } }); expect(s).not.toHaveProperty('ice');
+});

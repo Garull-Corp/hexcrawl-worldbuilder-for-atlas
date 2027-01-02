@@ -1,6 +1,6 @@
 {
   "name": "hexcrawl-worldbuilder-for-atlas",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A community extension, not made, endorsed or supported by Atlas VTT or Atlas Online. Generate whole fantasy worlds of hexes and travel them in 2D or 3D, with weather, fog of war, encounters and notes on hexes.",
   "private": true,
   "type": "module",
@@ -12,6 +12,7 @@
     "typecheck": "tsc",
     "lint": "eslint --config eslint.directory.config.mjs --quiet .",
     "test": "vitest run",
+    "changelog": "node tools/changelog.mjs",
     "preflight": "node tools/preflight.mjs"
   },
   "author": "Gabriele Garulli",
@@ -38,6 +39,7 @@
     "@types/three": "^0.187.0",
     "eslint": "^10.17.0",
     "eslint-plugin-obsidianmd": "^0.6.0",
+    "fake-indexeddb": "^6.2.9",
     "obsidian": "^1.16.0",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.79.0",

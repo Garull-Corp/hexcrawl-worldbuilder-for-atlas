@@ -12,6 +12,9 @@ main{flex:1 0 auto;display:flex;flex-direction:column;align-items:center;justify
 .kept li{display:flex;align-items:center;border-top:1px solid #cfc8b0}.kept li:last-child{border-bottom:1px solid #cfc8b0}
 .kept a{flex:1;min-width:0;padding:11px 8px;font-weight:700;text-decoration:none;overflow-wrap:anywhere}.kept a:hover{background:#ebe4d0}
 .kept button{min-height:44px;padding:0 10px;border:0;background:none;color:#5d5c49;cursor:pointer}.kept button:hover{color:#892b21;text-decoration:underline}.kept button.sure{color:#892b21;font-weight:700}
+.lands{width:min(380px,100%)}.lands h2{margin:0;font-size:17px}.lands p{margin:2px 0 10px;color:#5d5c49;font-size:15px}.lands ul{list-style:none;margin:0;padding:0}
+.lands li{display:flex;align-items:center;border-top:1px solid #cfc8b0}.lands li:last-child{border-bottom:1px solid #cfc8b0}.lands span{flex:1;min-width:0;padding:8px;overflow-wrap:anywhere}.lands small{display:block;color:#5d5c49;font-size:15px}
+.lands button{min-height:44px;padding:0 10px;border:0;background:none;color:#5d5c49;cursor:pointer}.lands button:hover{color:#892b21;text-decoration:underline}
 .lost{margin:0;text-align:center}
 .home{position:absolute;inset:0;overflow:auto;display:flex;flex-direction:column;align-items:center}
 canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -29,6 +32,11 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 .steps [aria-current]{color:#892b21;font-weight:700}.steps [aria-current]::before{background:#892b21;border-color:#892b21;color:#f7f4eb}
 h1{margin:0;font:32px/1.08 Neucha,"Comic Sans MS",cursive;overflow-wrap:anywhere;text-wrap:balance;outline:none}
 #start-tells{margin:0;text-wrap:pretty}
+.tops{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0;min-width:0}.tops legend{padding:0 0 4px;font-weight:700}.tops small{width:100%;color:#5d5c49;font-size:15px}
+.tops label{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:6px 8px;border:2px solid #8b8467;border-radius:6px;white-space:nowrap;cursor:pointer}.tops svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.tops label:hover{border-color:#892b21}.tops label:has(:checked){border-color:#892b21;background:#892b21;color:#f7f4eb;font-weight:700}.tops label:has(:focus-visible){outline:3px solid #1d4f86;outline-offset:2px}.tops label:has(:disabled){opacity:.6;cursor:default}
+.sizes label{flex:1 1 40%;line-height:1.15;text-align:center}.sizes label small{display:block;width:auto;color:inherit;font-weight:400;font-size:14px}
+.tops input{position:absolute;width:1px;height:1px;margin:0;opacity:0}
 .does button:disabled{opacity:.6;cursor:default}
 .does{display:flex;flex-wrap:wrap;gap:8px}.does .make{width:100%;min-height:54px;padding:8px 14px 10px;font-size:25px}
 .other{min-height:44px;padding:6px 14px;border:2px solid #cfc8b0;border-radius:6px;background:none;cursor:pointer}.does .other:hover{border-color:#892b21;color:#892b21}
