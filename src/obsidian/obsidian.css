@@ -26,11 +26,11 @@
 .callout[data-callout=players]{--callout-color:43,90,140;--callout-icon:lucide-users}
 
 /* Over an Atlas scene: the map. Atlas lets the mouse through its overlay, so it says for itself what it takes. */
-.hexcrawl-stage{position:absolute;inset:0;pointer-events:none!important} /* Atlas gives the mouse to whatever lies right in its overlay */
+.hexcrawl-stage.hexcrawl-stage.hexcrawl-stage{position:absolute;inset:0;pointer-events:none} /* three times, to weigh more than Atlas, which gives the mouse to whatever lies right in its overlay */
 .hexcrawl-unseen{visibility:hidden}
 .hexcrawl-stage .hexcrawl-tab{position:absolute;inset:0;overflow:hidden;pointer-events:auto}
-/* Of what Atlas has around its map, only the scene tabs and the list of them show, above ours. All of it is a layer at 1000, and its overlay one at 2000. While Atlas itself covers the scene with something, it is left as it is. */
-.hexcrawl-under:not([data-atlas-covered])>.atlas-react-ui-container{z-index:2001!important;visibility:hidden}
+/* Of what Atlas has around its map, only the scene tabs and the list of them show, above ours. All of it is one layer, which atlas.ts lifts above its overlay. While Atlas itself covers the scene with something, it is left as it is. */
+.hexcrawl-under:not([data-atlas-covered])>.atlas-react-ui-container{visibility:hidden}
 .hexcrawl-under:not([data-atlas-covered]) :is(.atlas-scene-tab-bar,.atlas-scene-switcher){visibility:visible}
 
 /* The two buttons that go from the flat map to the 3D one and back. They lie over both, below Atlas's scene tabs. */

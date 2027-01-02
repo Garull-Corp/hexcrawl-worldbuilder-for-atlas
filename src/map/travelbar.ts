@@ -31,6 +31,14 @@ export const waysOf = (all: Means[], mode: string, pace: number) => all.map((m, 
   return `<div class="way${is ? ' is' : ''}">${m.paces ? part(0, PACE[0]) : ''}${part(1, `${signOf(m)}<b>${esc(m.name)}</b>`)}${m.paces ? part(2, PACE[2]) : ''}</div>`;
 }).join('');
 
+/** Says of a button whether the menu it opens is open. What tells its name when pointed at knows it too, and is silent meanwhile. */
+export const unfolded = (b: HTMLElement, on: boolean) => { b.ariaExpanded = String(on); b.closest('[data-tip]')?.classList.toggle('opened', on); };
+/** Has the names told to whoever moves about the bar with the keyboard, as they are to the mouse. */
+export function tellNames(bar: HTMLElement) {
+  const mark = (e: FocusEvent) => { const b = e.target as HTMLElement, tip = b.parentElement; if (tip?.dataset.tip) tip.classList.toggle('keyed', e.type === 'focusin' && b.matches(':focus-visible')); };
+  bar.addEventListener('focusin', mark); bar.addEventListener('focusout', mark);
+}
+
 /** Where an arrow key leads from one button of a menu: across its row, or to the same place in the next row that has one there, and else to that row's middle. Undefined for any other key. */
 export function stepTo(key: string, from: { row: number; at: number }, rows: number[][]): { row: number; at: number } | undefined {
   const across = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0, down = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;

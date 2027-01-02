@@ -1,7 +1,7 @@
 // Scene, hex grid, settlements, camera and travel for the 3D hexcrawl map.
 import * as THREE from 'three';
 import * as HEX from '../generator/hex';
-import { REALMS, STYLES, kindOf, newWorld } from '../generator/world';
+import { REALMS, STYLES, newWorld } from '../generator/world';
 import { logOf, sizeOf } from '../generator/book';
 import type { Title } from '../generator/book';
 import { keeper, opened } from '../generator/keeper';
@@ -30,14 +30,14 @@ import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
 import { LANDS, LINES as TOLD, aboard, distance, height, inUnit, UNIT, many, meansOf, miles, paceEffect, type Best, type LandKind, type Rules, type Unit } from './rules';
-import { PACE, byNow, effectsOf, nextIn, toldNow, waysOf } from './travelbar';
+import { PACE, byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { footing, frontsOver, iceOver, omenOf } from './omen';
 import { MET, lateTold, pairsOf, savesTold, travels } from './travel';
-import { clouded, effectOf, feltAt, harsh, markOf, nameOf, reach, speedIn, type Front } from './weather';
+import { feltAt, harsh, markOf, nameOf, reach, speedIn, type Front } from './weather';
 import { SHUT } from '../generator/shards';
 import type { Shards } from '../generator/shards';
-import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Things, Town, Village } from '../generator/types';
+import type { City, Hex, MapSheet, Packed, PackedSheet, Round, Site, Spot, Tell, Town, Village } from '../generator/types';
 import { back as stepBack, stepOf, type Journey, type State } from '../party/journey';
 import { SCALE, flatOf } from './bridge';
 import type { Bridge, LiveMap } from './bridge';
@@ -444,7 +444,7 @@ function tend(now: number, lens: THREE.PerspectiveCamera = camera, tall = vh * r
   rank.forEach(({ s, u }, i) => {
     if (!s.whole) { if (!s.patch) lend(s); return; } const has = s.page.lvl, near = (l: number) => i < ROOM[l] && u < SHARP[l] * (has <= l ? 1.25 : 1), want = near(0) ? 0 : near(1) ? 1 : 2;
     if (want < 2 && !s.patch) { lend(s); dim = true; } else if (want === 2 && s.patch) { giveBack(s); dim = true; }
-    if (want === has) return; if (want === 2) show(s, s.low); else if (!loading && !(s.tired > now)) sharpen(s, want);
+    if (want === has) return; if (want === 2) show(s, s.low); else if (!loading && !(s.tired > now)) void sharpen(s, want);
   });
   for (const p of patches) if (p.s) for (const t of p.tiles) { const u = Math.max(0, Math.hypot(p.s.ox + t.x - eye.x, eye.y, p.s.oz + t.z - eye.z) - 180) * unit, n = u < 1.9 ? 1 : u < 3.8 ? 2 : u < 7.6 ? 4 : 8; if (n !== t.n) stride(p, t, n); }
   const t0 = performance.now();
@@ -548,7 +548,7 @@ function kindle() {
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), { sunup, sundown } = hours, dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = lightOf(hours);
+const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = lightOf(hours);
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
@@ -632,11 +632,12 @@ const vigor = staminaBar(root), drain = (walked = S.walked) => vigor(worn({ walk
 const MENUS = { mode: 'ways', rest: 'rests', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'places'] as const;
 // On a phone the places and the tools stand on their own, and in a town the tools are in the bar that is there.
 const arrange = () => { const small = phone(), put = (el: HTMLElement, home: HTMLElement, before: HTMLElement | null) => { if (el.parentElement !== home) home.insertBefore(el, before); }; put($('spots'), small ? root : $('bar'), small ? $('note') : $('undo').parentElement); put($('kit'), small ? root : root.classList.contains('town') ? $('tbar') : $('bar'), small ? $('parties') : null); };
+const flap = (k: keyof typeof MENUS, on: boolean) => { unfolded($(k), on); if (k === 'places') root.classList.toggle('listing', on); }; tellNames($('bar'));
 /** back: whether the button it came from takes the keyboard again. */
-function fold(back = false) { for (const k of OPENERS) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; $(k).ariaExpanded = 'false'; if (back) $(k).focus(); } }
+function fold(back = false) { for (const k of OPENERS) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; flap(k, false); if (back) $(k).focus(); } }
 function unfold(k: keyof typeof MENUS) {
   fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK.means, means().id, S.pace) + effectsOf(BOOK, means(), S.pace));
-  menu.hidden = false; $(k).ariaExpanded = 'true'; (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
+  menu.hidden = false; flap(k, true); (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
 }
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
 function drawBar() {
@@ -655,7 +656,7 @@ function drawInfo() {
   if (!exists(...sel)) {
     const k = sheetOf(...sel).join(), busy = jobs.includes(k) || there(...sel), rest = missing(k); route = null; drawRoute(); listPlaces();
     const act = `<div class="act go"><button class="hexbtn main" id="chart" ${busy && !charting.stuck ? 'disabled' : ''}>${busy ? charting.stuck ? 'Try again' : 'Charting…' : onContinent(...unkey(k)) ? 'Chart this land' : 'Chart this coast'}</button><button class="hexbtn" id="more"></button></div>`; el.classList.add('wild');
-    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p class="tag">${busy ? charting.stuck ? 'The land before this one could not be charted.' : 'This land is still being charted.' : onContinent(...unkey(k)) ? 'Nobody has mapped this land yet.' : 'The continent ends around here.'}</p>${act}<div class="body"><p class="first">${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p><div class="act other">${rest.length > 1 ? `<button class="hexbtn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div></div>`);
+    fill(el, `<button id="close" aria-label="Close">×</button><h2>Uncharted</h2><p class="where">Hex ${num(...sel)}</p><p class="tag">${busy ? charting.stuck ? 'The land before this one could not be charted.' : 'This land is still being charted.' : onContinent(...unkey(k)) ? 'Nobody has mapped this land yet.' : 'The continent ends around here.'}</p><div class="body"><p>${busy ? charting.stuck ? 'The land before this one could not be charted, and it waits for that.' : 'This land is still being charted. It shows once all the land nearer to where the party began is there.' : onContinent(...unkey(k)) ? `Nobody has mapped this land yet. It is about ${(m => m < 20 ? m : Math.round(m / 10) * 10)(inUnit(unit, miles(BOOK, COLS)))} ${UNIT[unit]} across, and it will join what you already know.` : 'The continent ends around here. Beyond a last stretch of coast there is only open sea.'}</p>${act}<div class="act other">${rest.length > 1 ? `<button class="hexbtn" id="between">${PARTLY ? 'Chart the rest' : 'Chart the whole continent'}</button>` : ''}</div></div>`);
     show(); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
   const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = h.town && linkOf(h.town), delve = !h.town && !hid && !root.classList.contains('player') ? h.danger : undefined, atlas = bridge?.dungeons; // a dungeon's map tells its secrets: only the GM gets it
@@ -673,9 +674,9 @@ function drawInfo() {
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
   const goes = `${route ? '<button class="hexbtn main" id="go">Travel here</button>' : ''}<button class="hexbtn" id="more"></button>`;
   const other = `${far ? `<button class="hexbtn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="hexbtn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="hexbtn" href="${esc(link)}" target="_blank" rel="noopener">Open ${h.town.type} map</a>` : ''}${delve ? delves(delve, atlas) : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="hexbtn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="hexbtn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
-  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><p class="tag">${tag}</p><div class="act go${route ? '' : ' none'}">${goes}</div><div class="body">` +
-    (!hid && place ? `<p class="first">${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site. ${delve ? delvesTold(delve, atlas) : ''}`.trim())}</p>` : '') +
-    `<div id="trip" class="first">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
+  fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><p class="tag">${tag}</p><div class="body">` +
+    (!hid && place ? `<p>${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site. ${delve ? delvesTold(delve, atlas) : ''}`.trim())}</p>` : '') +
+    `<div id="trip">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act go${route ? '' : ' none'}">${goes}</div><div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
     (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}${(v => v < 1 ? `, travel at ${+(v * 100).toFixed(1)}% speed` : '')(speedIn(felt.front, BOOK))}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
   if ($('delve')) $('delve').onclick = () => void atlas.open(delve).then(() => { if (!gone()) drawInfo(); });
   listPlaces(); if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
@@ -692,11 +693,11 @@ function survey() {
   room = { left: 8, top: head + 8, right: vw - 8, bottom: vh - 8 }; sized = { w: el.offsetWidth, h: el.offsetHeight };
 }
 function stand() {
-  const el = $('info'), tip = $('tip'); away = false; if (!sel || phone() || town) { el.style.transform = el.style.visibility = ''; tip.hidden = true; side = undefined; return; }
+  const el = $('info'), tip = $('tip'); away = false; if (!sel || phone() || town) { el.style.removeProperty('transform'); el.classList.remove('away'); tip.hidden = true; side = undefined; return; }
   if (performance.now() - surveyed > 250) survey(); const [cx, cz] = hexCentre(...sel), v = new THREE.Vector3(), on = (x: number, y: number, z: number): Point => { v.set(x, y, z).project(camera); return [(v.x * .5 + .5) * vw, (.5 - v.y * .5) * vh]; };
   const ground = (x: number, z: number) => hidden(...sel) ? 2 : standY(x, z), [mx, my] = on(cx, ground(cx, cz), cz), behind = v.z > 1, rim = [0, 1, 2, 3, 4, 5].map(i => { const a = (i + .5) * Math.PI / 3, x = cx + Math.cos(a) * 50, z = cz + Math.sin(a) * 50; return on(x, ground(x, z), z); });
   const near = (v: number, m: number) => clamp(v, m - 110, m + 110), xs = rim.map(p => near(p[0], mx)), ys = rim.map(p => near(p[1], my)), hex: Rect = { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }; // of a hex that fills the map, the middle
-  const open = el.classList.contains('more'), out = behind || hex.right < 0 || hex.left > vw || hex.bottom < room.top || hex.top > vh; away = out && !open && !halted; el.style.visibility = away ? 'hidden' : ''; if (away) { tip.hidden = true; return; }
+  const open = el.classList.contains('more'), out = behind || hex.right < 0 || hex.left > vw || hex.bottom < room.top || hex.top > vh; away = out && !open && !halted; el.classList.toggle('away', away); if (away) { tip.hidden = true; return; }
   const party = on(pawn.position.x, pawn.position.y, pawn.position.z), seen = v.z < 1 && (moving || !(sel[0] === S.q && sel[1] === S.r)), left = seen && party[0] > mx; // the card stands on the side away from the party, and so from the route
   const at = perch(sized, hex, open ? left ? ['left', 'right', 'above', 'below'] : ['right', 'left', 'above', 'below'] : ['above', 'below', 'right', 'left'], room, seen ? [...clear, { left: party[0] - 20, right: party[0] + 32, top: party[1] - 44, bottom: party[1] + 6, light: true }] : clear, side); side = at.side;
   el.style.transform = `translate(${Math.round(at.x)}px,${Math.round(at.y)}px)`; tip.hidden = !at.tip || out; if (!at.tip) return;
@@ -717,7 +718,7 @@ $('groups').onclick = e => { const b = (e.target as Element).closest('button'); 
 
 /* ---------- what opens and closes ---------- */
 // On a phone the places, the travel bar and the settings are sheets over the map, of which one is open at a time.
-const turn = (which: 'travel' | 'settings', on: boolean) => { if (which === 'travel') fold(); root.classList.toggle(which, on); $(which).ariaExpanded = String(on); };
+const turn = (which: 'travel' | 'settings', on: boolean) => { if (which === 'travel') fold(); root.classList.toggle(which, on); unfolded($(which), on); };
 const shut = (but = '') => { if (!phone()) return; if (but !== 'places') fold(); for (const k of ['travel', 'settings'] as const) if (but !== k) turn(k, false); };
 for (const k of ['travel', 'settings'] as const) $(k).onclick = () => { const on = !root.classList.contains(k); shut(k); turn(k, on); };
 for (const k of OPENERS) $(k).onclick = () => { if (!$(MENUS[k]).hidden) { fold(true); return; } if (k === 'places') shut(k); unfold(k); };
@@ -741,13 +742,13 @@ function missing(k: string) {
   return out.sort((p, q) => far(p) - far(q)).map(p => p.join());
 }
 // One bar for all of the map: the sheets that are there, and how much there is of the next one.
-const progress = (f = 0) => { const note = $('note'), n = SHEETS.length, all = n + pending().length; note.hidden = false; fill(note, `Unrolling the map<i style="width:${Math.round((n - 1 + f) / Math.max(1, all - 1) * 100)}%"></i>`); };
+const progress = (f = 0) => { const note = $('note'), n = SHEETS.length, all = n + pending().length; note.hidden = false; note.classList.remove('stuck'); fill(note, `Unrolling the map<i style="width:${Math.round((n - 1 + f) / Math.max(1, all - 1) * 100)}%"></i>`); };
 const charting = new Charting(jobs, {
   charted: k => charted(...unkey(k)),
   async chart(k) { progress(); await grown(k, (_, f) => progress(f)); },
   after(k) { if (!drawn(k) && !S.sheets.includes(k)) S.sheets.push(k); save(); $('note').hidden = !jobs.length; if (sel && !exists(...sel) && !moving) drawInfo(); spread(); },
   failed(k) { // the journey keeps the land it has saved, in its place, and the land after it waits
-    const note = $('note'); note.hidden = false; fill(note, `<span>The ${drawn(k) ? 'map' : onContinent(...unkey(k)) ? 'land' : 'coast'} ${wayTo(...unkey(k))} could not be charted</span><button class="hexbtn" id="retry">Try again</button>`); $('retry').onclick = () => { retry(); view.focus({ preventScroll: true }); }; if (!moving) drawInfo();
+    const note = $('note'); note.hidden = false; note.classList.add('stuck'); fill(note, `<span>The ${drawn(k) ? 'map' : onContinent(...unkey(k)) ? 'land' : 'coast'} ${wayTo(...unkey(k))} could not be charted</span><button class="hexbtn" id="retry">Try again</button>`); $('retry').onclick = () => { retry(); view.focus({ preventScroll: true }); }; if (!moving) drawInfo();
   },
 }); ({ jobs } = charting);
 arrived = () => { gather(); label(); listPlaces(); whereabouts(); muster(); if (!moving) drawInfo(); }; // the rings have come as far as they can for now
@@ -787,7 +788,7 @@ if (meets) Object.assign(meets, {
   async onagain() { const was = S.met; if (moving || !was) return; const now = await rolled(); if (gone() || moving || S.met !== was) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); tellMet(); save(); },
   ongo() {
     const on: Onward = S.met?.on; if (moving || !on) return;
-    if ('to' in on) { if (town) leave(); sel = on.to; halted = ''; drawInfo(); if (route) void travel(on.rests); else { parted(); save(); } } else if ('long' in on) $('long').click(); else void rest(idled(S, on.hours, BOOK));
+    if ('to' in on) { if (town) void leave(); sel = on.to; halted = ''; drawInfo(); if (route) void travel(on.rests); else { parted(); save(); } } else if ('long' in on) $('long').click(); else void rest(idled(S, on.hours, BOOK));
   },
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
@@ -813,7 +814,7 @@ $('undo').onclick = () => { const step = past.length, o = past.pop(); if (!o) re
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; toll?.undone(step); };
 async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); toll?.stopped(past.length); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK), BOOK.shortName); $('long').onclick = () => rest(camped(S, BOOK), BOOK.longName, true);
-$('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) rest(idled(S, h, BOOK)); };
+$('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) void rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
 $('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = BOOK.means[Number(b.dataset.way)]; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
 // In an Atlas scene the grid is Atlas's: it is drawn as set there, and what is changed here is changed there.
@@ -822,7 +823,7 @@ const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = 
 for (const [n, f] of [['color', v => ({ color: v })], ['line', v => ({ line: v })], ['opacity', v => ({ opacity: +v })], ['width', v => ({ width: +v })]] as [string, (v: string) => Partial<Pen>][]) $('pen-' + n).oninput = () => bridge?.pen?.(f(($('pen-' + n) as HTMLInputElement).value));
 const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { idle.wake(); rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather')) shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
 $('markers').parentElement.hidden = !pins; for (const n of ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto', 'fog'] as const) { $(n).checked = S[n]; $(n).onchange = () => { if (n === 'grid' && pen) { bridge?.pen?.({ on: $(n).checked }); return; } S[n] = $(n).checked; layer(); if (town) shelter(town); save(); drawInfo(); }; }
-const boxes = () => { for (const k of EXTRAS) { const b = $(k), l = b.parentElement; b.checked = extra(k); b.disabled = !complete; l.dataset.title ??= l.title; l.title = complete ? l.dataset.title : 'Comes on by itself once all of the map is there'; } }; boxes();
+const boxes = () => { for (const k of EXTRAS) { const b = $(k), l = b.parentElement; b.checked = extra(k); b.disabled = !complete; l.classList.toggle('off', !complete); l.dataset.title ??= l.title; l.title = complete ? l.dataset.title : 'Comes on by itself once all of the map is there'; } }; boxes();
 
 // Skis or the like belong to the party. Without them nothing is kept, so a journey saved before there were any is still the same.
 $('skis').checked = !!S.skis; $('skis').parentElement.hidden = BOOK.free || !BOOK.terrain || BOOK.lands.arctic.pace !== 2; $('skis').onchange = () => { S.skis = $('skis').checked || undefined; save(); drawInfo(); };
@@ -883,7 +884,7 @@ function label() {
 }
 label();
 const measure = () => labels.forEach(l => { l.el.hidden = false; l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; });
-root.ownerDocument.fonts?.ready.then(() => { measure(); if (gone()) return; banded = ''; title(town ? town.name : realm); });
+void root.ownerDocument.fonts?.ready.then(() => { measure(); if (gone()) return; banded = ''; title(town ? town.name : realm); });
 function drawLabels() {
   const used: number[][] = [], v = new THREE.Vector3(), told = sel && !phone() && !away ? key(...sel) : ''; // the tag says the name of its hex
   for (const l of labels) {
@@ -930,7 +931,7 @@ async function leave() {
   if (busy || !town) return; busy = true; await mist(true, realm); town = null; $('party').hidden = false; root.classList.remove('town'); arrange(); title(realm);
   Object.assign(cam, back, { d: calm ? back.d : Math.min(back.d, 160), goal: { ...back } }); litAt = -9; light(S.t); stir = true; measure(); drawInfo(); await wait(80); ($('enter') || view).focus({ preventScroll: true }); busy = false; await mist(false);
 }
-$('leave').onclick = leave; win.addEventListener('keydown', e => { const at = e.target as Node; if (e.key === 'Escape' && town && (root.contains(at) || at === root.ownerDocument.body)) leave(); }, on); // not when it was meant for something beside the map
+$('leave').onclick = leave; win.addEventListener('keydown', e => { const at = e.target as Node; if (e.key === 'Escape' && town && (root.contains(at) || at === root.ownerDocument.body)) void leave(); }, on); // not when it was meant for something beside the map
 // The weather over a town is that of its hex: it falls evenly, greys the light and shortens the view.
 const indoors = { amount: 0, storm: false, ash: false, next: 0, last: -9 };
 function shelter(t: Open) {
@@ -990,7 +991,7 @@ async function picture() {
 function go(q: number, r: number) {
   if (moving || busy) return 'The party is on its way.'; if (!exists(q, r) && there(q, r)) { bring([[q, r] as Spot, ...neighbours(q, r)].map(h => LAND.get(key(...h))).filter(h => h && lies(h.q, h.r))); arrived(); } // it does not wait for its ring
   if (!lies(q, r)) return SHUT; if (!exists(q, r)) return 'Nobody has charted that land yet.';
-  if (q === S.q && r === S.r) return null; if (town) leave(); keep(); parted(); halted = ''; delay = 0; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); log?.moved([q, r]); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
+  if (q === S.q && r === S.r) return null; if (town) void leave(); keep(); parted(); halted = ''; delay = 0; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); log?.moved([q, r]); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'hexbtn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
 // A world of shards: the GM opens one more beside the party, and the map begins again with it.
@@ -999,7 +1000,7 @@ if (shards) {
   box.onkeydown = e => { if (e.key === 'Escape') { shutRose(); b.focus(); e.stopPropagation(); } }; drawnRose = () => { (b as HTMLButtonElement).disabled = moving; if (moving || !box.hidden) shutRose(); };
 }
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : icy(q, r) ? 'Frozen water' : wet(q, r) ? 'Open water' : 'Wild lands');
-const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m))].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
+const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m).join())].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
 const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); arrange(); drain(); surveyed = 0; banded = ''; title(town ? town.name : realm); omen(); measure(); };
@@ -1058,15 +1059,15 @@ function muster() {
   }
   dim = true;
 }
-if (desk) { Object.assign(desk, { map: live, picked: () => town ? null : sel, look: ([q, r]: Spot) => { if (town) leave(); const [x, z] = spot(q, r); shut(); fly(x, z, 480); sel = [q, r]; drawInfo(); }, onchange: () => { muster(); if (sel && !moving) drawInfo(); } }); } muster();
+if (desk) { Object.assign(desk, { map: live, picked: () => town ? null : sel, look: ([q, r]: Spot) => { if (town) void leave(); const [x, z] = spot(q, r); shut(); fly(x, z, 480); sel = [q, r]; drawInfo(); }, onchange: () => { muster(); if (sel && !moving) drawInfo(); } }); } muster();
 measure(); onFrame(frame); say('Ready', 1);
 onFrame(() => onFrame(() => { Object.assign($('load').style, { opacity: 0, pointerEvents: 'none' }); window.setTimeout(() => $('load').remove(), 750); }));
 if (!open) {
   progress();
   try { await unroll(() => progress()); }
-  catch (e) { console.error(e); $('note').textContent = 'The rest of the map could not be drawn. Reload the page to try again.'; return; }
+  catch (e) { console.error(e); $('note').classList.remove('stuck'); $('note').textContent = 'The rest of the map could not be drawn. Reload the page to try again.'; return; }
   open = true; $('note').hidden = true; spread(); if (!moving && sel) drawInfo();
-} charting.run(); if (!gone()) cross();
+} void charting.run(); if (!gone()) cross();
 
 /* ---------- whether this land is kept on this device ---------- */
 // Nothing is written before somebody has said so. How much it will be is only known once it is all made; so much is a sheet of the continent, and one of coast and sea.

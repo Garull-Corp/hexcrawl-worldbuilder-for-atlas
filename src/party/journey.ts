@@ -39,8 +39,13 @@ export const setOut = (at: Spot): State => { const seed = () => 1 + Math.floor(M
 
 // Named after the first map there was. Journeys and settings are saved under it, so the name stays.
 const STORE = 'bano-fjord-3d', VIEWS = STORE + ':view';
-export const recall = <T = State>(k: string): T | null => { try { return JSON.parse(localStorage.getItem(k) || 'null') as T | null; } catch { return null; } };
-export const remember = (k: string, v: unknown) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch { /* the browser is full, or keeps nothing */ } };
+/** Where this device keeps what is its own: how it likes to see the map, and on the web page the worlds and their journeys too. null takes a thing away. */
+export interface Store { get(k: string): unknown; set(k: string, v: unknown): void }
+const memory = new Map<string, string>(); let store: Store = { get: k => JSON.parse(memory.get(k) ?? 'null') as unknown, set: (k, v) => { memory.set(k, JSON.stringify(v)); } };
+/** The plugin and the web page each say where that is. Until then it is known for as long as the page is open. */
+export const storeIn = (to: Store) => { store = to; };
+export const recall = <T = State>(k: string): T | null => { try { return store.get(k) as T | null; } catch { return null; } };
+export const remember = (k: string, v: unknown) => { try { store.set(k, v ?? null); } catch { /* there is no room, or nothing is kept here */ } };
 export const views = { get: (): Partial<State> => recall(VIEWS) || {}, set: (S: Partial<State>) => remember(VIEWS, viewOf(S)) };
 
 /** A journey kept in this browser alone, under a name of its own. */

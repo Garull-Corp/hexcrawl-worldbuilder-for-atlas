@@ -3,8 +3,8 @@ import { AbstractInputSuggest, Notice, PluginSettingTab, Setting, normalizePath,
 import type { DropdownComponent, SettingDefinitionRender } from 'obsidian';
 import { dropTrip, keepTrip, toldOf, trips } from '../generator/book';
 import type { Trip } from '../generator/book';
-import { BOUNDS, GAITS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, THROUGH, UNIT, WHERE, WORDS, distance, inUnit, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
-import type { Best, LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
+import { BOUNDS, GAITS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, THROUGH, UNIT, WHERE, WORDS, distance, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
+import type { LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
 import type { Ground } from '../party/encounters';
 import { LISTED, spaceOf } from './added';
@@ -68,25 +68,25 @@ export class HexcrawlSettings extends PluginSettingTab {
   }
   private number(name: string, k: Numbers, desc: string, unit: string) {
     const { rules, unit: u } = this.plugin, far = k === 'hex', per = far ? PER[u] : SHARES.includes(k) ? 100 : 1;
-    return row(name, desc, s => s.addText(t => this.figure(t.inputEl, { name, unit: far ? UNIT[u] : unit, per, reach: BOUNDS[k], get: () => rules[k], set: v => this.set(k, v) })));
+    return row(name, desc, s => { s.addText(t => this.figure(t.inputEl, { name, unit: far ? UNIT[u] : unit, per, reach: BOUNDS[k], get: () => rules[k], set: v => this.set(k, v) })); });
   }
-  private toggle(name: string, k: Switches, desc: string) { return row(name, desc, s => s.addToggle(t => t.setValue(this.plugin.rules[k]).onChange(v => { this.set(k, v); this.refresh(); }))); }
+  private toggle(name: string, k: Switches, desc: string) { return row(name, desc, s => { s.addToggle(t => t.setValue(this.plugin.rules[k]).onChange(v => { this.set(k, v); this.refresh(); })); }); }
   /** A word that sentences are made with. */
   private word(name: string, k: typeof WORDS[number], desc: string) {
-    return row(name, desc, s => s.addText(t => {
+    return row(name, desc, s => { s.addText(t => {
       const el = t.setValue(this.plugin.rules[k]).inputEl; el.maxLength = LONGEST.word; el.oninput = () => { if (rightWord(el.value)) this.set(k, el.value.trim()); };
       el.onblur = () => { if (!rightWord(el.value)) { new Notice(`${name}: this cannot be empty.`); el.value = this.plugin.rules[k]; } };
-    }));
+    }); });
   }
-  private text(name: string, k: 'creature' | 'about', desc: string) { return row(name, desc, s => s.addText(t => { const el = t.setValue(this.plugin.rules[k]).inputEl; el.maxLength = LONGEST.text; el.addClass('hexcrawl-wide'); el.oninput = () => this.set(k, el.value.trim()); })); }
+  private text(name: string, k: 'creature' | 'about', desc: string) { return row(name, desc, s => { s.addText(t => { const el = t.setValue(this.plugin.rules[k]).inputEl; el.maxLength = LONGEST.text; el.addClass('hexcrawl-wide'); el.oninput = () => this.set(k, el.value.trim()); }); }); }
   /** A folder, taken in when the GM is done typing. Only what was typed: it may have been renamed in Obsidian meanwhile. */
   private place(name: string, desc: string, usual: string, get: () => string, set: (to: string) => void) {
-    return row(name, desc, s => s.addText(t => {
+    return row(name, desc, s => { s.addText(t => {
       const { inputEl } = t.setPlaceholder(usual).setValue(get()); let was = get(); const take = () => {
         if (inputEl.value === was) return; const is = folderOf(inputEl.value), to = normalizePath(is);
         if (!is || /[:*?"<>|]/.test(to)) new Notice(`${name}: write the name of a folder in this vault.`); else if (to !== get()) set(to); t.setValue(was = get());
       }; this.typed.push(take); inputEl.onblur = take;
-    }));
+    }); });
   }
   /** A part of the page that opens, and stays open while the page is drawn anew. */
   private fold({ settingEl }: Setting, title: string) { settingEl.empty(); settingEl.addClass('hexcrawl-table'); const el = settingEl.createEl('details', { cls: 'hexcrawl-fold' }); el.open = this.open.has(title); el.ontoggle = () => { if (el.open) this.open.add(title); else this.open.delete(title); }; el.createEl('summary', { text: title }); return el; }
@@ -136,15 +136,15 @@ export class HexcrawlSettings extends PluginSettingTab {
   /** When the party meets something, and the tables for it. */
   private encounters(): Row[] {
     const { plugin } = this, { checks } = plugin.encounters, touched = () => { this.changed = true; plugin.save(); };
-    const number = (name: string, k: keyof typeof REACH, desc: string, unit: string) => row(name, desc, s => s.addText(t => {
+    const number = (name: string, k: keyof typeof REACH, desc: string, unit: string) => row(name, desc, s => { s.addText(t => {
       const { inputEl } = t.setValue(String(checks[k])), [least, most] = REACH[k], right = () => inputEl.valueAsNumber >= least && inputEl.valueAsNumber <= most; inputEl.type = 'number'; inputEl.step = 'any'; inputEl.value = String(checks[k]); inputEl.ariaLabel = `${name}, ${unit}`; inputEl.addClass('hexcrawl-number');
       inputEl.oninput = () => { if (right()) { checks[k] = inputEl.valueAsNumber; touched(); } }; inputEl.onblur = () => { if (!right()) { new Notice(`${name}: a number from ${least} to ${most}.`); inputEl.value = String(checks[k]); } }; inputEl.insertAdjacentElement('afterend', createSpan({ text: unit, cls: 'hexcrawl-unit' }));
-    }));
-    const all = [row('Random encounters', 'While the party travels or rests, the map rolls whether it meets something. It then stops, and a card shows what a table of yours says. Only you see it. In free travel nothing is met.', s => s.addToggle(t => t.setValue(checks.on).onChange(v => { checks.on = v; touched(); this.refresh(); })))];
+    }); });
+    const all = [row('Random encounters', 'While the party travels or rests, the map rolls whether it meets something. It then stops, and a card shows what a table of yours says. Only you see it. In free travel nothing is met.', s => { s.addToggle(t => t.setValue(checks.on).onChange(v => { checks.on = v; touched(); this.refresh(); })); })];
     if (!checks.on) return all;
-    all.push(row('A check', checks.by === 'watch' ? 'By the party\'s clock, on the road, at sea and in camp alike.' : 'On the way into each hex, however long it takes, and once in each long rest.', s => s.addDropdown(d => d.addOption('watch', 'Every few hours').addOption('hex', 'For each hex').setValue(checks.by).onChange(v => { checks.by = v as typeof checks.by; touched(); this.refresh(); }))));
+    all.push(row('A check', checks.by === 'watch' ? 'By the party\'s clock, on the road, at sea and in camp alike.' : 'On the way into each hex, however long it takes, and once in each long rest.', s => { s.addDropdown(d => d.addOption('watch', 'Every few hours').addOption('hex', 'For each hex').setValue(checks.by).onChange(v => { checks.by = v as typeof checks.by; touched(); this.refresh(); })); }));
     if (checks.by === 'watch') all.push(number('Hours between checks', 'every', 'They fall at the same hours each day: with 4, at 0:00, 4:00, 8:00 and so on.', 'hours'));
-    all.push(number('Chance', 'chance', 'Of each check. 15 is 18 or more on a d20.', 'in 100'), row('Names in Atlas folders', 'Where a folder of Atlas encounters is linked, only those with these words in their name, such as “APL 5”. Left empty, all of them.', s => s.addText(t => t.setValue(checks.names).onChange(v => { checks.names = v.trim(); touched(); }))),
+    all.push(number('Chance', 'chance', 'Of each check. 15 is 18 or more on a d20.', 'in 100'), row('Names in Atlas folders', 'Where a folder of Atlas encounters is linked, only those with these words in their name, such as “APL 5”. Left empty, all of them.', s => { s.addText(t => t.setValue(checks.names).onChange(v => { checks.names = v.trim(); touched(); })); }),
     row('Encounter tables', '', s => this.meets(s, touched))); return all;
   }
   private meets(s: Setting, touched: () => void) {
@@ -202,28 +202,28 @@ export class HexcrawlSettings extends PluginSettingTab {
   getSettingDefinitions(): Group[] {
     const { plugin } = this, { rules, world, drawn } = plugin, page: Group[] = [], part = (heading?: string) => { const items: Row[] = []; page.push({ type: 'group', heading, items }); return items; }; let all = part();
     all.push(row('Game system', 'Fills in all the rules below, the size of a hex included. Change one of them, and it becomes Custom. Your own rules are kept while you try another system.',
-      s => s.addDropdown(d => { for (const [k, s] of Object.entries(SYSTEMS)) d.addOption(k, s.name); this.system = d.addOption('custom', 'Custom').setValue(systemOf(rules)).onChange(v => this.pick(v as System | 'custom')); })));
+      s => { s.addDropdown(d => { for (const [k, s] of Object.entries(SYSTEMS)) d.addOption(k, s.name); this.system = d.addOption('custom', 'Custom').setValue(systemOf(rules)).onChange(v => this.pick(v as System | 'custom')); }); }));
     all.push(row('World', 'Each has journeys of its own, and a generated one its own Atlas scene. Opening that scene goes over to its world too.', s => {
       const { worlds } = plugin; if (!worlds.length) s.setDesc('None yet. Generate one, or add maps of your own.'); // looked up only when it is shown: Obsidian asks for the rows as it starts
       if (worlds.length > 1) s.addDropdown(d => { for (const w of worlds) d.addOption(w.id, w.name); d.selectEl.ariaLabel = 'World'; d.setValue(world.chart ? idOf(world.chart) : DRAWN).onChange(v => { plugin.choose(v); this.refresh(); }); }); else if (worlds.length) s.controlEl.createSpan({ text: nameOf(world) });
       s.addButton(b => { b.setButtonText('Generate a world').onClick(() => { (this.app as unknown as { setting: { close(): void } }).setting.close(); void plugin.make(); }); if (!worlds.length) b.setCta(); });
     }));
     all.push(row('Name of the world', 'Shown while the map loads, on its tab and on new Atlas scenes.' + (world.chart ? '' : ' Left empty, it is the name of the first map.'),
-      s => s.addText(t => t.setPlaceholder(world.maps[0]?.name ?? '').setValue(world.chart?.name ?? world.name).onChange(v => { if (!world.chart) world.name = v.trim(); else if (v.trim()) world.chart.name = v.trim(); this.changed = true; plugin.keepWorld(); }))));
+      s => { s.addText(t => t.setPlaceholder(world.maps[0]?.name ?? '').setValue(world.chart?.name ?? world.name).onChange(v => { if (!world.chart) world.name = v.trim(); else if (v.trim()) world.chart.name = v.trim(); this.changed = true; plugin.keepWorld(); })); }));
     all.push(row('Play in', 'For the world above. Its land and journey stay as they are.', s => {
       const { world, plain, atlas } = plugin; if (!world.chart) { s.setDesc('A world of your own maps always has its 3D map.'); return; } // looked up only when it is shown, as above
       s.setDesc(plain ? '2D only: an Atlas scene, and no 3D map is ever loaded. In 2D hex cards and the party window are missing.' : `${atlas.ready ? 'An Atlas scene in 2D, with a 3D map you can lay over it.' : 'Without Atlas VTT the world opens in 3D, in a tab. “2D only” needs Atlas VTT 0.25 or newer, turned on.'} The land and the journey stay as they are, whichever you choose.`);
       s.addDropdown(d => { d.addOption('both', '2D and 3D').addOption('plain', '2D only').setValue(plain ? 'plain' : 'both').onChange(v => { plugin.plain = v === 'plain'; this.refresh(); }); d.selectEl.ariaLabel = 'Play in'; d.selectEl.options[1].disabled = !plain && !atlas.ready; });
     }));
     all.push(row('Maps of your own', drawn.maps.length ? drawn.maps.map(m => m.name).join(', ') : 'None. Instead of a generated world, the land can be made from maps you draw in Watabou\'s Perilous Shores.',
-      s => s.addButton(b => { b.setButtonText(drawn.maps.length ? 'Change' : 'Add your maps').onClick(() => plugin.build(() => this.refresh())); })));
+      s => { s.addButton(b => { b.setButtonText(drawn.maps.length ? 'Change' : 'Add your maps').onClick(() => plugin.build(() => this.refresh())); }); }));
     all.push(row('Distances', 'Only how they are shown. Going over to the other changes no journey and no travel time.',
-      s => s.addDropdown(d => d.addOption('mi', 'Miles and feet').addOption('km', 'Kilometres and metres').setValue(plugin.unit).onChange(v => { plugin.unit = v as Unit; this.changed = true; this.refresh(); }))));
+      s => { s.addDropdown(d => d.addOption('mi', 'Miles and feet').addOption('km', 'Kilometres and metres').setValue(plugin.unit).onChange(v => { plugin.unit = v as Unit; this.changed = true; this.refresh(); })); }));
     all.push(this.number('Size of a hex', 'hex', 'From one hex to the next. Distances and travel times follow from it. Atlas scenes made earlier keep the size they were made with.', ''));
 
     all = part('Travel');
     all.push(row('Way of travelling', rules.free ? 'The party goes straight to any charted hex, over land, water and mountains alike. No time goes by and nobody tires. Rests and waiting still move the clock.' : 'Distance, pace, terrain and roads decide how long a journey takes.',
-      s => s.addDropdown(d => d.addOption('rules', 'By the rules').addOption('free', 'Free travel').setValue(rules.free ? 'free' : 'rules').onChange(v => { this.set('free', v === 'free'); this.refresh(); }))));
+      s => { s.addDropdown(d => d.addOption('rules', 'By the rules').addOption('free', 'Free travel').setValue(rules.free ? 'free' : 'rules').onChange(v => { this.set('free', v === 'free'); this.refresh(); })); }));
     if (!rules.free) {
       all.push(row('Means of travel', 'What the party can choose from on the map. For each, how far it goes in how many hours at Normal pace, and over what. Without “Slow and Fast” it has one speed. What goes by water alone carries the party, and costs no stamina.', s => this.means(s)));
       all.push(this.number('Slow pace', 'slower', 'Of the Normal speed, whatever the party travels by.', '%')); all.push(this.number('Fast pace', 'faster', 'Of the Normal speed, whatever the party travels by.', '%'));
@@ -235,7 +235,7 @@ export class HexcrawlSettings extends PluginSettingTab {
     if (!rules.free) {
       all.push(this.toggle('Terrain slows the party', 'terrain', 'Each terrain has a best pace, or halves the speed at any pace. Where Fast is the best over arctic land, it takes skis or similar, which you switch on in the GM panel.'));
       all.push(row('Roads', { fast: 'On a road the party goes at Fast pace, whatever is chosen, and at Normal pace where the terrain allows no more than Slow.', clear: 'On a road the terrain does not slow the party. It goes at the pace that is chosen.', none: 'A road is no help.' }[rules.roads],
-      s => s.addDropdown(d => d.addOption('fast', 'Faster').addOption('clear', 'As open ground').addOption('none', 'No help').setValue(rules.roads).onChange(v => { this.set('roads', v as Rules['roads']); this.refresh(); }))));
+      s => { s.addDropdown(d => d.addOption('fast', 'Faster').addOption('clear', 'As open ground').addOption('none', 'No help').setValue(rules.roads).onChange(v => { this.set('roads', v as Rules['roads']); this.refresh(); })); }));
     }
     all.push(this.toggle('Rules on the hex card', 'lines', 'For each terrain, what it takes to find the way, food and hidden things, and how far off others are met. Write them in the table below as they should read. A field left empty is not shown.'));
     if (rules.lines || !rules.free && rules.terrain) all.push(row('Terrain table', '', s => this.lands(s)));
@@ -247,12 +247,12 @@ export class HexcrawlSettings extends PluginSettingTab {
       if (rules.weatherSlows) all.push(row('Speed in weather', '', s => this.slowed(s)));
     }
     all.push(row('Moving weather in 2D', 'While the party stands in rain, snow, dust, fog or fire, Atlas lets its own weather move over the whole scene, for the players too. Weather you have set there yourself is left alone. Without it, the hexes are still tinted.',
-      s => s.addToggle(t => t.setValue(plugin.moving).onChange(v => { plugin.moving = v; this.changed = true; }))));
+      s => { s.addToggle(t => t.setValue(plugin.moving).onChange(v => { plugin.moving = v; this.changed = true; })); }));
 
     if (!rules.free) {
       all = part('Worn out');
       all.push(row('When the party is worn out', { saves: 'For each further hour, every player rolls the check below.', rest: `It goes no farther until it has taken ${one(mid(rules.longName))}.`, never: 'The party never tires, and has no stamina bar.' }[rules.tired],
-      s => s.addDropdown(d => d.addOption('saves', 'A check each hour').addOption('rest', 'It must rest').addOption('never', 'Never tires').setValue(rules.tired).onChange(v => { this.set('tired', v as Rules['tired']); this.refresh(); }))));
+      s => { s.addDropdown(d => d.addOption('saves', 'A check each hour').addOption('rest', 'It must rest').addOption('never', 'Never tires').setValue(rules.tired).onChange(v => { this.set('tired', v as Rules['tired']); this.refresh(); })); }));
       if (rules.tired !== 'never') all.push(this.number('Worn out after', 'day', 'So many hours of travel. It changes no speed.', 'hours'));
       if (rules.tired === 'saves') {
         all.push(this.word('Check', 'check', 'What every player rolls, such as “Constitution save”.')); all.push(this.word('Its number is called', 'target', 'Such as “DC”.')); all.push(this.number('First number', 'dc', 'For the first further hour.', ''));
@@ -276,12 +276,12 @@ export class HexcrawlSettings extends PluginSettingTab {
 
     all = part('Notes on hexes');
     all.push(row('Show them', 'Any note with the number of a hex, such as hex: "0412", among its properties is on the card of that hex and can have a marker on the map. Players get none of its text, and see only the markers you show them. Off, the notes stay as they are.',
-      s => s.addToggle(t => t.setValue(plugin.hexNotes).onChange(v => { plugin.hexNotes = v; this.changed = true; this.refresh(); }))));
+      s => { s.addToggle(t => t.setValue(plugin.hexNotes).onChange(v => { plugin.hexNotes = v; this.changed = true; this.refresh(); })); }));
     if (plugin.hexNotes) all.push(this.place('Folder for new ones', 'For notes that are made on the map. A note can be linked wherever it is.', HEXES, () => plugin.hexFolder, to => { plugin.hexFolder = to; }));
 
     all = part('Travel log');
     all.push(row('Write a travel log', 'A note for each journey, with what happened on each day: the way, the weather, rests, checks and encounters. It is for you, not for the players. The plugin changes only its own box under each day, and what you write around it stays. Off, nothing is written down, and the notes stay as they are.',
-      s => s.addToggle(t => t.setValue(plugin.logging).onChange(v => { plugin.logging = v; this.changed = true; this.refresh(); }))));
+      s => { s.addToggle(t => t.setValue(plugin.logging).onChange(v => { plugin.logging = v; this.changed = true; this.refresh(); })); }));
     if (plugin.logging) all.push(this.place('Folder for the log', 'For new logs. One that is there already can lie anywhere, under any name.', LOGS, () => plugin.logFolder, to => { plugin.logFolder = to; }));
 
     all = part('Encounters'); all.push(...this.encounters());
@@ -293,7 +293,7 @@ export class HexcrawlSettings extends PluginSettingTab {
 
     all = part('Advanced');
     all.push(row('Rules of the book', 'Puts everything the game system fills in back to D&D 2024, and forgets your own rules.',
-      s => s.addButton(b => b.setButtonText('Reset').onClick(() => { Object.assign(rules, structuredClone(SYSTEMS.dnd2024.rules)); plugin.custom = undefined; this.touched(); this.refresh(); }))));
+      s => { s.addButton(b => b.setButtonText('Reset').onClick(() => { Object.assign(rules, structuredClone(SYSTEMS.dnd2024.rules)); plugin.custom = undefined; this.touched(); this.refresh(); })); }));
     return page;
   }
 }

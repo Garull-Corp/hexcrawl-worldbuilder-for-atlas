@@ -45,7 +45,7 @@ export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: 
     box.querySelectorAll<HTMLElement>('[data-id]').forEach(b => b.onclick = () => party(b.dataset.id)); if ($('#none')) $('#none').onclick = () => run(() => travel(null));
     $<HTMLFormElement>('form').onsubmit = e => {
       e.preventDefault(); const f = new FormData(e.target as HTMLFormElement), kind = f.get('kind'), here = kind === 'here';
-      run(async () => { const id = await roster.add(String(f.get('name')), kind === 'monsters' ? 'monsters' : 'players', here ? map.at() : hex, kind === 'monsters' ? null : here ? map.state() : afresh(map.state(), hex), here ? map.party?.id ?? '' : undefined); if (here) travel(id); else { desk.onchange?.(); party(id); } });
+      void run(async () => { const id = await roster.add(String(f.get('name')), kind === 'monsters' ? 'monsters' : 'players', here ? map.at() : hex, kind === 'monsters' ? null : here ? map.state() : afresh(map.state(), hex), here ? map.party?.id ?? '' : undefined); if (here) travel(id); else { desk.onchange?.(); party(id); } });
     };
   }
 
@@ -58,7 +58,7 @@ export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: 
     shown = id; members(p);
     const find = $<HTMLInputElement>('#find'), hits = $('.found'); let found: Creature[] = [], wait: number;
     find.oninput = () => { window.clearTimeout(wait); wait = window.setTimeout(() => { found = find.value.trim() ? roster.search(find.value, p.side) : []; fill(hits, found.map((c, i) => `<li><button data-i="${i}">${face(c)}<span><b>${esc(c.name)}</b><small>${esc(c.about)}</small></span></button></li>`).join('') || (find.value.trim() ? `<li><small>${esc(roster.nobody)}</small></li>` : '')); }, 150); };
-    hits.onclick = e => { const c = found[+(e.target as Element).closest<HTMLElement>('[data-i]')?.dataset.i]; if (c) run(() => roster.enlist(id, c.link, c.name, 1)); };
+    hits.onclick = e => { const c = found[+(e.target as Element).closest<HTMLElement>('[data-i]')?.dataset.i]; if (c) void run(() => roster.enlist(id, c.link, c.name, 1)); };
     if ($('#with')) $('#with').onclick = () => run(() => travel(id)); if ($('#put')) $('#put').onclick = () => run(() => { const no = roster.move(id, to); if (no) return no; desk.onchange?.(); party(id); });
     if ($('#look')) $('#look').onclick = () => { box.close(); desk.look?.(p.at); }; $('#read').onclick = () => { box.close(); roster.open(id); }; $('#all').onclick = list;
   }
@@ -68,7 +68,7 @@ export function rosterPanel(root: HTMLElement, L: Lattice, roster: Roster, end: 
     if (ul.dataset.is === line) return; ul.dataset.is = line; fill(ul, line);
     ul.onclick = e => {
       const b = (e.target as Element).closest('button'), m = b && p.members[+b.closest<HTMLElement>('[data-m]').dataset.m]; if (!m) return;
-      if (b.className === 'name') { box.close(); roster.open(p.id, m.link); } else run(() => roster.enlist(p.id, m.link, m.name, b.className === 'more' ? 1 : -1));
+      if (b.className === 'name') { box.close(); roster.open(p.id, m.link); } else void run(() => roster.enlist(p.id, m.link, m.name, b.className === 'more' ? 1 : -1));
     };
   }
 

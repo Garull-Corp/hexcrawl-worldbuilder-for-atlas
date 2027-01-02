@@ -19,13 +19,13 @@ export interface HexDesk {
 
 export function hexPanel(root: HTMLElement, L: Lattice, all: HexNotes, end: AbortSignal): HexDesk {
   const box = root.querySelector<HTMLDialogElement>('#parties'), doc = root.ownerDocument, open = new Set<string>(); // which parts are open, by note
-  let part = doc.createElement('section'), of = '', round = 0, clear = () => {}; part.className = 'hexnotes';
+  let part = createEl('section'), of = '', round = 0, clear = () => {}; part.className = 'hexnotes';
   const own = (at: Spot) => all.notes().filter(n => key(...n.at) === key(...at));
 
   const one = (n: HexNote) => {
-    const el = doc.createElement('article'); fill(el, `<button class="name" title="Open the note">${drawnSign(n.sign ?? 'note')}<b>${esc(n.name)}</b></button><div class="told"></div><details data-part="gm"><summary>GM only</summary><div class="kept"></div></details><p class="none" hidden>Nothing is written in it yet.</p>
+    const el = createEl('article'); fill(el, `<button class="name" title="Open the note">${drawnSign(n.sign ?? 'note')}<b>${esc(n.name)}</b></button><div class="told"></div><details data-part="gm"><summary>GM only</summary><div class="kept"></div></details><p class="none" hidden>Nothing is written in it yet.</p>
       <details data-part="set"><summary>Marker: ${n.sign ? `${SIGNS[n.sign][0]}, ${n.shown ? 'shown to players' : 'hidden from players'}` : 'none'}</summary><div class="set"><label>Marker<select>${Object.entries(SIGNS).map(([k, [name]]) => `<option value="${k}" ${k === n.sign ? 'selected' : ''}>${name}</option>`).join('')}<option value="" ${n.sign ? '' : 'selected'}>None</option></select></label>
-      <label title="On the Atlas scene, once the hex is explored. Only the marker, never the name"><input type="checkbox" ${n.shown ? 'checked' : ''} ${n.sign ? '' : 'disabled'}>Players see it</label><button class="hexbtn unlink">Unlink the note</button></div></details><p class="err" role="alert"></p>`);
+      <label ${n.sign ? '' : 'class="off"'} title="On the Atlas scene, once the hex is explored. Only the marker, never the name"><input type="checkbox" ${n.shown ? 'checked' : ''} ${n.sign ? '' : 'disabled'}>Players see it</label><button class="hexbtn unlink">Unlink the note</button></div></details><p class="err" role="alert"></p>`);
     const $ = <T extends HTMLElement>(q: string) => el.querySelector<T>(q), run = (deed: Promise<void>) => { $('.err').textContent = ''; deed.catch((e: Error) => { console.error(e); $('.err').textContent = e.message; }); };
     el.querySelectorAll('details').forEach(d => { const k = d.dataset.part + n.id; d.open = open.has(k); d.ontoggle = () => { if (d.open) open.add(k); else open.delete(k); }; });
     $('.name').onclick = () => all.open(n.id); $<HTMLButtonElement>('.unlink').onclick = () => run(all.unlink(n.id));
@@ -33,14 +33,14 @@ export function hexPanel(root: HTMLElement, L: Lattice, all: HexNotes, end: Abor
   };
   /** Drawn out of sight, and put in place when all of it is there, so that the card does not jump. */
   async function draw(at: Spot) {
-    const mine = ++round, list = own(at), next = doc.createElement('section'), ends: (() => void)[] = []; next.className = 'hexnotes';
+    const mine = ++round, list = own(at), next = createEl('section'), ends: (() => void)[] = []; next.className = 'hexnotes';
     for (const n of list) {
       const el = one(n), told = el.querySelector<HTMLElement>('.told'), kept = el.querySelector<HTMLElement>('.kept'); next.append(el);
       try { ends.push(await all.render(n.id, told, kept)); } catch (e) { console.error(e); el.querySelector('.err').textContent = `The note could not be read. ${(e as Error).message}`; }
       told.hidden = !told.hasChildNodes(); kept.parentElement.hidden = !kept.hasChildNodes(); el.querySelector<HTMLElement>('.none').hidden = !told.hidden || !kept.parentElement.hidden;
     }
     if (mine !== round || end.aborted) { ends.forEach(f => f()); return; }
-    const add = doc.createElement('button'); add.className = 'hexbtn link'; add.textContent = list.length ? 'Link another note' : 'Link a note'; add.onclick = () => link(at); next.append(add);
+    const add = createEl('button'); add.className = 'hexbtn link'; add.textContent = list.length ? 'Link another note' : 'Link a note'; add.onclick = () => link(at); next.append(add);
     const focus = part.contains(doc.activeElement) ? [...part.querySelectorAll<HTMLElement>('button,summary,select,input')].indexOf(doc.activeElement as HTMLElement) : -1;
     part.replaceWith(next); part = next; clear(); clear = () => ends.forEach(f => f()); if (focus >= 0) next.querySelectorAll<HTMLElement>('button,summary,select,input')[focus]?.focus({ preventScroll: true });
   }

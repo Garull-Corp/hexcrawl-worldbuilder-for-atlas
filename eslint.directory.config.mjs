@@ -38,6 +38,16 @@ const SCORECARD_TYPESCRIPT = [
   'no-unnecessary-type-assertion',
   'no-deprecated',
 ]
+// What the review of 0.3.0 remarked on besides, as warnings and recommendations.
+const REMARKED = [
+  'no-floating-promises',
+  'no-misused-promises',
+  'no-unused-vars',
+  'no-explicit-any',
+  'no-duplicate-type-constituents',
+  'no-this-alias',
+  'restrict-plus-operands',
+]
 // The one exemption the scanner is seen to honour is a file named *.test.*.
 const SCANNER_SKIPS = ['**/*.test.*']
 
@@ -45,7 +55,7 @@ const SCANNER_SKIPS = ['**/*.test.*']
 const VAULT_ENUMERATION = ['getFiles', 'getMarkdownFiles', 'getAllLoadedFiles', 'getAllFolders', 'getRoot', 'recurseChildren']
 
 const scorecardAsErrors = Object.fromEntries([
-  ...SCORECARD_TYPESCRIPT.map(rule => [`@typescript-eslint/${rule}`, 'error']),
+  ...[...SCORECARD_TYPESCRIPT, ...REMARKED].map(rule => [`@typescript-eslint/${rule}`, 'error']),
   ...[...enabledRules]
     .filter(rule => rule.startsWith('obsidianmd/') && rule !== 'obsidianmd/validate-manifest')
     .map(rule => [rule, 'error']),

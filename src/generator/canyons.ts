@@ -1,7 +1,7 @@
 // Lays canyons over the dry country of a sheet. Like rivers they follow hex edges, but they run from the foot of one range to
 // the foot of another, throw off arms toward further mountains, and are frayed by short gullies on both sides.
 // Every choice is drawn from the place itself, never from the sheet's own run of luck, so nothing else on the sheet shifts.
-import { HW, OX, OY, key, hash, clamp, mix, step, curve } from './hex';
+import { HW, OX, OY, key, hash, mix, step, curve } from './hex';
 import { REALMS } from './world';
 import type { Lattice } from './hex';
 import type { Canyon, Hex, Spot } from './types';

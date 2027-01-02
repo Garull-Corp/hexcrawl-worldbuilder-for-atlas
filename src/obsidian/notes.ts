@@ -183,7 +183,7 @@ export class PartyNotes implements Roster {
   }
   /** Characters and monsters: every note with the properties that make one, an armor class and hit points by the book. Where none are asked for it is every note but those of the parties. */
   search(words: string, side: Side): Creature[] {
-    const { vault, metadataCache } = this.plugin.app, want = words.toLowerCase().split(/\s+/).filter(Boolean), marks = wanted(this.ways.rules), out: { rank: number; name: string; file: TFile }[] = [];
+    const { metadataCache } = this.plugin.app, want = words.toLowerCase().split(/\s+/).filter(Boolean), marks = wanted(this.ways.rules), out: { rank: number; name: string; file: TFile }[] = [];
     for (const file of notesOf(this.plugin.app)) {
       const p = this.props(file); if (marks.length ? marks.some(k => p[k] == null) : this.holds(file)) continue; const name = String(p.name || p.title || file.basename), low = name.toLowerCase(); if (!want.every(w => low.includes(w))) continue;
       out.push({ rank: (!!p.class === (side === 'players') ? 0 : 4) + (want.length && low.startsWith(want[0]) ? 0 : 1), name, file });

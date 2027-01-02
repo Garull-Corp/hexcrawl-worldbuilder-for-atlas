@@ -6,7 +6,7 @@ import { SHUT, openIn } from '../generator/shards';
 import type { Hex, Spot } from '../generator/types';
 import { kindOf } from '../generator/world';
 import type { LiveMap } from '../map/bridge';
-import { footing, iceOver } from '../map/omen';
+import { iceOver } from '../map/omen';
 import { middle } from '../map/places';
 import { MET, lateTold, pairsOf, savesTold, travels } from '../map/travel';
 import type { Country, Trip } from '../map/travel';
