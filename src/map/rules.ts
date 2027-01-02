@@ -17,8 +17,8 @@ export type Gait = typeof GAITS[number];
 /** Over what a means of travel can go. Whoever goes by air crosses everything. */
 export const WHERE = { land: 'Land', water: 'Water', both: 'Land and water', air: 'Air' } as const;
 export type Where = keyof typeof WHERE;
-/** A means of travel: so many miles in so many hours at Normal pace, over all it can cross. paces: whether the party can choose Slow or Fast. id: what a journey keeps of it, so that it can be renamed. */
-export interface Means { id: string; name: string; miles: number; hours: number; where: Where; paces: boolean }
+/** A means of travel: so many miles in so many hours at Normal pace, over all it can cross. paces: whether the party can choose Slow or Fast. tires: whether its hours cost the party stamina. id: what a journey keeps of it, so that it can be renamed. */
+export interface Means { id: string; name: string; miles: number; hours: number; where: Where; paces: boolean; tires: boolean }
 
 export interface Rules {
   /** From one hex to the next, in miles. Whatever the GM reads, every distance is kept in miles. */
@@ -62,7 +62,7 @@ const LIGHT = 'Lightly obscured, Disadvantage on Perception checks', SIGHT = 'Li
 /** The 2024 rules. The book has one row for forests, and none for molten rock. */
 export const RULES: Rules = {
   hex: 6, free: false,
-  means: [{ id: 'foot', name: 'On foot', miles: 24, hours: 8, where: 'land', paces: true }, { id: 'ship', name: 'By ship', miles: 48, hours: 24, where: 'water', paces: false }, { id: 'fly', name: 'Flying', miles: 24, hours: 8, where: 'air', paces: true }], slower: .75, faster: 1.25,
+  means: [{ id: 'foot', name: 'On foot', miles: 24, hours: 8, where: 'land', paces: true, tires: true }, { id: 'ship', name: 'By ship', miles: 48, hours: 24, where: 'water', paces: false, tires: false }, { id: 'fly', name: 'Flying', miles: 24, hours: 8, where: 'air', paces: true, tires: true }], slower: .75, faster: 1.25,
   paceEffects: true, paceTexts: { slow: 'Advantage on Wisdom (Perception or Survival) checks.', normal: 'Disadvantage on Dexterity (Stealth) checks.', fast: 'Disadvantage on Wisdom (Perception or Survival) and Dexterity (Stealth) checks.' },
   terrain: true, roads: 'fast', day: 8, tired: 'saves', check: 'Constitution save', target: 'DC', dc: 11, step: 1, toll: '1 level of Exhaustion',
   shortName: 'Short rest', short: 1, longName: 'Long rest', long: 8, gap: 16, storms: true, lines: true,
@@ -110,12 +110,12 @@ const rightText = (v: unknown): v is string => typeof v === 'string' && v.length
 const part = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
 
 const within = (v: unknown, [least, most]: readonly [number, number]): v is number => typeof v === 'number' && v >= least && v <= most;
-/** A list of means of travel without what makes no sense in it: each is kept as it is or not at all, and none twice. */
+/** A list of means of travel without what makes no sense in it: each is kept as it is or not at all, and none twice. Saved before the GM could say what tires: all but what goes by water alone. */
 function meansIn(list: unknown): Means[] {
   const out: Means[] = []; if (!Array.isArray(list)) return out;
   for (const v of list) {
-    const { id, name, miles, hours, where, paces } = part(v); if (out.length === MOST || !rightWord(id) || out.some(m => m.id === id) || !rightWord(name) || !within(miles, SPEED.miles) || !within(hours, SPEED.hours) || typeof where !== 'string' || !Object.hasOwn(WHERE, where) || typeof paces !== 'boolean') continue;
-    out.push({ id, name: name.trim(), miles, hours, where: where as Where, paces });
+    const { id, name, miles, hours, where, paces, tires = where !== 'water' } = part(v); if (out.length === MOST || !rightWord(id) || out.some(m => m.id === id) || !rightWord(name) || !within(miles, SPEED.miles) || !within(hours, SPEED.hours) || typeof where !== 'string' || !Object.hasOwn(WHERE, where) || typeof paces !== 'boolean' || typeof tires !== 'boolean') continue;
+    out.push({ id, name: name.trim(), miles, hours, where: where as Where, paces, tires });
   }
   return out;
 }

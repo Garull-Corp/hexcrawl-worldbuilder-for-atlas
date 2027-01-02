@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RULES, SYSTEMS, type Means } from '../src/map/rules';
 import { byNow, effectsOf, signOf, stepTo, toldNow, waysOf } from '../src/map/travelbar';
 
-const [FOOT, SHIP, FLY] = RULES.means, turtle: Means = { id: 'x1', name: 'Riding a <giant> turtle', miles: 6, hours: 8, where: 'land', paces: true };
+const [FOOT, SHIP, FLY] = RULES.means, turtle: Means = { id: 'x1', name: 'Riding a <giant> turtle', miles: 6, hours: 8, where: 'land', paces: true, tires: true };
 const pressed = (html: string) => [...html.matchAll(/aria-pressed="true" aria-label="([^"]*)"/g)].map(m => m[1]);
 
 describe('the button of the travel bar', () => {

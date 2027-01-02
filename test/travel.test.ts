@@ -5,7 +5,7 @@ import { charted, sheetsOf } from '../src/generator/chart';
 import { POINTY, key } from '../src/generator/hex';
 import type { Hex, Spot } from '../src/generator/types';
 import { camped, walk } from '../src/map/clock';
-import { RULES, type Rules } from '../src/map/rules';
+import { RULES, type Means, type Rules } from '../src/map/rules';
 import { MET, pairsOf, travels, type Country, type Guide } from '../src/map/travel';
 import { ROUND, type Front } from '../src/map/weather';
 import { flatMap } from '../src/obsidian/flat';
@@ -32,6 +32,15 @@ describe('a journey', () => {
   it('asks a worn out party for its saves before each hex, and stops where they are not rolled', async () => {
     const on = guide(), a = land('pppppp'); expect(a.way.tripOf(a.way.findRoute([5, 0])!)).toMatchObject({ far: true, soon: 'Too far for one day' }); await a.way.journey(a.way.findRoute([5, 0])!, false, on); expect(on.saves).toHaveBeenCalledExactlyOnceWith(2); expect(a.S).toMatchObject({ q: 5, pushed: 2, t: 18 });
     const b = land('pppppp'); expect(await b.way.journey(b.way.findRoute([5, 0])!, false, guide({ saves: async () => '' }))).toEqual({ halted: '', delay: 0 }); expect(b.S).toMatchObject({ q: 4, t: 16 });
+  });
+  it('costs stamina only by what tires the party, over land, water and through the air', async () => {
+    const go = async (where: Means['where'], tires: boolean, rested: Partial<State> = {}, rules: Partial<Rules> = {}) => { const on = guide(), { S, way } = land(where === 'water' ? 'wwwwww' : 'pppppp', { mode: 'x', ...rested }, { means: [{ ...RULES.means[0], id: 'x', where, tires }], ...rules }), path = way.findRoute([5, 0])!, { far } = way.tripOf(path); await way.journey(path, false, on); return { S, far, saves: vi.mocked(on.saves).mock.calls.length }; };
+    for (const where of ['land', 'both', 'water', 'air'] as const) { const a = await go(where, true); expect(a, where).toMatchObject({ far: true, saves: 1, S: { q: 5, t: 18, walked: 10, pushed: 2, still: 18 } }); }
+    for (const where of ['land', 'both', 'air'] as const) { const a = await go(where, false, { walked: 8, pushed: 1 }); expect(a, where).toMatchObject({ far: false, saves: 0, S: { q: 5, t: 18, walked: 8, pushed: 1, rested: 8, still: 18 } }); }
+    expect((await go('land', false, { walked: 8 }, { gap: 0 })).S).toMatchObject({ walked: 8, still: 18 }); // 10 hours in a cart are no long rest
+    expect((await go('water', false, { walked: 8 }, { gap: 0 })).S).toMatchObject({ walked: 0, rested: 16 }); // aboard a ship with a crew they are
+    expect((await go('water', false, { walked: 8, crew: false }, { gap: 0 })).S).toMatchObject({ walked: 8, still: 18 });
+    expect((await go('land', false, { walked: 8 }, { tired: 'rest' })).S.q).toBe(5);
   });
   it('makes camp on the way when told to, and goes no farther where the rules ask for that', async () => {
     const a = land('pppppp'), camp = vi.fn(async (goal: object) => { Object.assign(a.S, goal); return false; }); await a.way.journey(a.way.findRoute([5, 0])!, true, guide({ camp })); expect(camp).toHaveBeenCalledOnce(); expect(a.S).toMatchObject({ q: 5, t: camped({ t: 16, walked: 8, rested: 8, pushed: 0 }).t + 2, walked: 2 });

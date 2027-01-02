@@ -373,18 +373,18 @@ While the party travels or rests, the map can roll whether it meets something, a
 
 The settings hold a list of what the party can travel by, and the travel bar on the map offers them in a menu. Every game system begins with three, and you can change, add and remove them, so that the map suits any system:
 
-| | Normal pace | Goes over | Slow and Fast |
-| --- | --- | --- | --- |
-| On foot | 24 miles in 8 hours | land | yes |
-| By ship | 48 miles in 24 hours | water | no |
-| Flying | 24 miles in 8 hours | air | yes |
+| | Normal pace | Goes over | Slow and Fast | Tires the party |
+| --- | --- | --- | --- | --- |
+| On foot | 24 miles in 8 hours | land | yes | yes |
+| By ship | 48 miles in 24 hours | water | no | no |
+| Flying | 24 miles in 8 hours | air | yes | yes |
 
 - **On the map** one button shows how the party travels and opens the menu above it. Each means of travel has a row: a click on its name is Normal pace, with Slow to its left and Fast to its right. The button then shows its icon. The three above have one while they keep their names; any other shows its name.
 - **The speed** is a distance in a number of hours, at Normal pace. The hours belong to that means of travel alone. After how many hours the party is worn out is set further down, and changes no speed.
 - **Slow and Fast** are worked out from it, and shown under it. They are 75% and 125% of Normal, as in D&D 2024, and "Slow pace" and "Fast pace" change that for the whole list. Riding a giant turtle at 6 miles in 8 hours, a party covers 4.5 miles at Slow and 7.5 at Fast in that time, so a hex of 6 miles takes 8 hours, 10 h 40 min at Slow and 6 h 24 min at Fast.
 - **One speed**: without "Slow and Fast" its row has the name alone, and the speed is the Normal one. Over land, terrain and roads still change it.
 - **Where it goes**: over land, water, both, or by air. Terrain and roads count only on land. What goes by water sails water hexes and lands at the shore. What goes by air crosses everything, molten rock too.
-- **Stamina**: what goes by water alone carries the party and costs none, as a ship does. Everything else tires the party, also something for land and water while it swims.
+- **Stamina**: with "Tires the party", its hours cost stamina and lead to saves, wherever it goes. Without, it carries the party and costs none, as a ship does. Switch it off for a cart or a flying ship, or on for a boat that the party rows itself. The hours on a cart or a flying ship are still [no rest](#travel-and-stamina). Means of travel you had before there was this choice stay as they were: only what goes by water alone costs no stamina.
 - Remove one that a party is using, and that party goes on by the first of the list that can be where it is. The last one cannot be removed.
 - The note of a party names what it travels by.
 
@@ -405,8 +405,8 @@ Click a hex in 3D, and a small tag beside it says how far it is and when the par
 These are the 2024 rules. [The settings](#settings) can change them.
 
 - The tent in the travel bar opens the choice of a short or a long rest, the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
-- The stamina bar, under the name on the sky dial, empties over 8 hours of travel, by land or air, and a long rest fills it. A ship carries the party, so sailing costs none.
-- 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again. A GM who wants a watch kept all night has to count that as a rest too.
+- The stamina bar, under the name on the sky dial, empties over 8 hours of travel, and a long rest fills it. A ship carries the party, so sailing costs none. For each [means of travel](#means-of-travel) you can set whether it tires the party.
+- 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again, even in a cart that does not tire the party, and so does rowing a boat that does. A GM who wants a watch kept all night has to count that as a rest too.
 - "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
 - At 0 the party stops. Every further hour costs each player a Constitution save, at DC 11 and 1 higher each time, until the party takes a long rest. They are rolled before each hex, all those of that hex at once: a hex of 2 hours takes two, and one of 20 minutes only every third time. A hex once begun is finished, so a party can arrive a little past its eighth hour; the saves for that are rolled before it goes on. Closing the window with Escape leaves the party where it is.
 - "Travel with long rests" makes camp whenever the bar is empty, and asks for no saves.

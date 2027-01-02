@@ -36,7 +36,7 @@ describe('a party', () => {
 });
 
 describe('a means of travel of the GM\'s own', () => {
-  const turtle: Means = { id: 'x1', name: 'Riding a giant turtle', miles: 6, hours: 8, where: 'land', paces: true }, own = by({ means: [...RULES.means, turtle] }), open: Ahead = { wet: false, molten: false, best: 2, road: false }, sea = { ...open, wet: true, best: 1 as Best }, lava = { ...open, molten: true };
+  const turtle: Means = { id: 'x1', name: 'Riding a giant turtle', miles: 6, hours: 8, where: 'land', paces: true, tires: true }, own = by({ means: [...RULES.means, turtle] }), open: Ahead = { wet: false, molten: false, best: 2, road: false }, sea = { ...open, wet: true, best: 1 as Best }, lava = { ...open, molten: true };
   const into = (m: Partial<Means>, to: Ahead, pace = 1, wet = false, r = own) => hoursInto(r, { ...turtle, ...m }, pace, wet, to);
   it('takes as long as was set, and the other paces follow', () => { expect([0, 1, 2].map(p => into({}, open, p))).toEqual([32 / 3, 8, 6.4]); expect([0, 1, 2].map(p => milesAt(own, turtle, p))).toEqual([4.5, 6, 7.5]); expect(into({}, open, 0, false, { ...own, slower: .5 })).toBe(16); });
   it('goes only where it can', () => {
@@ -56,10 +56,16 @@ describe('a means of travel of the GM\'s own', () => {
   });
   it('is kept as it was saved, and makes the rules the GM\'s own', () => { const back = rulesOf(JSON.parse(JSON.stringify(own))); expect(back).toEqual(own); expect(systemOf(back)).toBe('custom'); expect(systemOf(by({ means: [FOOT, SHIP] }))).toBe('custom'); expect(systemOf(by({ faster: 1.5 }))).toBe('custom'); });
   it('is left out where it makes no sense, and the others are kept', () => {
-    const bad = [null, 7, 'x', [], {}, { ...turtle, id: '' }, { ...turtle, id: 3 }, { ...turtle, name: ' ' }, { ...turtle, name: 'x'.repeat(61) }, { ...turtle, miles: 0 }, { ...turtle, miles: '6' }, { ...turtle, miles: NaN }, { ...turtle, miles: Infinity }, { ...turtle, hours: 0 }, { ...turtle, hours: 721 }, { ...turtle, where: 'moon' }, { ...turtle, where: 'toString' }, { ...turtle, where: ['land'] }, { ...turtle, paces: 1 }];
+    const bad = [null, 7, 'x', [], {}, { ...turtle, id: '' }, { ...turtle, id: 3 }, { ...turtle, name: ' ' }, { ...turtle, name: 'x'.repeat(61) }, { ...turtle, miles: 0 }, { ...turtle, miles: '6' }, { ...turtle, miles: NaN }, { ...turtle, miles: Infinity }, { ...turtle, hours: 0 }, { ...turtle, hours: 721 }, { ...turtle, where: 'moon' }, { ...turtle, where: 'toString' }, { ...turtle, where: ['land'] }, { ...turtle, paces: 1 }, { ...turtle, tires: 1 }, { ...turtle, tires: null }];
     for (const v of bad) expect(rulesOf({ means: [v, turtle] }).means, JSON.stringify(v)).toEqual([turtle]); expect(rulesOf({ means: [turtle, { ...turtle, name: 'Another' }, { ...FOOT, more: 1 }] }).means).toEqual([turtle, FOOT]);
     expect(rulesOf({ means: Array.from({ length: MOST + 5 }, (_, i) => ({ ...turtle, id: `m${i}` })) }).means).toHaveLength(MOST); for (const means of [[], bad, null, 'x', {}, 3]) expect(rulesOf({ means })).toEqual(RULES);
     expect(rulesOf({ means: [turtle], slower: 0, faster: 'x' })).toEqual(by({ means: [turtle] }));
+  });
+  it('tires the party as before, where it was saved before that could be set', () => {
+    const old = (means: Means[]) => JSON.parse(JSON.stringify(means, (k, v) => k === 'tires' ? undefined : v));
+    for (const [id, { rules }] of Object.entries(SYSTEMS)) { const back = rulesOf({ ...structuredClone(rules), means: old(rules.means) }); expect(back).toEqual(rules); expect(systemOf(back)).toBe(id); }
+    expect(rulesOf({ means: old((['land', 'water', 'both', 'air'] as const).map(where => ({ ...turtle, id: where, where }))) }).means.map(m => m.tires)).toEqual([true, false, true, true]);
+    const cart = { ...turtle, tires: false }, galley = { ...SHIP, tires: true }; expect(rulesOf({ means: [cart, galley] }).means).toEqual([cart, galley]); expect(systemOf(by({ means: [{ ...FOOT, tires: false }, SHIP, FLY] }))).toBe('custom');
   });
 });
 
