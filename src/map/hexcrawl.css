@@ -57,7 +57,7 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 #bar .pick>.hexbtn,#tbar>.hexbtn{min-height:44px;padding:6px 12px;white-space:nowrap}
 .hexbtn svg{flex:none;width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 /* The travel bar: buttons with an icon, which tell their name when pointed at. Two of them open a menu above the bar. */
-.pick{position:relative}#bar .pick>.hexbtn{gap:8px;height:44px;padding:0 10px}#bar .pick>.hexbtn svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#bar #undo{width:44px;padding:0}
+.pick{position:relative}#bar .pick>.hexbtn{gap:8px;height:44px;padding:0 10px}#bar .pick>.hexbtn svg,#ways svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}#bar #undo{width:44px;padding:0}
 #bar .pick>.hexbtn .to{width:12px;height:12px;stroke-width:2}.hexbtn[aria-expanded=true] .to{transform:scaleY(-1)}#bar .pick>.hexbtn[aria-expanded=true]{background:var(--field)}#bar .pick>.hexbtn:disabled:hover{background:var(--paper)}
 #mode>span{display:flex;align-items:center;gap:8px;min-width:0}#mode b{overflow:hidden;max-width:180px;text-overflow:ellipsis}#mode small{font-size:16px;font-weight:400;color:var(--soft)}
 &:not(.phone) :is(#mode svg+b,#mode small,#rest b,#places b){display:none}
