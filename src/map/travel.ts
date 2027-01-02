@@ -15,7 +15,7 @@ import { camped, clock, owed, sailed, saveDC, spell, walk, worn } from './clock'
 import type { Walk } from './clock';
 import { esc } from './markup';
 import { queue } from './queue';
-import { bestPace, brief as short, canGo, hoursInto, many, meansOf, mid, one, overland } from './rules';
+import { bestPace, brief as short, canGo, hoursInto, isFree, many, meansOf, mid, one, overland, paceOf } from './rules';
 import type { Ahead, Best, LandKind, Means, Rules } from './rules';
 import { feltAt, harsh, nameOf, speedIn } from './weather';
 import type { Front } from './weather';
@@ -42,7 +42,6 @@ export interface End { halted: string; delay: number }
 /** What is told of a way before the party takes it. far: more than it can do today without a save or a rest. soon: in a few words, when it arrives. more: the same at length. */
 export interface Trip { hexes: number; hours: number; far: boolean; soon: string; more: string }
 
-const PACE = ['Slow', 'Normal', 'Fast'];
 export const MET = 'The party has met something, and has stopped.';
 /** The steps from hex to hex that go by road, both ways round, as 'q,r|q,r'. */
 export function pairsOf(paths: Iterable<Spot[]>, into = new Set<string>()) { for (const p of paths) for (let i = 1; i < p.length; i++) { const a = key(...p[i - 1]), b = key(...p[i]); into.add(a + '|' + b); into.add(b + '|' + a); } return into; }
@@ -66,7 +65,7 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
   const fairHours = (a: Spot, b: Spot): number => hoursInto(rules, means(), S.pace, wet(...a), { ...lie(at(...b)), road: byRoad(a, b) });
   const felt = (at: Spot) => feltAt(L, fronts(), ...L.hexCentre(...at));
   /** How fast the party gets into a hex in the weather that lies over it now, as a share of what it would be without. */
-  const speedInto = (b: Spot) => { if (!rules.weatherSlows || rules.free) return 1; const f = felt(b); return f ? speedIn(f.front, rules) : 1; };
+  const speedInto = (b: Spot) => { if (!rules.weatherSlows || rules.free || isFree(means())) return 1; const f = felt(b); return f ? speedIn(f.front, rules) : 1; };
   const legHours = (a: Spot, b: Spot) => fairHours(a, b) / speedInto(b);
   /** The storm the party is in. */
   const harshHere = () => { const f = felt([S.q, S.r]); return f && harsh(f.front) ? f.front : null; };
@@ -96,7 +95,7 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
   /** Why there is no way to this hex. */
   function noWay(to: Spot) {
     const h = at(...to), { where } = means();
-    return where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !icy(...to) && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : where === 'both' ? 'No way there.' : 'No way there over land.';
+    return isFree(means()) ? 'No way there.' : where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !icy(...to) && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : where === 'both' ? 'No way there.' : 'No way there over land.';
   }
   function tripOf(route: Spot[]): Trip {
     const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hours = legs.reduce((a, b) => a + b), wait = hours - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, rules), dawn = () => clock(walk(S, legs, true, rules).t).day, day = clock(S.t + hours).day;
@@ -123,9 +122,9 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
       }
       const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
       const h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), set = S.t, st = tiring() ? walk(S, [h], false, rules) : sailed(S, h, means().where === 'water' && S.crew !== false, rules); // what spares the party on land or in the air is no rest either: it counts as a crew at work
-      const { name, paces } = means(); await guide.leg?.(i, st, h);
-      delay += h - fair; toll?.spent(S, st); Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, name, paces && !rules.free ? PACE[S.pace] : undefined, rules.hex);
-      const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && rules.storms && !rules.free && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '', checks = guide.checks();
+      const by = means(); await guide.leg?.(i, st, h);
+      delay += h - fair; toll?.spent(S, st); Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, isFree(by) ? 'Free travel' : by.name, !rules.free && !isFree(by) && paceOf(by, S.pace) || undefined, rules.hex);
+      const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && rules.storms && !rules.free && !isFree(by) && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '', checks = guide.checks();
       if (checks && metOnWay(checks, set, S.t)) { await guide.meet(left ? on : null); if (guide.gone()) return null; halted = storm ? `${storm} ${MET}` : MET; break; } if (storm) { halted = storm; break; }
     }
     return { halted, delay };

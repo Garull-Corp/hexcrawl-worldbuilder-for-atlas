@@ -13,6 +13,8 @@ export type Sky = typeof SKIES[number];
 /** The paces a party can choose from, in the order of their numbers in a journey: 0 slow, 1 normal, 2 fast. */
 export const GAITS = ['slow', 'normal', 'fast'] as const;
 export type Gait = typeof GAITS[number];
+/** What they are called. */
+export const PACE = ['Slow', 'Normal', 'Fast'];
 
 /** Over what a means of travel can go. Whoever goes by air crosses everything. */
 export const WHERE = { land: 'Land', water: 'Water', both: 'Land and water', air: 'Air' } as const;
@@ -114,7 +116,7 @@ const within = (v: unknown, [least, most]: readonly [number, number]): v is numb
 function meansIn(list: unknown): Means[] {
   const out: Means[] = []; if (!Array.isArray(list)) return out;
   for (const v of list) {
-    const { id, name, miles, hours, where, paces, tires = where !== 'water' } = part(v); if (out.length === MOST || !rightWord(id) || out.some(m => m.id === id) || !rightWord(name) || !within(miles, SPEED.miles) || !within(hours, SPEED.hours) || typeof where !== 'string' || !Object.hasOwn(WHERE, where) || typeof paces !== 'boolean' || typeof tires !== 'boolean') continue;
+    const { id, name, miles, hours, where, paces, tires = where !== 'water' } = part(v); if (out.length === MOST || !rightWord(id) || isFree({ id }) || out.some(m => m.id === id) || !rightWord(name) || !within(miles, SPEED.miles) || !within(hours, SPEED.hours) || typeof where !== 'string' || !Object.hasOwn(WHERE, where) || typeof paces !== 'boolean' || typeof tires !== 'boolean') continue;
     out.push({ id, name: name.trim(), miles, hours, where: where as Where, paces, tires });
   }
   return out;
@@ -167,8 +169,18 @@ export const footHours = (r: Rules, m: Speed, pace: number, best: Best, road: bo
 export const canGo = (m: Means, wet: boolean) => m.where === 'air' || m.where === 'both' || m.where === (wet ? 'water' : 'land');
 /** Whether the ground counts: terrain, and roads. */
 export const overland = (m: Means) => m.where === 'land' || m.where === 'both';
+/** Free, which every party can choose beside the means of travel of its rules: SLOW goes straight over anything while the days pass, LEAP is there at once. Each is a mode of its own in a journey, so that the pace of the other means stays as it was. They are no part of the rules: nobody can change them or take them away, and no party goes on by them that did not choose to. */
+export const SLOW: Means = { id: 'free:slow', name: 'Free', miles: 24, hours: 8, where: 'air', paces: false, tires: false }, LEAP: Means = { ...SLOW, id: 'free:fast' };
+const FREE = [SLOW, LEAP];
+export const isFree = (m: Pick<Means, 'id'>) => FREE.some(f => f.id === m.id);
+/** Whether the party is anywhere at once by this. Where all travel is free by the rules, it goes as those say. */
+export const leaps = (r: Pick<Rules, 'free'>, m: Pick<Means, 'id'>) => !r.free && m.id === LEAP.id;
+/** What the party can choose by this id. */
+export const choiceOf = (r: Pick<Rules, 'means'>, id: string) => FREE.find(m => m.id === id) ?? r.means.find(m => m.id === id);
+/** What its pace is called, or nothing for what has one speed. */
+export const paceOf = (m: Means, pace: number) => m.id === SLOW.id ? PACE[0] : m.id === LEAP.id ? PACE[2] : m.paces ? PACE[pace] : '';
 /** Of the means of travel the one with this id, or while there is none such, the first that can be here. */
-export const meansOf = (r: Pick<Rules, 'means'>, id: string, wet: boolean) => r.means.find(m => m.id === id) ?? r.means.find(m => canGo(m, wet)) ?? r.means[0];
+export const meansOf = (r: Pick<Rules, 'means'>, id: string, wet: boolean) => choiceOf(r, id) ?? r.means.find(m => canGo(m, wet)) ?? r.means[0];
 /** By what a party goes on that is set down here, and did not travel here: as before where that can be, or else by the first that can. */
 export const aboard = (r: Pick<Rules, 'means'>, id: string, wet: boolean) => { const m = meansOf(r, id, wet); return (canGo(m, wet) ? m : r.means.find(m => canGo(m, wet)) ?? m).id; };
 /** The hex ahead: open water, molten rock, its best pace, and whether a road leads there. */

@@ -158,7 +158,7 @@ A [generated world](#generated-worlds-in-2d-and-3d) gets its scene by itself. Fo
 - Atlas's scene tabs stay above the 3D map, so another scene is one press away. The rest of Atlas's controls are hidden while the map lies there.
 - While the plugin is on, any Atlas scene opens in the map tab Atlas already has, whichever tab it is opened from. Atlas 0.25 itself goes back to the scene before when that tab stands to the left of the map.
 - What only Atlas can do, such as showing a hidden token to the players, is done in the scene below. "2D" and "3D" at the top of the scene go there and back, and so does the command "Switch the Atlas scene between 2D and 3D". Each scene opens the way it was last looked at.
-- Party and token move together. A token dragged to another hex takes the party there without any time going by. It keeps its [means of travel](#means-of-travel) where that can go there, or else takes the first of the list that can: from on foot to a ship on water, and back on land on foot again.
+- Party and token move together. A token dragged to another hex takes the party there without any time going by. It keeps its [means of travel](#means-of-travel) where that can go there, as [Free](#free) always can, or else takes the first of the list that can: from on foot to a ship on water, and back on land on foot again.
 - With maps of your own, unexplored land is blank paper in the scene. The picture is drawn again a few seconds after the party has seen something new.
 - Players see the scene from straight above. The 3D map is only over the GM's view.
 - Each players' party has its own scene, and opening a scene goes over to its party. What is in other scenes is never touched.
@@ -242,7 +242,8 @@ Once the party's token was moved to another hex, by you or by a player, a card o
 - A storm, an encounter or a worn out party stops the journey on its way. The token then goes back to the hex where that happened, and the fog closes again over what the party did not reach. Players may have seen that land for a moment. "Go on" on the card of an encounter takes the party the rest of the way, also when it was stopped in 3D.
 - Close the card, and the move takes no time. It also goes when the token is moved again, when the party rests or waits, with Undo, and when you go to 3D. Of several moves only the last can be counted.
 - Undo takes back a counted journey and its move in one step.
-- In free travel there is no card, for no journey takes time.
+- By [Free](#free) at Fast the card only says that no time goes by, and has the button to choose another means of travel. At Slow it offers to count the time, never with long rests.
+- With "Free travel" set in the settings there is no card, for no journey takes time.
 
 ## Parties as notes
 
@@ -371,7 +372,7 @@ While the party travels or rests, the map can roll whether it meets something, a
 
 ## Means of travel
 
-The settings hold a list of what the party can travel by, and the travel bar on the map offers them in a menu. Every game system begins with three, and you can change, add and remove them, so that the map suits any system:
+The settings hold a list of what the party can travel by, and the travel bar on the map offers them in a menu. The first row of that menu is always [Free](#free), which is not on the list. Every game system begins with three, and you can change, add and remove them, so that the map suits any system:
 
 | | Normal pace | Goes over | Slow and Fast | Tires the party |
 | --- | --- | --- | --- | --- |
@@ -389,6 +390,16 @@ The settings hold a list of what the party can travel by, and the travel bar on 
 - The note of a party names what it travels by.
 
 Speeds you had set before there was a list are kept: they are the first three of it.
+
+### Free
+
+Free is the first row of the travel menu, in 2D and 3D and in every game system. Choose it to put the party somewhere without changing a setting. On foot stays what a new party begins with.
+
+- **Fast**, or a click on the name: the party is in the hex you choose at once. No time goes by, it costs no stamina, nothing is met, and no miles are counted. Only that hex and those around it are explored, not the way there. It can be any charted hex.
+- **Slow**: a journey straight over land, water and molten rock, at 24 miles in 8 hours. The days go by, but nobody tires, no saves are asked for, and neither storms nor slow weather matter. [Random encounters](#random-encounters) still happen if they are switched on. Like a cart, it is [no rest](#travel-and-stamina).
+- Undo takes either back in one step.
+- The party stays on Free until you choose something else, and the pace of the other means of travel stays as it was.
+- Free cannot be changed or removed. While the way of travelling in the [settings](#settings) is "Free travel" it has no row, for everything is free then.
 
 ### What a pace does
 
@@ -413,6 +424,7 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - A long rest can begin 16 hours after the last one ended. Asked for sooner, the party waits until then first. Hours it has already sat still since then are taken off: after 5 of them, a long rest takes 3 more. A short rest is an hour, and gives no stamina back by itself.
 - On a road the party goes as if the pace were set to Fast, whatever it is set to. Through mountains and swamps that comes to Normal. Off the road the chosen pace counts. The party keeps to the road as it is drawn, and goes round the walls of a town.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
+- By [Free](#free) the party travels without any of this: at once, or while the days go by.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
 - To let any other time pass, the GM types the hours in the GM panel, behind the last button of the travel bar.
 - While time passes, a Skip button stands in place of Undo. It goes straight to the end of the wait, the rest or the whole journey, and so does the space bar. What happens is the same as when you watch: the party still explores every hex on its way, and still stops for a storm, an encounter or its saves. After the saves the journey is watched again, until you skip it once more.
@@ -456,7 +468,7 @@ Everything about them is chance, and nothing looks at where the party is. A part
 - A hex takes as long as the weather over it says at the moment the party sets off into it, on foot, at sea and in the air alike. The longer hours cost stamina as any others do.
 - The time shown before a journey counts the weather **as it lies now**, and the card of the hex says how much of it that is. Nobody can know what comes, so on a longer way it may take more or less. Afterwards the card says what the weather did cost. Into the next hex the two are always the same.
 - The party takes the same way as ever, and does not go around weather.
-- With "Weather" switched off on the map, in free travel, and for a token that is moved in 2D without [counting the time](#travel-in-2d), nothing is slowed.
+- With "Weather" switched off on the map, in free travel, by [Free](#free), and for a token that is moved in 2D without [counting the time](#travel-in-2d), nothing is slowed.
 
 ### Deep freeze and ice
 

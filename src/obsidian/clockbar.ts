@@ -42,9 +42,9 @@ const SHUT = '<button type="button" class="shut" aria-label="Close">×</button>'
 export function wayCard(way: Way, r: Rules): string {
   if ('note' in way) return `${SHUT}<p class="told">${way.note}</p>`;
   if ('saves' in way) return `${SHUT}<h2>The party is worn out</h2>${way.saves}<div class="act"><button type="button" class="hexbtn main on">Everyone rolled, go on</button><button type="button" class="hexbtn instead">${esc(r.longName)}</button></div>`;
-  const { means, pace, trip, noWay } = way.offer, told = toldNow(means, pace);
-  return `${SHUT}<p class="told">${trip ? `<b>${trip.hexes} hex${trip.hexes > 1 ? 'es' : ''}, ${spell(trip.hours)}</b>${trip.more.trim().replace(/^(?!<br>)/, '<br>')}` : `<b>No journey</b><br>${noWay}`}</p>
-    <button type="button" class="hexbtn by" aria-expanded="false" aria-label="${esc(told)}"><span>${byNow(means, pace)}</span>${DOWN}</button><div class="ways" role="group" aria-label="How the party travels" hidden>${waysOf(r.means, means.id, pace)}${effectsOf(r, means, pace)}</div>
+  const { means, pace, trip, noWay, leap } = way.offer, told = toldNow(means, pace);
+  return `${SHUT}<p class="told">${trip ? `<b>${trip.hexes} hex${trip.hexes > 1 ? 'es' : ''}, ${spell(trip.hours)}</b>${trip.more.trim().replace(/^(?!<br>)/, '<br>')}` : leap ? '<b>At once</b><br>No time goes by.' : `<b>No journey</b><br>${noWay}`}</p>
+    <button type="button" class="hexbtn by" aria-expanded="false" aria-label="${esc(told)}"><span>${byNow(means, pace)}</span>${DOWN}</button><div class="ways" role="group" aria-label="How the party travels" hidden>${waysOf(r, means.id, pace)}${effectsOf(r, means, pace)}</div>
     ${trip ? `<div class="act"><button type="button" class="hexbtn main count">Count the time</button>${trip.far ? `<button type="button" class="hexbtn camps">Count it with ${esc(many(mid(r.longName)))}</button>` : ''}</div>` : ''}`;
 }
 
@@ -115,7 +115,7 @@ export class ClockBar {
     on('.shut', () => map.leave()); on('.count', () => go(map.count(false))); on('.camps', () => go(map.count(true))); on('.on', () => map.answer('on')); on('.instead', () => map.answer('rest'));
     const by = card.querySelector<HTMLButtonElement>('.by'), ways = card.querySelector<HTMLElement>('.ways'); if (held) (by ?? card.querySelector<HTMLElement>('.shut')).focus({ preventScroll: true }); if (!by) return;
     const fold = (shut: boolean) => { ways.hidden = shut; by.ariaExpanded = String(!shut); (shut ? by : ways.querySelector<HTMLElement>('[aria-pressed=true]') ?? ways.querySelector('button')).focus({ preventScroll: true }); };
-    by.onclick = () => fold(!ways.hidden); ways.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; fold(true); map.choose(this.rules.means[Number(b.dataset.way)].id, Number(b.dataset.at)); };
+    by.onclick = () => fold(!ways.hidden); ways.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; fold(true); map.choose(b.dataset.way, Number(b.dataset.at)); };
     ways.onkeydown = e => { if (e.key === 'Escape') { fold(true); e.preventDefault(); return; } const next = nextIn(ways, e.target as HTMLElement, e.key); if (next) { next.focus(); e.preventDefault(); } };
   }
   private draw(map: FlatMap) {

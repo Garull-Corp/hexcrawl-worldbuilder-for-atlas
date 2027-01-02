@@ -90,6 +90,9 @@ describe('what the flat map writes down', async () => {
     await map.rest('short'); await map.rest(3); expect(box.state.log!.slice(n)).toMatchObject([{ k: 'rest', name: RULES.shortName }, { k: 'rest', name: '', end: box.state.t }]); map.undo(); map.undo(); expect(box.state.log).toHaveLength(n); map.undo(); expect(box.state.log).toEqual([]);
   });
   it('a move that is not counted, once the log has begun, and not when it is counted after all', async () => { const { box, map } = open(); await map.rest('short'); map.go(...near); expect(kinds(box.state)).toEqual(['rest', 'moved']); await map.count(false); expect(kinds(box.state)).not.toContain('moved'); });
+  it('a journey by Free as free travel, and a jump as a move', async () => {
+    const { box, map } = open(); map.go(...near); map.choose('free:slow', 0); await map.count(false); expect(box.state.log).toMatchObject([{ k: 'go', by: 'Free travel', mi: 6 }, { k: 'go' }]); expect(box.state.log![0]).not.toHaveProperty('pace'); map.choose('free:fast', 2); map.go(home.q, home.r); expect(kinds(box.state)).toEqual(['go', 'go', 'moved']);
+  });
   it('an encounter after the rest it broke off, and only the last that was rolled', async () => {
     const meets = { checks: { on: true, by: 'watch', every: 4, chance: 100 }, roll: vi.fn(async () => ({ text: 'Wolves\n\n**Where:** here ^id' })) }, { box, map } = open(true, meets); await map.rest('long'); expect(box.state.log).toMatchObject([{ k: 'rest', cut: true, name: RULES.longName }, { k: 'met', text: 'Wolves · **Where:** here' }]);
     meets.roll.mockResolvedValue({ text: 'Bears' }); await map.reroll(); expect(box.state.log).toMatchObject([{ k: 'rest' }, { k: 'met', text: 'Bears' }]);

@@ -5,7 +5,7 @@ import { charted, sheetsOf } from '../src/generator/chart';
 import { POINTY, key } from '../src/generator/hex';
 import type { Hex, Spot } from '../src/generator/types';
 import { camped, walk } from '../src/map/clock';
-import { RULES, type Means, type Rules } from '../src/map/rules';
+import { LEAP, RULES, SLOW, type Means, type Rules } from '../src/map/rules';
 import { MET, pairsOf, travels, type Country, type Guide } from '../src/map/travel';
 import { ROUND, type Front } from '../src/map/weather';
 import { flatMap } from '../src/obsidian/flat';
@@ -42,6 +42,11 @@ describe('a journey', () => {
     expect((await go('water', false, { walked: 8, crew: false }, { gap: 0 })).S).toMatchObject({ walked: 8, still: 18 });
     expect((await go('land', false, { walked: 8 }, { tired: 'rest' })).S.q).toBe(5);
   });
+  it('goes free and slow over anything, for days, with no rest, no save, no storm and no delay', async () => {
+    const on = guide(), fronts = () => [front([3, 0])], toll = { spent: vi.fn(), saved: vi.fn(), stopped: vi.fn(), undone: vi.fn() } as any, { S, way } = land('pmwws' + 'p'.repeat(20), { mode: SLOW.id, walked: 8, pushed: 1, pace: 2 }, { weatherSlows: true, gap: 0 }, { fronts, toll }), path = way.findRoute([24, 0])!;
+    expect(way.tripOf(path)).toMatchObject({ hexes: 24, hours: 48, far: false, soon: 'Arrive on day 3' }); expect(await way.journey(path, false, on)).toEqual({ halted: '', delay: 0 }); expect(S).toMatchObject({ q: 24, t: 56, walked: 8, rested: 8, pushed: 1, still: 56, miles: 144, pace: 2 }); expect(on.saves).not.toHaveBeenCalled(); expect(on.camp).not.toHaveBeenCalled(); expect(toll.saved).not.toHaveBeenCalled();
+  });
+  it('can meet something while it goes free and slow', async () => { const { S, way } = land('www', { mode: SLOW.id }); expect((await way.journey(way.findRoute([2, 0])!, false, guide({ checks: () => ({ on: true, by: 'hex', every: 4, chance: 100 }) })))!.halted).toBe(MET); expect(S).toMatchObject({ q: 1, t: 10 }); });
   it('makes camp on the way when told to, and goes no farther where the rules ask for that', async () => {
     const a = land('pppppp'), camp = vi.fn(async (goal: object) => { Object.assign(a.S, goal); return false; }); await a.way.journey(a.way.findRoute([5, 0])!, true, guide({ camp })); expect(camp).toHaveBeenCalledOnce(); expect(a.S).toMatchObject({ q: 5, t: camped({ t: 16, walked: 8, rested: 8, pushed: 0 }).t + 2, walked: 2 });
     const b = land('pppppp', {}, { tired: 'rest' }); expect((await b.way.journey(b.way.findRoute([5, 0])!, false, guide()))!.halted).toMatch(/worn out, and goes no farther without a long rest/); expect(b.S.q).toBe(4);
@@ -106,6 +111,20 @@ describe('a move counted on the flat map', async () => {
   it('tells why a move is no journey, and counts it once the means is another', async () => {
     const sea = hexes.filter(h => h.t === 'water').sort((a, b) => L.apart([a.q, a.r], [home.q, home.r]) - L.apart([b.q, b.r], [home.q, home.r])).at(-1)!, { map, box } = open(); map.go(sea.q, sea.r); const said = offer(map); if (!said.trip) { expect(said.noWay).toBeTruthy(); await map.count(false); expect(box.state.t).toBe(8); }
     map.choose('fly', 2); expect(offer(map)).toMatchObject({ means: { id: 'fly' }, pace: 2, noWay: '' }); await map.count(true); expect(box.state).toMatchObject({ q: sea.q, r: sea.r, mode: 'fly', pace: 2 }); map.undo(); expect(box.state.mode).toBe('foot');
+  });
+  it('is there at once by Free and Fast, also on water, and the card says so', () => {
+    const sea = hexes.find(h => h.t === 'water')!, { map, box } = open({ mode: LEAP.id }); map.go(sea.q, sea.r); expect(box.state).toMatchObject({ q: sea.q, r: sea.r, t: 8, walked: 0, miles: 0, mode: LEAP.id }); expect(box.state.seen.every(k => { const at = k.split(',').map(Number) as Spot; return Math.min(L.apart(at, [home.q, home.r]), L.apart(at, [sea.q, sea.r])) < 2; })).toBe(true);
+    expect(offer(map)).toMatchObject({ trip: null, noWay: '', leap: true }); const card = wayCard(map.told().way!, RULES); expect(card).toContain('No time goes by'); expect(card).not.toContain('Count'); expect(card).toContain('data-way="foot"'); map.undo(); expect(box.state).toMatchObject({ q: home.q, r: home.r, mode: LEAP.id }); expect(map.told().undo).toBe(false);
+  });
+  it('can be chosen for the last move, and leaves the pace of the others as it was', async () => {
+    const { map, box } = open({ pace: 2 }); map.go(...far); map.choose(LEAP.id, 2); expect(box.state.mode).toBe(LEAP.id); await map.count(false); expect(box.state.t).toBe(8); map.choose(SLOW.id, 0); const { trip } = offer(map); expect(trip).toMatchObject({ hexes: 9, hours: 18, far: false }); expect(wayCard(map.told().way!, RULES)).not.toContain('camps');
+    await map.count(false); expect(box.state).toMatchObject({ q: far[0], r: far[1], t: 26, walked: 0, rested: 8, pushed: 0, mode: SLOW.id, pace: 2 }); map.undo(); expect(box.state).toMatchObject({ q: home.q, r: home.r, t: 8, mode: 'foot', pace: 2 }); expect(map.told().undo).toBe(false);
+  });
+  it('asks nothing of the character sheets after days of it', async () => {
+    const { box, journey } = kept({ ...first, mode: SLOW.id }), asks = vi.fn(async () => {}), map = flatMap(chart, journey, null, RULES, undefined, undefined, undefined, false, asks as any), goal = hexes.reduce((a, b) => L.apart([a.q, a.r], [home.q, home.r]) > L.apart([b.q, b.r], [home.q, home.r]) ? a : b); map.go(goal.q, goal.r); await map.count(false); expect(box.state.t).toBeGreaterThan(48); expect(asks).not.toHaveBeenCalled();
+  });
+  it('goes on at once after an encounter, when Free and Fast is chosen by then', async () => {
+    const on = { to: far, rests: false }, met = { text: 'Bears', kind: 'plains', night: false, at: [home.q, home.r], t: 8, on } as any, { map, box } = open({ met, mode: LEAP.id }, RULES, { checks: { on: true, by: 'hex', every: 4, chance: 100 }, roll: vi.fn() }); await map.goOn(); expect(box.state).toMatchObject({ q: far[0], r: far[1], t: 8 }); expect(map.told().met).toBeNull();
   });
   it('writes nothing more once the party is followed elsewhere', async () => { const { map, box } = open(); map.go(...far); const job = map.count(false); await asks(map); const { t } = box.state; map.end(); await job; map.leave(); expect(box.state.t).toBe(t); });
 

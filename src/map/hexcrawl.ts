@@ -30,8 +30,8 @@ import { Idle, arrived as still } from './idle';
 import { drained } from './slices';
 import { handOver } from './water';
 import { readout } from './readout';
-import { LANDS, LINES as TOLD, aboard, distance, height, inUnit, UNIT, many, meansOf, miles, paceEffect, type Best, type LandKind, type Rules, type Unit } from './rules';
-import { PACE, byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from './travelbar';
+import { LANDS, LINES as TOLD, PACE, aboard, choiceOf, distance, height, inUnit, UNIT, isFree, leaps, many, meansOf, miles, type Best, type LandKind, type Rules, type Unit } from './rules';
+import { byNow, effectNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from './travelbar';
 import { even, layRoads, noRoads, round, type Point } from './roads';
 import { footing, frontsOver, iceOver, omenOf } from './omen';
 import { MET, lateTold, pairsOf, savesTold, travels } from './travel';
@@ -635,7 +635,7 @@ const flap = (k: keyof typeof MENUS, on: boolean) => { unfolded($(k), on); if (k
 /** back: whether the button it came from takes the keyboard again. */
 function fold(back = false) { for (const k of OPENERS) { const menu = $(MENUS[k]); if (menu.hidden) continue; menu.hidden = true; flap(k, false); if (back) $(k).focus(); } }
 function unfold(k: keyof typeof MENUS) {
-  fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK.means, means().id, S.pace) + effectsOf(BOOK, means(), S.pace));
+  fold(); const menu = $(MENUS[k]); if (k === 'mode') fill(menu, waysOf(BOOK, means().id, S.pace) + effectsOf(BOOK, means(), S.pace));
   menu.hidden = false; flap(k, true); (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
 }
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
@@ -650,7 +650,7 @@ $('skip').onclick = () => passing.skip();
 win.addEventListener('keydown', e => { const at = e.target as HTMLElement; if (e.key !== ' ' || !moving || calm || !(root.contains(at) || at === root.ownerDocument.body) || at.closest('button,a,input,select,textarea,summary,dialog,[contenteditable]')) return; e.preventDefault(); passing.skip(); }, on);
 function drawBar() {
   drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
-  const by = means(), told = toldNow(by, S.pace), does = by.paces ? paceEffect(BOOK, S.pace) : '', b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; b.setAttribute('aria-description', does); $('by').dataset.tip = told + (does && `\n${does}`); fill(b.firstElementChild, byNow(by, S.pace)); }
+  const by = means(), told = toldNow(by, S.pace), does = effectNow(BOOK, by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; b.setAttribute('aria-description', does); $('by').dataset.tip = told + (does && `\n${does}`); fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
 function drawInfo() {
@@ -668,11 +668,12 @@ function drawInfo() {
     show(); $('chart').onclick = () => { if (busy) retry(); else ask(k); drawInfo(); }; if ($('between')) $('between').onclick = () => { rest.forEach(ask); drawInfo(); }; return;
   }
   const [q, r] = sel, h = HEXES.get(key(q, r)), ice = icy(q, r), kind = groundIn(h), best = bestOn(kind), here = q === S.q && r === S.r, hid = hidden(q, r), place = h.town || h.danger, reg = regionOf.get(key(q, r)), link = h.town && linkOf(h.town), delve = !h.town && !hid && !root.classList.contains('player') ? h.danger : undefined, atlas = bridge?.dungeons; // a dungeon's map tells its secrets: only the GM gets it
-  route = here || moving ? null : findRoute(sel); drawRoute();
+  const leap = !here && leaps(BOOK, means()); route = here || moving || leap ? null : findRoute(sel); drawRoute(); // whoever is there at once takes no way
   const [x, z] = hexCentre(q, r), ft = Math.max(0, T.heightAt(x, z) * 110);
   let trip: string, brief = '', soon = '', far = false; el.classList.remove('wild'); // far: more than the party can do today without a save. brief: what a phone shows of it at first
   const late = lateTold(delay);
   if (here) trip = `The party is here.${late && ` ${late}`}`;
+  else if (leap) { brief = 'At once'; soon = 'No time goes by'; trip = `<b>${brief}</b><br>${soon}.`; }
   else if (!route) trip = noWay(sel);
   else { const t = tripOf(route); ({ far, soon } = t); brief = `${distance(unit, miles(BOOK, t.hexes))}${BOOK.free ? '' : `, ${spell(t.hours)}`}`; trip = `<b>${brief}</b><br>${t.hexes} hex${t.hexes > 1 ? 'es' : ''}.${t.more}`; }
   // The tag says it in a few words: how far it is or why the party cannot go, and whether somebody or something is there.
@@ -680,14 +681,14 @@ function drawInfo() {
   const tag = `<b>${halted || brief || why}</b>${[!halted && (soon || /^(Open water|Molten rock)$/.test(why) && 'No way there'), about && `${about} here`].filter(Boolean).join('<br>')}`;
   const felt = S.weather && feltAt(L, fronts, x, z);
   const marks = [roadHex.has(key(q, r)) && 'road', riverHex.has(key(q, r)) && 'river on its edge', canyonHex.has(key(q, r)) && 'canyon'].filter(Boolean).join(', ');
-  const goes = `${route ? '<button class="hexbtn main" id="go">Travel here</button>' : ''}<button class="hexbtn" id="more"></button>`;
+  const can = !!route || leap && !moving, goes = `${can ? '<button class="hexbtn main" id="go">Travel here</button>' : ''}<button class="hexbtn" id="more"></button>`;
   const other = `${far ? `<button class="hexbtn" id="camp">Travel with ${esc(many(LONG))}</button>` : ''}${h.town && !hid && (land.village?.(h.town) || land.city?.(h.town)) ? `<button class="hexbtn" id="enter">Open ${h.town.type} map</button>` : link && !hid ? `<a class="hexbtn" href="${esc(link)}" target="_blank" rel="noopener">Open ${h.town.type} map</a>` : ''}${delve ? delves(delve, atlas) : ''}${h.town && !hid && land.adds?.(h.town) ? '<button class="hexbtn" id="add3d">Add 3D map</button>' : ''}${S.fog ? `<button class="hexbtn" id="veil">${hid ? 'Reveal hex' : 'Hide hex'}</button>` : ''}`;
   fill(el, `<button id="close" aria-label="Close">×</button><h2>${hid ? 'Unexplored' : esc(place ? place.name : h.rocks ? 'Sea rocks' : ice ? 'Frozen water' : LANDS[kind])}</h2><p class="where">Hex ${num(q, r)}${!hid ? onMap(q, r) : ''}${!hid && reg ? ', ' + esc(reg) : ''}</p><p class="brief">${halted || brief || trip}</p><p class="tag">${tag}</p><div class="body">` +
     (!hid && place ? `<p>${esc(h.town ? h.town.info.replace(/happyness/g, 'happiness') : `A dangerous site. ${delve ? delvesTold(delve, atlas) : ''}`.trim())}</p>` : '') +
-    `<div id="trip">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act go${route ? '' : ' none'}">${goes}</div><div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
-    (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}${(v => v < 1 ? `, travel at ${+(v * 100).toFixed(1)}% speed` : '')(speedIn(felt.front, BOOK))}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
+    `<div id="trip">${halted ? `<strong>${halted}</strong>${late && ` ${late}`}<br>` : ''}${trip}</div>${desk ? desk.lines(q, r) : ''}<div class="act go${can ? '' : ' none'}">${goes}</div><div class="act other">${other}</div>${pins && !hid ? '<section class="hexnotes"></section>' : ''}` +
+    (hid ? '' : (facts => facts && `<dl>${facts}</dl>`)(`${felt ? `<dt>Weather</dt><dd>${nameOf(felt.front)}${(v => v < 1 ? `, travel at ${+(v * 100).toFixed(1)}% speed` : '')(isFree(means()) ? 1 : speedIn(felt.front, BOOK))}</dd>` : ''}${h.land && h.t !== 'water' ? `<dt>Country</dt><dd>${REALMS[h.land].title}</dd>` : ''}${place ? `<dt>Terrain</dt><dd>${LANDS[kind]}</dd>` : ''}${h.t !== 'water' ? `<dt>Height</dt><dd>about ${height(unit, ft)}</dd>` : ''}${h.t !== 'water' || ice ? `${BOOK.terrain && !BOOK.free ? `<dt>Best pace</dt><dd>${paceLine(kind, best, roadHex.has(key(q, r)))}</dd>` : ''}` : ''}${marks ? `<dt>Features</dt><dd>${marks}</dd>` : ''}${BOOK.lines ? Object.entries(TOLD).map(([k, name]) => (text => text && `<dt>${name}</dt><dd>${esc(text)}</dd>`)(BOOK.lands[kind][k as keyof typeof TOLD].trim())).join('') : ''}`)) + '</div>');
   if ($('delve')) $('delve').onclick = () => void atlas.open(delve).then(() => { if (!gone()) drawInfo(); });
-  listPlaces(); if ($('go')) $('go').onclick = () => travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
+  listPlaces(); if ($('go')) $('go').onclick = () => leap ? jump(q, r) : travel(false); if ($('camp')) $('camp').onclick = () => travel(true); if ($('enter')) $('enter').onclick = () => enter(h); if ($('add3d')) $('add3d').onclick = () => void land.adds(h.town)().then(yes => { if (!yes || gone()) return; drawInfo(); void enter(h); });
   const notes = el.querySelector<HTMLElement>('.hexnotes'); if (notes) pins.fill(notes, sel);
   show(); el.querySelectorAll('[data-party]').forEach((b: HTMLElement) => b.onclick = () => desk.openParty(b.dataset.party));
   if ($('veil')) $('veil').onclick = () => { hid ? seen.add(key(q, r)) : seen.delete(key(q, r)); save(); drawInfo(); $('veil')?.focus(); };
@@ -796,7 +797,7 @@ if (meets) Object.assign(meets, {
   async onagain() { const was = S.met; if (moving || !was) return; const now = await rolled(); if (gone() || moving || S.met !== was) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); tellMet(); save(); },
   ongo() {
     const on: Onward = S.met?.on; if (moving || !on) return;
-    if ('to' in on) { if (town) void leave(); sel = on.to; halted = ''; drawInfo(); if (route) void travel(on.rests); else { parted(); save(); } } else if ('long' in on) $('long').click(); else void rest(idled(S, on.hours, BOOK));
+    if ('to' in on) { if (town) void leave(); sel = on.to; halted = ''; if (leaps(BOOK, means())) { jump(...on.to); return; } drawInfo(); if (route) void travel(on.rests); else { parted(); save(); } } else if ('long' in on) $('long').click(); else void rest(idled(S, on.hours, BOOK));
   },
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
@@ -814,7 +815,7 @@ async function travel(rests: boolean) {
   if (!done) return; ({ halted, delay } = done); moving = false; settle(); drawInfo(); toll?.stopped(past.length);
 }
 function place(x: number, z: number, turn?: number) {
-  const { where } = means(), air = where === 'air', over = T.sdAt(x, z) <= 0, w = !air && (where === 'water' ? over || water(...hexAt(x, z)) : over && !icy(...hexAt(x, z))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest
+  const by = means(), { where } = by, air = where === 'air' && !isFree(by), over = T.sdAt(x, z) <= 0, w = !air && (where === 'water' ? over || water(...hexAt(x, z)) : over && !icy(...hexAt(x, z))); wings.visible = air; foot.position.y = wings.position.y = air && (moving || over) ? 16 : 0; // on land, whoever flies comes down to rest; who travels by Free is on foot, and on water in a ship
   bridge?.placed(x, z, moving); pawn.position.set(x, standY(x, z) + (w ? .4 : .2), z); foot.visible = !w; ship.visible = w; if (w && turn != null) ship.rotation.y = -turn;
 }
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
@@ -824,7 +825,7 @@ async function rest(to: Walk, name = '', long = false) { if (moving) return; hal
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK), BOOK.shortName); $('long').onclick = () => rest(camped(S, BOOK), BOOK.longName, true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) void rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
-$('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = BOOK.means[Number(b.dataset.way)]; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
+$('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = choiceOf(BOOK, b.dataset.way); if (!m) return; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
 // In an Atlas scene the grid is Atlas's: it is drawn as set there, and what is changed here is changed there.
 let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
@@ -1001,6 +1002,8 @@ function go(q: number, r: number) {
   if (!lies(q, r)) return SHUT; if (!exists(q, r)) return 'Nobody has charted that land yet.';
   if (q === S.q && r === S.r) return null; if (town) void leave(); keep(); parted(); halted = ''; delay = 0; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, wet(q, r)); Object.assign(S, { q, r, ice: icy(q, r) || undefined }); log?.moved([q, r]); look(q, r); settle(); drawInfo(); Object.assign(town ? back : cam.goal, { x: pawn.position.x, z: pawn.position.z }); return null;
 }
+/** The party is there at once. What keeps it from that is told on the card. */
+function jump(q: number, r: number) { const no = go(q, r); if (no) { halted = no; drawInfo(); } }
 if (bridge?.button) { const b = createEl('button'), { text, press } = bridge.button; b.className = 'hexbtn'; b.id = 'bridge'; b.textContent = text; b.onclick = press; $('reroll').before(b); }
 // A world of shards: the GM opens one more beside the party, and the map begins again with it.
 if (shards) {
