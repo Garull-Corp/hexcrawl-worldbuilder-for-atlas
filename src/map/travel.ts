@@ -14,8 +14,9 @@ import type { Tally } from '../party/sheets';
 import { camped, clock, owed, sailed, saveDC, spell, walk, worn } from './clock';
 import type { Walk } from './clock';
 import { esc } from './markup';
+import { queue } from './queue';
 import { bestPace, brief as short, canGo, hoursInto, many, meansOf, mid, one, overland } from './rules';
-import type { Best, LandKind, Means, Rules } from './rules';
+import type { Ahead, Best, LandKind, Means, Rules } from './rules';
 import { feltAt, harsh, nameOf, speedIn } from './weather';
 import type { Front } from './weather';
 
@@ -59,8 +60,10 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
   /** What the party travels by. */
   let by: Means | null = null; const means = () => by?.id === S.mode ? by : by = meansOf(rules, S.mode, wet(S.q, S.r) && !S.ice), ways = (at: boolean) => rules.means.filter(m => canGo(m, at)).map(m => esc(m.name)).join(', ');
   const byRoad = (a: Spot, b: Spot) => !rules.free && overland(means()) && pairs.has(key(...a) + '|' + key(...b));
+  /** What a hex is to a party that goes into it, but for the road. */
+  const lie = (h: Hex): Omit<Ahead, 'road'> => ({ wet: wet(h.q, h.r), molten: !!h.molten, best: bestOn(groundIn(h)) });
   /** Hours into the next hex, were there no weather. */
-  const fairHours = (a: Spot, b: Spot): number => { const h = at(...b); return hoursInto(rules, means(), S.pace, wet(...a), { wet: wet(...b), molten: !!h.molten, best: bestOn(groundIn(h)), road: byRoad(a, b) }); };
+  const fairHours = (a: Spot, b: Spot): number => hoursInto(rules, means(), S.pace, wet(...a), { ...lie(at(...b)), road: byRoad(a, b) });
   const felt = (at: Spot) => feltAt(L, fronts(), ...L.hexCentre(...at));
   /** How fast the party gets into a hex in the weather that lies over it now, as a share of what it would be without. */
   const speedInto = (b: Spot) => { if (!rules.weatherSlows || rules.free) return 1; const f = felt(b); return f ? speedIn(f.front, rules) : 1; };
@@ -75,15 +78,19 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
 
   // The quickest way. Of two that take as long, the one with fewer hexes and more road. Weather does not count: it may have moved on by the time the party would be there.
   function findRoute(to: Spot): Spot[] | null {
-    const from: Spot = [S.q, S.r], goal = key(...to), cost = new Map([[key(...from), 0]]), prev = new Map<string, Spot>(), open: [number, Spot][] = [[0, from]];
-    while (open.length) {
-      let m = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[m][0]) m = i;
-      const [c, h] = open.splice(m, 1)[0], k = key(...h); if (k === goal) break; if (c > cost.get(k)) continue;
-      if (!rules.free && means().where === 'water' && c > 0 && !wet(...h)) continue; // a ship cannot cross land
-      for (const n of L.neighbours(...h)) { if (!at(...n)) continue; const d = c + fairHours(h, n) + (byRoad(h, n) ? 1e-4 : 2e-4), j = key(...n); if (d < (cost.get(j) ?? Infinity)) { cost.set(j, d); prev.set(j, h); open.push([d, n]); } }
+    // What is asked of a hex is looked up once, and not again from each hex beside it: that, and not the queue, is what takes the time on a whole continent. hours: into it, from land and from water, off the road and on it.
+    interface Stop { k: string; at: Spot; hex: Hex; lies?: Omit<Ahead, 'road'>; hours: number[]; cost: number; prev?: Stop }
+    const stops = new Map<number, Stop | null>(), stop = (q: number, r: number) => { const id = q << 16 | r & 0xffff; let s = stops.get(id); if (s === undefined) { const k = key(q, r), h = hex(k); stops.set(id, s = h ? { k, at: [q, r], hex: h, hours: [], cost: Infinity } : null); } return s; };
+    const m = means(), ship = !rules.free && m.where === 'water', roads = !rules.free && overland(m);
+    const lies = (s: Stop) => s.lies ??= lie(s.hex), even = rules.free || m.where === 'air' ? hoursInto(rules, m, S.pace, false, { wet: false, molten: false, best: 2, road: false }) : null; // even: as long into any hex, whatever it is
+    const into = (a: Stop, b: Stop, road: boolean) => { if (even !== null) return even; const { wet } = lies(a); return b.hours[(wet ? 2 : 0) + (road ? 1 : 0)] ??= hoursInto(rules, m, S.pace, wet, { ...lies(b), road }); };
+    const from = stop(S.q, S.r), goal = key(...to), open = queue<Stop>(); if (!from) return null; from.cost = 0; open.add(0, from);
+    for (let on = open.next(); on; on = open.next()) {
+      const { weight: c, what: h } = on; if (h.k === goal) break; if (c > h.cost) continue;
+      if (ship && c > 0 && !lies(h).wet) continue; // a ship cannot cross land
+      for (const spot of L.neighbours(...h.at)) { const n = stop(...spot); if (!n || n.cost <= c) continue; const road = roads && pairs.has(h.k + '|' + n.k), d = c + into(h, n, road) + (road ? 1e-4 : 2e-4); if (d < n.cost) { n.cost = d; n.prev = h; open.add(d, n); } }
     }
-    if (!cost.has(goal)) return null;
-    const path = [to]; while (key(...path[0]) !== key(...from)) path.unshift(prev.get(key(...path[0])));
+    const path: Spot[] = []; for (let s = stop(...to); s; s = s.prev) path.unshift(s.at);
     return path.length > 1 ? path : null;
   }
   /** Why there is no way to this hex. */
