@@ -9,7 +9,7 @@ import type { Spot } from '../src/generator/types';
 import { camped, idled, slept, type Walk } from '../src/map/clock';
 import { RULES, SYSTEMS, type Rules } from '../src/map/rules';
 import { travels } from '../src/map/travel';
-import { flatMap } from '../src/obsidian/flat';
+import { flatMap } from '../src/map/flatmap';
 import { CharacterSheets, sheetApi, usual, type Answer, type Asked, type SheetApi } from '../src/obsidian/sheets';
 import { setOut, type State } from '../src/party/journey';
 import { dies, ordersOf, tally, type Due } from '../src/party/sheets';

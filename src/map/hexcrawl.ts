@@ -22,7 +22,7 @@ import { dot } from './dots';
 import { banner } from './ribbon';
 import { BARE, BARK, DRESS, DRESS_AT, DRESS_V, GRASS, LEAF, NEEDLE, ROCK, STONE, TILE, occlusion, surfaces } from './detail';
 import { esc, fill } from './markup';
-import { WEATHERED, downpour, inkOf, skyOver, veilUniforms, type Daylight } from './sky';
+import { WEATHERED, downpour, inkOf, skyOver, sunlit, veilUniforms, type Daylight } from './sky';
 import { smoke, type Plume } from './smoke';
 import { LONGEST, Passing } from './passing';
 import { Quality, STEPS } from './quality';
@@ -549,7 +549,7 @@ function kindle() {
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = lightOf(hours);
+const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), shone = lightOf(hours), skyAt = (t: number) => sunlit(shone(t));
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed

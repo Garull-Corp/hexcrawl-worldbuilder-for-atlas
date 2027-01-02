@@ -1,12 +1,16 @@
 // Draws the weather: clouds with depth to them, the rain, snow, dust and fog below, their shadows on the land, and lightning.
 // Where the fronts are is worked out in weather.ts; here they only get their looks.
 import * as THREE from 'three';
+import type { Shine } from './daylight';
+import type { Tone } from './tone';
 import { deep, outTo, span, swell, type Front } from './weather';
 
 /** The light the weather is seen in. */
 export interface Light { sun: THREE.Color; power: number; sky: THREE.Color; fill: number; back: THREE.Color; night: number; dir: THREE.Vector3 }
 /** The light of an hour, with what the ground throws back of it. */
 export interface Daylight extends Light { ground: THREE.Color }
+/** The light of an hour as three.js takes it. */
+export const sunlit = (s: Shine): Daylight => { const c = ({ r, g, b }: Tone) => new THREE.Color(r, g, b); return { ...s, sun: c(s.sun), sky: c(s.sky), ground: c(s.ground), back: c(s.back), dir: new THREE.Vector3(...s.dir) }; };
 
 // What the land's own shaders ask of the weather. The veil is a picture of all fronts from straight above, around the spot looked at:
 // red for shade, green for rain, blue for snow, alpha for dust. A second one shows

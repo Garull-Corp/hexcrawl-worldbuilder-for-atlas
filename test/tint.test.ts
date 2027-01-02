@@ -8,8 +8,8 @@ import { ROUND, markOf, reach, type Front } from '../src/map/weather';
 import { ATLAS } from '../src/maps';
 import { Skies, aired, redrawn } from '../src/obsidian/skies';
 import type { SkyStore } from '../src/obsidian/skies';
-import { ICE, sceneWeather, tints, veiled } from '../src/obsidian/tint';
-import type { Drawing, Mark, SceneWeather } from '../src/obsidian/tint';
+import { ICE, sceneWeather, tints, veiled } from '../src/map/tint';
+import type { Drawing, Mark, SceneWeather } from '../src/map/tint';
 import { RULES } from '../src/map/rules';
 import { setOut } from '../src/party/journey';
 

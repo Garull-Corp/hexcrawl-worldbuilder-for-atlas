@@ -7,9 +7,9 @@ import type { Lattice } from '../src/generator/hex';
 import { kindOf } from '../src/generator/world';
 import { camped, daylight, idled, longTold, spanAt } from '../src/map/clock';
 import { flatOf } from '../src/map/bridge';
-import { flatMap } from '../src/obsidian/flat';
-import { fogFor, fogOver, strips } from '../src/obsidian/fog';
-import type { Fog } from '../src/obsidian/fog';
+import { flatMap } from '../src/map/flatmap';
+import { fogFor, fogOver, strips } from '../src/map/fog';
+import type { Fog } from '../src/map/fog';
 import { RULES } from '../src/map/rules';
 import { ROUND, type Front } from '../src/map/weather';
 import type { Checks } from '../src/party/encounters';
@@ -88,6 +88,10 @@ describe('the clock on the flat map', async () => {
     }
   });
   it('takes no time for a wait of nothing', async () => { const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES); for (const h of [0, -3, NaN]) await map.rest(h); expect(box.writes).toBe(0); expect(map.told().undo).toBe(false); });
+  it('switches the weather off and on, for the sky as for the journeys', () => {
+    const storm: Front = { id: 'a', kin: 'a', kind: 'storm', x: 0, z: 0, r: 600, shape: ROUND, power: 1, vx: 0, vz: 0, wanders: false, seed: .5, cold: 0, dry: 0 }, { box, journey } = kept(tired), fronts = vi.fn((S: State) => S.weather === false ? [] : [storm]), heard = vi.fn(), map = flatMap(chart, journey, null, RULES, undefined, heard, fronts); map.go(far.q, far.r); map.told();
+    fronts.mockClear(); map.weather(false); expect(map.state().weather).toBe(false); expect((box.state as any).weather).toBe(false); expect(heard).toHaveBeenCalled(); map.told(); expect(fronts).toHaveBeenCalled(); expect(fronts.mock.calls.every(([S]) => S.weather === false)).toBe(true); map.weather(true); expect(map.state().weather).toBe(true); expect(map.told().undo).toBe(true);
+  });
   it('takes no time for a party that is moved', () => { const { box, journey } = kept(tired), map = flatMap(chart, journey, null, RULES); map.go(far.q, far.r); expect(walk(box.state!)).toEqual(walk(tired)); });
   it('tells stamina and day or night, and what a long rest would take', async () => {
     const { journey } = kept(tired), map = flatMap(chart, journey, null, RULES); expect(map.told()).toMatchObject({ t: 15, night: false, worn: false, undo: false, met: null, long: longTold(tired) }); expect(map.told().stamina).toBeCloseTo(1 - 6.5 / 8); expect(map.told().long).toMatch(/can begin 16 hours after/);

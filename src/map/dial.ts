@@ -1,12 +1,13 @@
 // The sky over the party as a dial: the sun and the moon at opposite ends of one wheel, which turns half round for a day and half for a night,
 // the number of the day, and the weather when the party stands in it. It shows no hours: players see only roughly how late it is.
 import { fill } from './markup';
-import * as THREE from 'three';
 import { clock, spanAt, type Hours } from './clock';
+import { between as blend, styled, toneOf } from './tone';
+import type { Tone } from './tone';
 import type { Weathers } from './weather';
 
 /** What the dial takes from the light on the land, so that the two always agree. */
-export interface Sky { sun: THREE.Color; back: THREE.Color; night: number }
+export interface Sky { sun: Tone; back: Tone; night: number }
 export type Shown = Weathers | 'Clear';
 
 const CX = 100, CY = 86, RX = 77, RY = 60; // the wheel's middle lies on the horizon
@@ -79,14 +80,14 @@ export function skyDial(el: HTMLElement, hours: Hours) {
     <path class="far" d="M0 79l13-9 11 7 14-11 15 13 12-6 17 9 20-3 17 4 14-10 12 6 16-13 14 12 11-7 14 9v19H0z"/>
     <path class="near" d="M0 85q22-9 46-1t52 4 50-4 52 0v14H0z"/><g class="wx"></g></svg><b></b>`);
   const $ = (q: string) => el.querySelector<SVGElement>(q), [top, low] = el.querySelectorAll('stop'), number = el.querySelector('b'), [behind, before] = el.querySelectorAll<SVGElement>('.wx');
-  const sun = $('.sun'), moon = $('.moon'), orbs = $('.orbs'), stars = $('.stars'), far = $('.far'), near = $('.near'), c = new THREE.Color(), d = new THREE.Color();
-  const between = (a: string, b: string, k: number) => c.set(a).lerp(d.set(b), k).getStyle(); let kind: Shown = 'Clear', drawn = '', night = 0, last: [number, Sky] = null;
+  const sun = $('.sun'), moon = $('.moon'), orbs = $('.orbs'), stars = $('.stars'), far = $('.far'), near = $('.near');
+  const between = (a: string, b: string, k: number) => styled(blend(toneOf(a), toneOf(b), k)); let kind: Shown = 'Clear', drawn = '', night = 0, last: [number, Sky] = null;
   const dim = () => el.querySelectorAll<SVGElement>('.wx>g').forEach((g, i) => g.style.opacity = String(i % 2 ? night : 1 - night)); // the day's drawing gives way to the night's
 
   const time = (t: number, sky: Sky) => {
     last = [t, sky]; const s = spanAt(t, hours), turn = s.gone + +s.night, high = Math.max(0, Math.sin(turn * Math.PI)), [day, dark] = LOOKS[kind], fair = day === FAIR[0]; night = sky.night;
     sun.setAttribute('transform', `translate(${at(turn)})`); moon.setAttribute('transform', `translate(${at(turn + 1)})`);
-    top.style.stopColor = fair ? sky.back.getStyle() : between(day[0], dark[0], night); low.style.stopColor = fair ? c.copy(sky.back).lerp(sky.sun, .7 - .52 * night).getStyle() : between(day[1], dark[1], night);
+    top.style.stopColor = fair ? styled(sky.back) : between(day[0], dark[0], night); low.style.stopColor = fair ? styled(blend(sky.back, sky.sun, .7 - .52 * night)) : between(day[1], dark[1], night);
     far.style.fill = between(day[2], dark[2], night); near.style.fill = between(day[3], dark[3], night); number.style.color = (night > .5 ? dark : day)[4];
     sun.style.fill = between(SUN[0], SUN[1], (1 - high) ** 3); orbs.style.opacity = String(day[5] + (dark[5] - day[5]) * night); stars.style.opacity = String(fair ? night : 0); dim();
     const n = String(clock(t).day); if (number.textContent !== n) number.textContent = n;

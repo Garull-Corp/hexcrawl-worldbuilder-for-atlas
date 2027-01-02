@@ -1,22 +1,21 @@
 import './web/dom';
 import './web/store';
-import { mountHexcrawl } from './index';
-import type { Hexcrawl } from './index';
 import type { State } from './party/journey';
-import { sheetsOf, type Chart } from './generator/chart';
+import type { Chart } from './generator/chart';
 import licence from './azgaar/LICENSE.txt?url&no-inline'; // it has to go wherever the generator goes
-import { openIn, shardsOf } from './generator/shards';
 import { dropTrip, keepTrip, trips } from './generator/book';
 import { startPage } from './start/start';
-import { change, journeyIn, shelf, worldOf } from './start/worlds';
+import { change, changedIn, flatIn, journeyIn, seeFlat, shelf, worldOf } from './start/worlds';
+import { mountBoth } from './web/both';
 
 // ?world: a generated world of this browser's; without it, the page where a world is made or chosen. ?player: a screen for the players; ?perf: with the performance readout
 const asked = new URLSearchParams(location.search), { document: page } = window, app = page.getElementById('app'), how = { player: asked.has('player'), perf: asked.has('perf') };
 const address = (what: { world?: string }) => { const q = new URLSearchParams(what); for (const k of ['player', 'perf'] as const) if (how[k]) q.set(k, ''); return location.pathname + (q.size ? '?' + q.toString() : ''); };
 const worlds = how.player ? undefined : () => { location.href = address({}); };
 const open = (chart: Chart, id: string | null) => {
-  page.title = chart.name + ' hexcrawl'; let state: State | null = null, map: Hexcrawl | null = null; const own = id ? journeyIn(id) : { read: () => ({ state, view: {} }), write(S: State) { state = structuredClone(S); } }; // a world that is not kept has a journey for as long as the page is open
-  const lay = (chart: Chart) => { map?.dispose(); map = mountHexcrawl(app, { maps: sheetsOf(chart), village: () => undefined, city: () => undefined, lies: openIn(chart), shards: shardsOf(chart, more => { if (id) change(id, more); lay(more); }) }, { ...how, worlds, keeps: !!id, own }); }; lay(chart);
+  page.title = chart.name + ' hexcrawl'; let state: State | null = null; const own = id ? journeyIn(id) : { read: () => ({ state, view: {} }), write(S: State) { state = structuredClone(S); } }; // a world that is not kept has a journey for as long as the page is open
+  const both = mountBoth(app, chart, { ...how, own, worlds, keeps: !!id, flat: !!id && flatIn(id, how.player), flipped(flat) { if (id) seeFlat(id, how.player, flat); }, changed(more) { if (id) change(id, more); } });
+  if (id && how.player) addEventListener('storage', e => { const what = changedIn(id, e.key); if (what === 'world') both.heed(worldOf(id) ?? undefined); else if (what) both.heed(); }); // the GM plays in another window of this browser
 };
 
 const id = asked.get('world'), chart = id && worldOf(id);
