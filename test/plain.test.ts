@@ -13,7 +13,7 @@ function scene(only: string[], flat = true, now = 5) {
     solid: false, mounted: null, live: null, scenes: { '5/': kept }, save: vi.fn(), skies: { forget() {} }, notes: {}, bridge: () => ({}), company() {}, fold() {}, lay() {}, soon() {}, time() {}, centre() {},
     tabs: { chart: { seed: now }, plain: (w: string) => only.includes(w), mount, close() {} }, stage: { tell, cover() {}, map: { removeClass() {}, toggle() {}, querySelector: (): null => null } },
   });
-  for (const [k, value] of Object.entries({ front: () => 'ours', leaf: undefined })) Object.defineProperty(scenes, k, { value }); return { scenes, kept, mount, tell };
+  for (const [k, value] of Object.entries({ front: () => 'ours', leaf: undefined })) Object.defineProperty(scenes, k, { value, configurable: true }); return { scenes, kept, mount, tell };
 }
 it('goes over to 3D and back where there are both', () => {
   const { scenes, kept, mount } = scene([]); expect(scenes.bare(false)).toBe(true); scenes.bare(true); expect(scenes.solid).toBe(true); expect(mount).toHaveBeenCalledOnce(); expect(kept.flat).toBe(false); scenes.bare(true); expect(scenes.solid).toBe(false); expect(scenes.mounted).toBeNull();
@@ -29,6 +29,16 @@ it('closes the 3D map on screen when the GM chooses 2D only, and offers it again
   only.length = 0; tell.mockClear(); scenes.again(); expect(tell).toHaveBeenCalledWith(false); expect(scenes.mounted).toBeNull();
 });
 it('goes by the world of the scene in front, not by the one there was before', () => { expect(scene(['6'], true, 6).scenes.bare(false)).toBe(true); expect(scene(['5'], true, 6).scenes.bare(false)).toBe(false); });
+it('takes over from the 2D map in the tab once the GM is in the scene, and not before', async () => {
+  const close = vi.fn(), leaf = {}, recent = { leaf: {} as unknown }, notes = { live: {} as unknown }, { scenes } = scene([]), company = vi.fn();
+  Object.assign(scenes, { live: { home: 'sheet' }, notes, company, inFront: '', turned() {}, rule() {}, hold() {}, plugin: { app: { workspace: { getMostRecentLeaf: () => recent.leaf } } }, show: vi.fn() }); scenes.tabs.close = close; scenes.stage.el = { show() {} }; Object.defineProperty(scenes, 'leaf', { value: leaf });
+  await scenes.attend(); expect(close).not.toHaveBeenCalled(); expect(company).not.toHaveBeenCalled(); expect(scenes.live).not.toBeNull(); // Atlas came on while the GM is in the tab
+  scenes.leave(); recent.leaf = leaf; await scenes.attend(); expect(close).toHaveBeenCalledOnce(); expect(scenes.live).toBeNull(); expect(notes.live).toBeNull(); expect(company).toHaveBeenCalledOnce();
+});
+it('leaves a 3D map in the tab alone', async () => {
+  const close = vi.fn(), leaf = {}, { scenes } = scene([]), live = { home: 'tab' }; Object.assign(scenes, { live, inFront: '', turned() {}, rule() {}, hold() {}, plugin: { app: { workspace: { getMostRecentLeaf: () => leaf } } }, show: vi.fn() }); scenes.tabs.close = close; scenes.stage.el = { show() {} }; Object.defineProperty(scenes, 'leaf', { value: leaf });
+  await scenes.attend(); expect(close).not.toHaveBeenCalled(); expect(scenes.live).toBe(live);
+});
 it('says what each way is, and what it needs', () => {
-  expect(wayTold(true, true)).toContain('journeys move the clock'); expect(wayTold(false, true)).toContain('opens as an Atlas scene in 2D'); expect(wayTold(false, false)).toContain('2D needs Atlas VTT'); for (const able of [true, false]) expect(wayTold(true, able)).toContain('no 3D map');
+  expect(wayTold(true, true)).toContain('journeys move the clock'); expect(wayTold(false, true)).toContain('opens as an Atlas scene in 2D'); expect(wayTold(false, false)).toContain('opens in 3D in a tab'); expect(wayTold(true, false)).toContain('2D map in a tab'); for (const able of [true, false]) expect(wayTold(true, able)).toContain('no 3D map');
 });

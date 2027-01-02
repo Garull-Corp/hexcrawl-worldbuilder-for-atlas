@@ -10,12 +10,13 @@ import type { Shards } from '../generator/shards';
 import { partyOf, setOut, viewOf } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 import { flatOf } from './bridge';
+import type { Bridge } from './bridge';
 import { ClockBar } from './clockbar';
 import { SEA, platesOf } from './flat';
 import type { Plates } from './flat';
 import { flatMap } from './flatmap';
 import type { FlatMap } from './flatmap';
-import { fill } from './markup';
+import { esc, fill } from './markup';
 import { Overcast } from './overcast';
 import { SIDE, farthest, held, levelFor, named, onMap, onScreen, overview, piecesIn, zoomed } from './plates';
 import type { Eye, Piece } from './plates';
@@ -29,12 +30,13 @@ import { tellNames, unfolded } from './travelbar';
 export interface FlatView {
   /** Where the map is looked at, to begin there the next time. */
   eye(): Eye;
-  /** The journey was changed elsewhere, as by the GM in another window: a player's map shows it as it is now. */
+  /** The journey was changed elsewhere, as by the GM in another window: a player's map shows it as it is now. The GM's own map writes the journey, and does not read it again. */
   heed(): void;
   dispose(): void;
 }
 /** player: a screen for the players. Unexplored land is covered, there is no bar, the flag cannot be moved, and nothing is written. That hides things and guards nothing. own: the journey. near: where to look at first, or else at the party. worlds: goes back to where a world is chosen. */
-export interface FlatOptions { player?: boolean; own: Journey; rules?: Rules; shards?: Shards; near?: Eye; worlds?: () => void }
+/** own: the journey of no party. bridge: what the plugin has for the map, as for the 3D one: the parties, encounters, the travel log, character sheets and dungeons. It hears from the map, and can move its party. Notes on hexes are not shown here. */
+export interface FlatOptions { player?: boolean; own: Journey; rules?: Rules; shards?: Shards; near?: Eye; worlds?: () => void; bridge?: Bridge }
 
 /** How near the map is at first, as in an Atlas scene. */
 const NEAR = .7;
@@ -42,38 +44,41 @@ const NEAR = .7;
 const ROOM = { small: 2.5e6, large: 4e6 }, KEPT = { small: 40, large: 90 };
 const FLAG = 38, FOG = '#000', KEYS: Record<string, [number, number]> = { arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0], arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1] };
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, tool = (id: string, name: string, d: string) => `<button type="button" class="hexbtn" id="${id}" data-tip="${name}" aria-label="${name}">${svg(d)}</button>`;
-const KIT = (worlds: boolean) => `<div id="note" class="mapcard" role="status" hidden></div><div id="kit" class="mapcard"><div id="tools">${tool('zin', 'Zoom in', 'M12 5v14M5 12h14')}${tool('zout', 'Zoom out', 'M5 12h14')}${tool('party', 'Go to the party', 'M7 21V4l11 4-11 4')}${tool('whole', 'See the whole map', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</div>
+const KIT = (worlds: boolean, other = '') => `<div id="note" class="mapcard" role="status" hidden></div><div id="kit" class="mapcard"><div id="tools">${tool('zin', 'Zoom in', 'M12 5v14M5 12h14')}${tool('zout', 'Zoom out', 'M5 12h14')}${tool('party', 'Go to the party', 'M7 21V4l11 4-11 4')}${tool('whole', 'See the whole map', 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')}</div>
   <div id="gear" data-tip="Settings"><button type="button" class="hexbtn" id="settings" aria-expanded="false" aria-controls="layers" aria-label="Settings">${svg('M4 8h8M18 8h2M4 16h2M12 16h8M18 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}</button>
-  <div id="layers" class="mapcard"><h2></h2>${worlds ? '<div class="gm"><button type="button" class="hexbtn" id="worlds">Worlds</button></div>' : ''}<label><input type="checkbox" id="weather">Weather</label></div></div></div>`;
+  <div id="layers" class="mapcard"><h2></h2>${worlds || other ? `<div class="gm">${worlds ? '<button type="button" class="hexbtn" id="worlds">Worlds</button>' : ''}${other && `<button type="button" class="hexbtn" id="bridge">${esc(other)}</button>`}</div>` : ''}<label><input type="checkbox" id="weather">Weather</label></div></div></div>`;
 
-export function mountFlat(element: HTMLElement, chart: Chart, { player = false, own, rules = RULES, shards, near, worlds }: FlatOptions): FlatView {
+export function mountFlat(element: HTMLElement, chart: Chart, { player = false, own, rules = RULES, shards, near, worlds, bridge }: FlatOptions): FlatView {
   const end = new AbortController(), { signal } = end, gone = () => signal.aborted, L = latticeOf(chart), F = flatOf(chart), lies = openIn(chart), win = element.ownerDocument.defaultView, calm = win.matchMedia('(prefers-reduced-motion:reduce)').matches;
   const root = createDiv(), sheet = createEl('canvas'), g = sheet.getContext('2d'), kit = createDiv(); root.className = 'hexcrawl-stage'; sheet.className = 'hexcrawl-sheet'; sheet.tabIndex = 0;
   sheet.ariaLabel = `Map of ${chart.name}. Drag to move, scroll to zoom. Arrow keys move, plus and minus zoom.${player ? '' : ' Drag the flag to move the party.'}`;
-  kit.className = `hexcrawl hexcrawl-over${player ? ' player' : ''}`; fill(kit, KIT(!!worlds && !player)); root.append(sheet); element.replaceChildren(root); const $ = <E extends HTMLElement = HTMLElement>(q: string) => kit.querySelector<E>(q);
+  kit.className = `hexcrawl hexcrawl-over${player ? ' player' : ''}`; fill(kit, KIT(!!worlds && !player, bridge?.button?.text)); root.append(sheet); element.replaceChildren(root); const $ = <E extends HTMLElement = HTMLElement>(q: string) => kit.querySelector<E>(q);
 
   /* ---------- the journey ---------- */
   const sky = new Overcast({ land: () => sheetsOf(chart), grid: L, rules, lies });
-  const kept = () => { const { state, view } = own.read(), party = state && partyOf(state); return { state: party && Number.isInteger(party.q) ? party : null, view: { ...viewOf(state), ...view } }; };
+  const roster = bridge?.roster, band = roster?.followed() ?? null, journey = band ? roster.journey() : own, encounters = bridge?.encounters;
+  const kept = () => { const { state, view } = journey.read(), party = state && partyOf(state); return { state: party && Number.isInteger(party.q) ? party : null, view: { ...viewOf(state), ...view } }; };
   let watched: State | null = null; // what a player's map shows
   const look = () => { const { state, view } = kept(); return { ...view, ...state ?? setOut(homeOf(chart)) }; };
-  const map: FlatMap | null = player ? null : flatMap(chart, { read: kept, write: S => own.write(S) }, null, rules, undefined, () => soon(), (S, t) => sky.at(S, t));
+  let due = 0; const soon = () => { if (!due) due = win.setTimeout(() => { due = 0; refresh(); }, 0); };
+  /** Tells the plugin where the party stands. */
+  const stands = () => { if (bridge && !gone()) bridge.placed(...L.hexCentre(...map.at()), false); };
+  const map: FlatMap | null = player ? null : flatMap(chart, { read: kept, write: S => { journey.write(S); bridge?.wrote?.(); soon(); } }, band && { id: band.id, name: band.name }, rules, encounters, () => { soon(); stands(); }, (S, t) => sky.at(S, t), bridge?.logs, band && bridge.sheets ? given => bridge.sheets.offer(band.id, given) : undefined);
   const state = () => map ? map.state() : watched ??= look();
   // For players' screens the same question is answered by a map that writes nothing.
   const still = map ?? flatMap(chart, { read: () => ({ state: structuredClone(state()), view: {} }), write() {} }, null, rules);
   const clock = player ? null : new ClockBar(root, () => {}); root.append(kit);
 
   /* ---------- what lies over the picture ---------- */
-  let party: [number, number] = [0, 0], drawings: { d: Drawing; path: Path2D }[] = [], veil: Path2D | null = null, seen = '', due = 0, ready = false;
+  let party: [number, number] = [0, 0], drawings: { d: Drawing; path: Path2D }[] = [], veil: Path2D | null = null, seen = '', ready = false;
   const spot = (q: number, r: number) => F.to(...L.hexCentre(q, r));
   const trace = (path: Path2D, points: { x: number; y: number }[], shut: boolean) => { points.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](p.x, p.y)); if (shut) path.closePath(); };
   function refresh() {
     if (gone()) return; const S = state(); party = spot(S.q, S.r);
     const now = S.fog === false ? '' : S.seen.join(' ') || ' '; if (now !== seen) { seen = now; veil = null; if (now) { veil = new Path2D(); veil.rect(0, 0, F.width, F.height); for (const ring of ringsOf(L, new Set(S.seen))) trace(veil, ring, true); } }
-    clock?.show(map, { grid: L, rules, shards, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
+    clock?.show(map, { grid: L, rules, encounters, shards, dungeons: bridge?.dungeons, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
     const { omen, drawn } = sky.now(S, (q, r) => still.water(q, r)); drawings = drawn().filter(d => !player || !d.hidden || S.fog === false).map(d => { const path = new Path2D(); trace(path, d.points, !!d.fill); for (const hole of d.holes ?? []) trace(path, hole, true); return { d, path }; }); clock?.omen(omen); stir();
   }
-  const soon = () => { if (!due) due = win.setTimeout(() => { due = 0; refresh(); }, 0); };
   let telling = 0; const tell = (text: string) => { const note = $('#note'); note.textContent = text; note.hidden = false; win.clearTimeout(telling); telling = win.setTimeout(() => { note.hidden = true; }, 5000); };
 
   /* ---------- the picture ---------- */
@@ -144,7 +149,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   });
   const lift = (e: PointerEvent) => {
     fingers.delete(e.pointerId); cursor(); const to = carried; if (!to) return; drop(); if (e.type !== 'pointerup') return; const hex = under(...to); if (hex[0] === state().q && hex[1] === state().r) return;
-    const no = map.go(...hex); if (no) tell(no); refresh();
+    const no = map.go(...hex); if (no) tell(no); else stands(); refresh();
   };
   on('pointerup', lift); on('pointercancel', lift); on('contextmenu', e => e.preventDefault());
   on('wheel', e => { e.preventDefault(); if (carried) return; show(zoomed(eye, Math.exp(-Math.max(-240, Math.min(240, e.deltaY * (e.deltaMode ? 30 : 1))) * .0014), at(e), screen, F)); }, { passive: false });
@@ -156,7 +161,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   $('#zin').onclick = () => closer(1.5); $('#zout').onclick = () => closer(1 / 1.5); $('#party').onclick = () => fly(...party); $('#whole').onclick = () => glide({ x: F.width / 2, y: F.height / 2, z: farthest(screen, F) });
   const settings = $('#settings'), fold = (shut: boolean) => { kit.classList.toggle('settings', !shut); unfolded(settings, !shut); }; settings.onclick = () => fold(kit.classList.contains('settings')); tellNames($('#kit'));
   kit.addEventListener('keydown', e => { if (e.key === 'Escape' && kit.classList.contains('settings')) { fold(true); settings.focus(); } }, { signal }); element.ownerDocument.addEventListener('pointerdown', e => { if (!$('#kit').contains(e.target as Node)) fold(true); }, { capture: true, signal });
-  const toWorlds = $('#worlds'); if (toWorlds) toWorlds.onclick = worlds;
+  const toWorlds = $('#worlds'); if (toWorlds) toWorlds.onclick = worlds; const other = $('#bridge'); if (other) other.onclick = bridge.button.press;
   $<HTMLInputElement>('#weather').onchange = e => { const { checked } = e.target as HTMLInputElement; if (map) map.weather(checked); else { watched = { ...state(), weather: checked }; refresh(); } };
 
   /* ---------- the beginning ---------- */
@@ -164,6 +169,8 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
     const first = !screen.width, { clientWidth: width, clientHeight: height } = root; if (!width || !height) return; screen = { width, height }; dpr = Math.min(3, win.devicePixelRatio || 1); sheet.width = Math.round(width * dpr); sheet.height = Math.round(height * dpr);
     small = width <= 640 || height <= 480; kit.classList.toggle('phone', small); clock?.fit(small); show(first && !near ? { x: party[0], y: party[1], z: NEAR } : eye);
   };
+  // A moment later, so that whoever put the map there has it in hand when it hears of it. gone: also where it was closed before that.
+  if (bridge) { void Promise.resolve().then(() => { if (!gone()) bridge.ready(map); }); signal.addEventListener('abort', () => bridge.gone()); }
   refresh(); const sized = new ResizeObserver(fit); sized.observe(root); fit();
   signal.addEventListener('abort', () => { sized.disconnect(); win.cancelAnimationFrame(frame); win.clearTimeout(due); win.clearTimeout(telling); map?.end(); clock?.show(null, { grid: L, rules, shards, look() {} }); whole?.close(); for (const p of pieces.values()) p.image.close(); pieces.clear(); root.remove(); });
   void (async () => {

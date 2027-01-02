@@ -1,4 +1,4 @@
-// What a map tells whoever put it on the page, and what they can ask of it. The web page uses none of this; the Obsidian plugin ties the map to an Atlas scene with it.
+// What a map tells whoever put it on the page, and what they can ask of it. The web page uses none of this; the Obsidian plugin ties the map to an Atlas scene with it, and to the vault. The 3D map and the 2D one without Atlas (viewer.ts) both take it.
 import { COLS, HW, OX, OY, ROWS, latticeOf } from '../generator/hex';
 import type { Lattice, Size, Tops } from '../generator/hex';
 import type { State } from '../party/journey';
