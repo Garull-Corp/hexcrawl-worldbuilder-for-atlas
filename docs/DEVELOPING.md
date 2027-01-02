@@ -67,6 +67,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/map/weather.ts` | the weather: where fronts form, their outlines, how they travel and when they die, and what the party sees and feels of them. See [Weather](#weather). No DOM and no three.js |
 | `src/map/omen.ts` | the weather of one journey, the land as it feels it, the ice, and the words for all of it. The 3D map and the flat one both ask here, so that they always agree |
 | `src/map/travel.ts` | a journey: the hours into a hex, the quickest way, what is told of it, and what stops it. The 3D map and the flat one both travel by it, and each only says what it does meanwhile. No DOM and no three.js |
+| `src/map/passing.ts` | how the hours go by on the 3D map, watched or skipped. It only shows them; `travel.ts` and `clock.ts` say what they bring. No DOM and no three.js |
 | `src/map/sky.ts` | its looks: clouds with depth, rain, snow, dust, fog, lightning, and the shade they cast. `smoke.ts` does chimneys and molten rock |
 | `src/data/` | made by the scripts in `tools/` from the exports in `sources/`; not edited by hand |
 | `src/map/markup.ts` | the only place that puts markup into the page. It lets through a fixed list of elements, and `esc` is for every name that comes from a map or a note |
