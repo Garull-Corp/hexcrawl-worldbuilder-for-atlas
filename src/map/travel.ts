@@ -74,7 +74,7 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
   const skyHere = () => { const f = felt([S.q, S.r]); return f ? nameOf(f.front) : 'Clear'; };
   /** What keeps the party from the next hex of its way, though it was open when it set out: ice comes and goes. Ice must still hold when it gets there. */
   const barred = (a: Spot, b: Spot) => { if (rules.free || means().where === 'air') return ''; const h = legHours(a, b); return h === Infinity ? icy(...b) ? 'The water ahead has frozen over, and the party has stopped.' : 'The ice ahead has broken up, and the party has stopped.' : means().where === 'land' && icy(...b) && wet(...b, S.t + h) ? 'The ice ahead is cracking, and the party has stopped.' : ''; };
-  const tiring = () => means().where !== 'water' && !rules.free && rules.tired !== 'never'; // a ship carries the party
+  const tiring = () => means().tires && !rules.free && rules.tired !== 'never';
 
   // The quickest way. Of two that take as long, the one with fewer hexes and more road. Weather does not count: it may have moved on by the time the party would be there.
   function findRoute(to: Spot): Spot[] | null {
@@ -122,7 +122,7 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
         }
       }
       const late = barred(path[i - 1], path[i]); if (late) { halted = late; break; }
-      const h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), set = S.t, st = tiring() ? walk(S, [h], false, rules) : sailed(S, h, means().where === 'water' && S.crew !== false, rules); // where nobody tires, those on land count as a crew at work
+      const h = legHours(path[i - 1], path[i]), fair = fairHours(path[i - 1], path[i]), set = S.t, st = tiring() ? walk(S, [h], false, rules) : sailed(S, h, means().where === 'water' && S.crew !== false, rules); // what spares the party on land or in the air is no rest either: it counts as a crew at work
       const { name, paces } = means(); await guide.leg?.(i, st, h);
       delay += h - fair; toll?.spent(S, st); Object.assign(S, st, { q: path[i][0], r: path[i][1] }); S.ice = icy(S.q, S.r) || undefined; S.miles = +(S.miles + rules.hex).toFixed(2); guide.entered(); log?.go(path[i - 1], path[i], set, S.t, name, paces && !rules.free ? PACE[S.pace] : undefined, rules.hex);
       const now = harshHere(), left = i < path.length - 1, storm = now && meetStorm(S, now.kin) && rules.storms && !rules.free && left ? `A ${nameOf(now).toLowerCase()} has reached the party, and it has stopped.` : '', checks = guide.checks();

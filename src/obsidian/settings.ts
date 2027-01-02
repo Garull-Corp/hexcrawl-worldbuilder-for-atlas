@@ -101,14 +101,15 @@ export class HexcrawlSettings extends PluginSettingTab {
       const speed = part(); this.figure(speed.createEl('input'), { name: 'Distance', unit: `${UNIT[unit]} in`, per: PER[unit], reach: SPEED.miles, get: () => m.miles, set: v => { m.miles = v; this.touched(); } });
       this.figure(speed.createEl('input'), { name: 'Time', unit: 'hours', per: 1, reach: SPEED.hours, get: () => m.hours, set: v => { m.hours = v; this.touched(); } });
       const where = part().createEl('select', { cls: 'dropdown' }); where.ariaLabel = 'Goes over'; for (const [value, text] of Object.entries(WHERE)) where.createEl('option', { value, text }); where.value = m.where; where.onchange = () => { m.where = where.value as Where; this.touched(); };
-      const label = part().createEl('label'), paces = label.createEl('input', { type: 'checkbox' }); label.appendText('Slow and Fast'); paces.checked = m.paces; paces.onchange = () => { m.paces = paces.checked; this.touched(); };
+      const tick = (text: string, k: 'paces' | 'tires') => { const label = part().createEl('label'), box = label.createEl('input', { type: 'checkbox' }); label.appendText(text); box.checked = m[k]; box.onchange = () => { m[k] = box.checked; this.touched(); }; };
+      tick('Slow and Fast', 'paces'); tick('Tires the party', 'tires');
       const off = part('is-last').createEl('button', { text: 'Remove' }); off.ariaLabel = `Remove ${m.name}`; off.disabled = means.length < 2; off.onclick = () => { means.splice(means.indexOf(m), 1); this.touched(); this.refresh(); };
       const note = box.createDiv({ cls: 'hexcrawl-worked' }), at = (pace: number) => distance(unit, milesAt(rules, m, pace));
       told.push(() => note.setText(m.paces ? `In the same time: Slow ${at(0)}, Fast ${at(2)}.` : 'One speed.' + (overland(m) ? ' Terrain and roads still change it.' : '')));
     };
     means.forEach(line); this.reckon = () => told.forEach(f => f()); this.reckon();
     const more = table.createEl('button', { text: 'Add a means of travel' }); more.disabled = means.length >= MOST;
-    more.onclick = () => { let id = ''; do id = Math.random().toString(36).slice(2, 10); while (!id || means.some(m => m.id === id)); means.push({ id, name: 'New means of travel', miles: 24, hours: 8, where: 'land', paces: true }); this.touched(); this.refresh(); };
+    more.onclick = () => { let id = ''; do id = Math.random().toString(36).slice(2, 10); while (!id || means.some(m => m.id === id)); means.push({ id, name: 'New means of travel', miles: 24, hours: 8, where: 'land', paces: true, tires: true }); this.touched(); this.refresh(); };
   }
   private lands(s: Setting) {
     const { lands, lines } = this.plugin.rules, table = this.fold(s, 'Terrain table').createDiv({ cls: 'hexcrawl-lands' }); table.toggleClass('is-short', !lines); const heads = Object.entries(lines ? LINES : {}) as [keyof typeof LINES, string][];
@@ -225,7 +226,7 @@ export class HexcrawlSettings extends PluginSettingTab {
     all.push(row('Way of travelling', rules.free ? 'The party goes straight to any charted hex, over land, water and mountains alike. No time goes by and nobody tires. Rests and waiting still move the clock.' : 'Distance, pace, terrain and roads decide how long a journey takes.',
       s => { s.addDropdown(d => d.addOption('rules', 'By the rules').addOption('free', 'Free travel').setValue(rules.free ? 'free' : 'rules').onChange(v => { this.set('free', v === 'free'); this.refresh(); })); }));
     if (!rules.free) {
-      all.push(row('Means of travel', 'What the party can choose from on the map. For each, how far it goes in how many hours at Normal pace, and over what. Without “Slow and Fast” it has one speed. What goes by water alone carries the party, and costs no stamina.', s => this.means(s)));
+      all.push(row('Means of travel', 'What the party can choose from on the map. For each, how far it goes in how many hours at Normal pace, and over what. Without “Slow and Fast” it has one speed. Without “Tires the party” it carries the party, and costs no stamina.', s => this.means(s)));
       all.push(this.number('Slow pace', 'slower', 'Of the Normal speed, whatever the party travels by.', '%')); all.push(this.number('Fast pace', 'faster', 'Of the Normal speed, whatever the party travels by.', '%'));
       all.push(this.toggle('Rules in the travel menu', 'paceEffects', 'What each pace does besides the speed. The map only tells it, and rolls nothing.')); if (rules.paceEffects) all.push(row('Pace texts', '', s => this.gaits(s)));
       all.push(this.toggle('Storms stop the party', 'storms', 'A journey stops when a storm reaches the party, so that you can ask what they do.'));
