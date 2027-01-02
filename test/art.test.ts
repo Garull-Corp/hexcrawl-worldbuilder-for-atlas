@@ -6,6 +6,7 @@ import { ART_STYLES, DAY_STOPS, artInfo, artOf } from '../src/map/art';
 import type { ArtStyle } from '../src/map/art';
 import { daylight } from '../src/map/clock';
 import { lightOf } from '../src/map/daylight';
+import { styled } from '../src/map/tone';
 import { AtlasScenes } from '../src/obsidian/atlas';
 import { artOfWorld, keep, setWorldArt, worlds } from '../src/start/worlds';
 import '../src/web/store';
@@ -39,13 +40,13 @@ describe('daylight per art style', () => {
     expect(light(0).night).toBe(1);
     expect(light(12).night).toBe(0);
     expect(light(12).power).toBeGreaterThan(light(0).power);
-    for (let t = 0; t < 24; t++) expect(light(t).dir.y).toBeGreaterThan(0);
+    for (let t = 0; t < 24; t++) expect(light(t).dir[1]).toBeGreaterThan(0);
   });
 
   it('keeps classic identical to the default lightOf(hours) and gives each style its own atmosphere', () => {
     const def = lightOf(hours)(12), cls = lightOf(hours, 'classic')(12), par = lightOf(hours, 'parchment')(12), sha = lightOf(hours, 'shadow')(12);
-    expect(cls.back.getHexString()).toBe(def.back.getHexString());
-    expect(new Set([cls.back.getHexString(), par.back.getHexString(), sha.back.getHexString()]).size).toBe(3);
+    expect(cls).toEqual(def);
+    expect(new Set([cls, par, sha].map(l => styled(l.back))).size).toBe(3);
     expect(par.back.r).toBeGreaterThan(sha.back.r);
   });
 });

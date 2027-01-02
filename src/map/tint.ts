@@ -2,9 +2,9 @@
 // Online, Atlas hands players the whole of a drawing that fog covers only in part. So what lies on land the party has not explored is drawn apart, and marked as hidden from them.
 import { HW, OX, OY, key, mix } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
-import { flatOf } from '../map/bridge';
-import { harsh, nameOf } from '../map/weather';
-import type { Felt, Weathers } from '../map/weather';
+import { flatOf } from './bridge';
+import { harsh, nameOf } from './weather';
+import type { Felt, Weathers } from './weather';
 
 interface Point { x: number; y: number }
 /** As much of one of Atlas's drawings as is used here. On the floor, below the grid and the tokens, and locked, so that the GM does not drag it along. */
@@ -37,6 +37,8 @@ function pieces(L: Lattice, hexes: ReadonlySet<string>): Set<string>[] {
   const left = new Set(hexes), out: Set<string>[] = []; for (const first of left) { left.delete(first); const all = new Set([first]); for (const k of all) for (const n of L.neighbours(...unkey(k))) { const o = key(...n); if (left.delete(o)) all.add(o); } out.push(all); } return out;
 }
 const place = (L: Lattice, { i, j }: Bend): Point => { const [x, y] = flatOf(L).to(OX + HW / 2 * i, OY + 25 * j); return { x, y }; }, neat = ({ x, y }: Point): Point => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
+/** The outlines of these hexes on the flat map, those of holes among them. No two of them touch. */
+export const ringsOf = (L: Lattice, hexes: ReadonlySet<string>): Point[][] => outlines(L, hexes).map(l => l.map(b => place(L, b)));
 const clockwise = (p: Point[]) => p.reduce((sum, a, i) => { const b = p[(i + 1) % p.length]; return sum + a.x * b.y - b.x * a.y; }, 0) > 0;
 /** The same outline a little further in, so that a line along it stays on its own hexes: beside other weather, and at the edge of what is explored. */
 function inward(L: Lattice, loop: Bend[], by: number): Point[] {

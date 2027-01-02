@@ -1,7 +1,7 @@
 // Atlas's own fog over the flat map of a generated world: it hides from the players, at the table and online, what the party has not explored. The GM sees through it, and can lift or lay more with Atlas's fog tool.
 import { HW } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
-import { SCALE, flatOf } from '../map/bridge';
+import { SCALE, flatOf } from './bridge';
 
 /** What Atlas's fog is made of, as far as it is used here. */
 export type Fog = { type: 'rectangle'; isErasing: boolean; x: number; y: number; width: number; height: number } | { type: 'lasso'; isErasing: boolean; points: { x: number; y: number }[] };

@@ -41,8 +41,8 @@ const TOPS: [Tops, string, string][] = [['pointy', 'Pointy top', '12 2.500 20.20
 const SIZES: [Choice, string, string][] = [['shard', 'Shard', 'grows as you play'], ...([['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']] as [Size, string][]).map(([v, text]): [Size, string, string] => { const n = Math.sqrt(shareOf(latticeOf({ size: v }))) * 4; return [v, text, `${n * COLS} by ${n * ROWS}`]; })];
 
 const WAYS = [['both', '2D and 3D'], ['plain', '2D only']];
-/** What a way to play comes to. able: Atlas is there, and with it a map in 2D. */
-export const wayTold = (plain: boolean, able: boolean) => !able && !plain ? 'Without Atlas VTT the world opens in 3D, in a tab. 2D needs Atlas VTT 0.25 or newer, turned on.'
+/** What a way to play comes to. able: Atlas is there, and 2D is a scene of its. */
+export const wayTold = (plain: boolean, able: boolean) => !able ? plain ? 'A 2D map in a tab, and no 3D map is ever loaded. Rests, waits and journeys move the clock there too. Hex cards and the party window are only in 3D. You can change this in the settings.' : 'It opens in 3D in a tab, and “2D” at the top shows it flat. 3D takes a computer with good graphics. You can change this in the settings.'
   : plain ? 'An Atlas scene, and no 3D map is ever loaded. Rests, waits and journeys move the clock there too. Hex cards and the party window are only in 3D. You can change this in the settings.' : 'It opens as an Atlas scene in 2D, and “3D” lays a 3D map over it for you. That takes a computer with good graphics. You can change this in the settings.';
 
 /** Where the worlds are kept: in this browser, or with the plugin. */
@@ -53,7 +53,7 @@ export interface Start {
   address?: (world: string) => string; open?: (id: string) => void;
   /** A new world is agreed on; id is null if it could not be kept. The popup waits until this is done. */
   ready: (chart: Chart, id: string | null, plain: boolean, art: ArtStyle) => void | Promise<void>; missing?: boolean;
-  /** Where a world can be played in 2D only (plain, above), whether there is what it takes: Atlas VTT. Without this the page does not ask. */
+  /** Where a world can be played in 2D only (plain, above), whether Atlas VTT is there to show it. Without this the page does not ask. */
   flat?: () => boolean;
   /** Another way to a world, below the button. */
   also?: { text: string; press: () => void };
@@ -84,7 +84,7 @@ export function startPage(element: HTMLElement, { shelf, licence, address = () =
   };
   const home = async (trouble = '') => { const signal = turn(); seen.length = 0; at = -1; see(''); only(); await stage.to(PAPER, middle(), .7); if (signal.aborted) return; $('.lost').hidden = !trouble; $('.lost').textContent = trouble; only('.home'); $('.make').focus(); };
   const busy = (text: string, share: number) => { $('.making p').textContent = text; $('.bar i').style.width = Math.max(2, share * 100) + '%'; };
-  const way = () => { const able = flat?.() ?? false; for (const k of ways) { k.checked = (k.value === 'plain') === plain; k.disabled = k.value === 'plain' && !able && !plain; } $('#start-way').textContent = wayTold(plain, able); };
+  const way = () => { for (const k of ways) { k.checked = (k.value === 'plain') === plain; k.disabled = false; } $('#start-way').textContent = wayTold(plain, flat?.() ?? false); };
   const styleNote = () => { for (const k of arts) { k.checked = k.value === art; k.disabled = false; } $('#start-art').textContent = `${artInfo(art).note} You can change this at any time.`; };
   /** The popup: what it asks, what it tells, and what can be answered. The first answer is the way on. */
   const ask = (step: number, asks: string, tells: string, answers: [string, () => void][], choice?: 'size' | 'tops') => {

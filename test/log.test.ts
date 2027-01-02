@@ -5,7 +5,7 @@ import { charted } from '../src/generator/chart';
 import { POINTY } from '../src/generator/hex';
 import type { Spot } from '../src/generator/types';
 import { RULES } from '../src/map/rules';
-import { flatMap } from '../src/obsidian/flat';
+import { flatMap } from '../src/map/flatmap';
 import { TravelLogs } from '../src/obsidian/logs';
 import type { Shelved } from '../src/obsidian/logs';
 import { setOut } from '../src/party/journey';

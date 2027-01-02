@@ -1,26 +1,27 @@
-// What the GM has over the flat map: the sky dial with its ribbon and the stamina strip, a bar with rests, places, Undo and shards, the card that offers to count the time of a move, and that of an encounter.
-// They look as they do on the 3D map, have the same names in the markup, and take their styles and drawings from it. It lies in Atlas's overlay, which only the GM has.
+// What the GM has over the flat map, in Atlas and on the website: the sky dial with its ribbon and the stamina strip, a bar with rests, places, Undo and shards, the card that offers to count the time of a move, and that of an encounter.
+// They look as they do on the 3D map, have the same names in the markup, and take their styles and drawings from it. In Atlas it lies in the overlay, which only the GM has.
 import type { Lattice } from '../generator/hex';
 import type { Shards } from '../generator/shards';
-import { clock, daylight, hours, spell } from '../map/clock';
-import { artOf, type ArtStyle } from '../map/art';
-import { lightOf } from '../map/daylight';
-import { delves, delvesTold } from '../map/dungeons';
-import type { Delve, Dungeons } from '../map/dungeons';
-import { skyDial } from '../map/dial';
-import { esc, fill } from '../map/markup';
-import type { Omen } from '../map/omen';
-import { placesMenu } from '../map/places';
-import { banner } from '../map/ribbon';
-import { askWay } from '../map/rose';
-import { many, mid } from '../map/rules';
-import type { Rules } from '../map/rules';
-import { staminaBar } from '../map/strip';
-import { byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from '../map/travelbar';
+import { clock, daylight, hours, spell } from './clock';
+import { artOf } from './art';
+import type { ArtStyle } from './art';
+import { lightOf } from './daylight';
+import { delves, delvesTold } from './dungeons';
+import type { Delve, Dungeons } from './dungeons';
+import { skyDial } from './dial';
+import { esc, fill } from './markup';
+import type { Omen } from './omen';
+import { placesMenu } from './places';
+import { banner } from './ribbon';
+import { askWay } from './rose';
+import { many, mid } from './rules';
+import type { Rules } from './rules';
+import { staminaBar } from './strip';
+import { byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from './travelbar';
 import type { Encounters } from '../party/encounters';
 import { meetPanel } from '../party/encounters-panel';
 import type { MeetDesk } from '../party/encounters-panel';
-import type { FlatMap, Way } from './flat';
+import type { FlatMap, Way } from './flatmap';
 
 /** The fewest and the most hours to wait, as on the 3D map. */
 const WAIT = { least: .5, most: 240 };
@@ -52,17 +53,17 @@ export function wayCard(way: Way, r: Rules): string {
 /** The card of a dungeon: the choice between Atlas's generator and Watabou's map. Nothing where there is neither. */
 export function siteCard(d: Delve, dungeons?: Dungeons): string { const ways = delves(d, dungeons); return ways && `${SHUT}<h2>${esc(d.name)}</h2><p>${esc(delvesTold(d, dungeons))}</p><div class="act">${ways}</div>`; }
 
-/** What the bar needs of the world it is for. look: brings a spot of it into view. */
-export interface Ground { grid: Lattice; rules: Rules; encounters: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle }
+/** What the bar needs of the world it is for. encounters: none where nothing is met. look: brings a spot of it into view. */
+export interface Ground { grid: Lattice; rules: Rules; encounters?: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle }
 
 export class ClockBar {
   readonly el: HTMLElement;
   private map: FlatMap | null = null; private desk: MeetDesk | null = null; private gone = new AbortController(); private way: Way | null = null; private rules: Rules | null = null;
   private omened: Omen | null = null; private sky: { dial: ReturnType<typeof skyDial>; hours: ReturnType<typeof daylight>; art: ArtStyle; light: ReturnType<typeof lightOf>; stamina: ReturnType<typeof staminaBar>; cloth: ReturnType<typeof banner>; named: string } | null = null; private listed = '';
   /** moved: hears when the dial and the bar come or go. */
-  constructor(stage: HTMLElement, private moved: () => void) { this.el = stage.createDiv({ cls: 'hexcrawl hexcrawl-over' }); this.el.hide(); }
+  constructor(stage: HTMLElement, private moved: () => void) { this.el = createDiv(); this.el.className = 'hexcrawl hexcrawl-over'; this.el.hidden = true; stage.append(this.el); }
   private find<E extends HTMLElement = HTMLElement>(q: string) { return this.el.querySelector<E>(q); }
-  private get small() { return this.el.hasClass('phone'); }
+  private get small() { return this.el.classList.contains('phone'); }
   /** Whether the dial is there. */
   get on() { return !!this.map; }
 
@@ -70,9 +71,9 @@ export class ClockBar {
   show(map: FlatMap | null, ground: Ground) {
     const art = artOf(ground.art);
     if (map !== this.map) {
-      this.gone.abort(); this.gone = new AbortController(); this.map = map; this.desk = null; this.sky = null; this.way = null; this.listed = ''; this.rules = ground.rules; this.el.empty(); this.el.toggle(!!map); if (!map) { this.moved(); return; }
+      this.gone.abort(); this.gone = new AbortController(); this.map = map; this.desk = null; this.sky = null; this.way = null; this.listed = ''; this.rules = ground.rules; this.el.replaceChildren(); this.el.hidden = !map; if (!map) { this.moved(); return; }
       fill(this.el, markup(ground.rules, !!ground.shards)); const light = daylight(map.state().sky); this.sky = { dial: skyDial(this.find('#dial'), light), hours: light, art, light: lightOf(light, art), stamina: staminaBar(this.el), cloth: banner(this.el), named: '' };
-      this.wire(map, ground); this.desk = meetPanel(this.el, ground.grid, ground.encounters, this.gone.signal); Object.assign(this.desk, { onclose: () => map.part(), onagain: () => map.reroll(), ongo: () => void map.goOn() } satisfies Partial<MeetDesk>); this.moved();
+      this.wire(map, ground); if (ground.encounters) this.desk = Object.assign(meetPanel(this.el, ground.grid, ground.encounters, this.gone.signal), { onclose: () => map.part(), onagain: () => map.reroll(), ongo: () => void map.goOn() } satisfies Partial<MeetDesk>); this.moved();
     } else if (this.sky && this.sky.art !== art) {
       this.sky.art = art; this.sky.light = lightOf(this.sky.hours, art);
     }
@@ -81,7 +82,7 @@ export class ClockBar {
   /** What the party makes of the sky, or nothing while the weather is switched off. */
   omen(o: Omen | null) { this.omened = o; if (this.map) this.draw(this.map); }
   /** The map is a small one now, or no longer. */
-  fit(small: boolean) { if (small === this.small) return; this.el.toggleClass('phone', small); if (this.map) this.draw(this.map); }
+  fit(small: boolean) { if (small === this.small) return; this.el.classList.toggle('phone', small); if (this.map) this.draw(this.map); }
 
   private wire(map: FlatMap, { shards, look, dungeons }: Ground) {
     const { signal } = this.gone, doc = this.el.ownerDocument, button = (q: string) => this.find<HTMLButtonElement>(q), form = this.find<HTMLFormElement>('form'), groups = this.find('#groups'), rose = this.find('#rose');
@@ -114,7 +115,7 @@ export class ClockBar {
   }
   private journey(map: FlatMap, way: Way | null, busy: boolean) {
     this.find<HTMLButtonElement>('#rest').disabled = busy; if (busy) this.find<HTMLButtonElement>('#undo').disabled = true;
-    if (way === this.way) return; this.way = way; const card = this.find('#way'), held = card.contains(this.el.ownerDocument.activeElement); card.hidden = !way; if (!way) { card.empty(); return; }
+    if (way === this.way) return; this.way = way; const card = this.find('#way'), held = card.contains(this.el.ownerDocument.activeElement); card.hidden = !way; if (!way) { card.replaceChildren(); return; }
     fill(card, wayCard(way, this.rules)); const on = (q: string, job: () => void) => { const b = card.querySelector<HTMLButtonElement>(q); if (b) b.onclick = job; }, go = (job: Promise<void>) => { void job.catch(e => console.error(e)); };
     on('.shut', () => map.leave()); on('.count', () => go(map.count(false))); on('.camps', () => go(map.count(true))); on('.on', () => map.answer('on')); on('.instead', () => map.answer('rest'));
     const by = card.querySelector<HTMLButtonElement>('.by'), ways = card.querySelector<HTMLElement>('.ways'); if (held) (by ?? card.querySelector<HTMLElement>('.shut')).focus({ preventScroll: true }); if (!by) return;
@@ -123,12 +124,12 @@ export class ClockBar {
     ways.onkeydown = e => { if (e.key === 'Escape') { fold(true); e.preventDefault(); return; } const next = nextIn(ways, e.target as HTMLElement, e.key); if (next) { next.focus(); e.preventDefault(); } };
   }
   private draw(map: FlatMap) {
-    const s = map.told(), { day, time } = clock(s.t), { small, sky, omened: o } = this, by = s.night ? 'night' : 'day', dial = this.find<HTMLButtonElement>('#dial'), words = o ? `${o.words} ${o.effect}`.trim() : '', put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.setText(text); };
+    const s = map.told(), { day, time } = clock(s.t), { small, sky, omened: o } = this, by = s.night ? 'night' : 'day', dial = this.find<HTMLButtonElement>('#dial'), words = o ? `${o.words} ${o.effect}`.trim() : '', put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     sky.dial.weather(o?.looks ?? 'Clear', small); sky.dial.time(s.t, sky.light(s.t));
     // The dial itself tells only roughly how late it is. The GM reads the hour by pointing at it.
     dial.title = [`${time}, ${by}`, words].filter(Boolean).join('\n'); dial.ariaLabel = `Day ${day}, ${time}, ${by}`; dial.setAttribute('aria-description', words); dial.setAttribute('aria-disabled', String(!o?.front)); put(this.find('.sr'), `Day ${day}, ${time}, ${by}. ${words}`.trim());
-    this.el.toggleClass('untiring', s.stamina == null); sky.stamina(s.worn ? 0 : s.stamina ?? 1, s.worn, small);
+    this.el.classList.toggle('untiring', s.stamina == null); sky.stamina(s.worn ? 0 : s.stamina ?? 1, s.worn, small);
     const named = `${s.place}/${small}`; if (sky.named !== named) { sky.named = named; this.el.style.setProperty('--grow', `${sky.cloth(s.place, small)}px`); }
-    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.desk.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
+    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.desk?.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
   }
 }

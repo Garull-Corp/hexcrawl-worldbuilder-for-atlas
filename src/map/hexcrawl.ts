@@ -23,7 +23,7 @@ import { banner } from './ribbon';
 import { BARE, BARK, DRESS, DRESS_AT, DRESS_V, GRASS, LEAF, NEEDLE, ROCK, STONE, TILE, occlusion, surfaces } from './detail';
 import { ART_STYLES, artInfo, artOf, type ArtStyle } from './art';
 import { esc, fill } from './markup';
-import { WEATHERED, downpour, inkOf, skyOver, veilUniforms, type Daylight } from './sky';
+import { WEATHERED, downpour, inkOf, skyOver, sunlit, veilUniforms, type Daylight } from './sky';
 import { smoke, type Plume } from './smoke';
 import { LONGEST, Passing } from './passing';
 import { Quality, STEPS } from './quality';
@@ -571,7 +571,7 @@ function kindle() {
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours); let skyAt = lightOf(hours, art);
+const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = (t: number) => sunlit(shone(t)); let shone = lightOf(hours, art);
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
@@ -858,7 +858,7 @@ const applyArt = (next: ArtStyle, notify = true) => {
   const chosen = artOf(next); if (chosen === art) return;
   art = chosen; const info = artInfo(art); root.dataset.style = art; $('art').value = art;
   U.uStyle.value = info.index; U.uPaper.value.setRGB(...info.fogPaper); U.uNumInk.value.setRGB(...info.gridInk); brimMat.color.setHex(BRIM_COLORS[art]);
-  skyAt = lightOf(hours, art); litAt = -9; townLit = -9; layer(); light(S.t); if (notify) { land.onArt?.(art); bridge?.wrote?.(); }
+  shone = lightOf(hours, art); litAt = -9; townLit = -9; layer(); light(S.t); if (notify) { land.onArt?.(art); bridge?.wrote?.(); }
 };
 fill($('art'), ART_STYLES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')); $('art').value = art; $('art').onchange = () => applyArt(artOf($('art').value));
 $('markers').parentElement.hidden = !pins; for (const n of ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto', 'fog'] as const) { $(n).checked = S[n]; $(n).onchange = () => { if (n === 'grid' && pen) { bridge?.pen?.({ on: $(n).checked }); return; } S[n] = $(n).checked; layer(); if (town) shelter(town); save(); drawInfo(); }; }

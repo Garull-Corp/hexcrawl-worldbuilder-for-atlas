@@ -8,7 +8,7 @@ import { DARK, LEAST, SHUT, WAYS, doors, openIn, openShard, shardsOf } from '../
 import type { Spot } from '../src/generator/types';
 import { RULES } from '../src/map/rules';
 import { isCoast, sheetsIn, sheetsOpen } from '../src/map/rings';
-import { flatMap } from '../src/obsidian/flat';
+import { flatMap } from '../src/map/flatmap';
 import { views } from '../src/party/journey';
 import type { State } from '../src/party/journey';
 import { world } from './sized';

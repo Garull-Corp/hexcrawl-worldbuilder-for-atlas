@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Plugin, TFile } from 'obsidian';
 import { delves, delvesTold, watabou } from '../src/map/dungeons';
 import type { Dungeons } from '../src/map/dungeons';
-import { siteCard } from '../src/obsidian/clockbar';
+import { siteCard } from '../src/map/clockbar';
 import { AtlasDungeons } from '../src/obsidian/dungeons';
 import type { Delved, Host } from '../src/obsidian/dungeons';
 

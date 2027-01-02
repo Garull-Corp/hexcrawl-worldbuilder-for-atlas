@@ -5,15 +5,15 @@ import { key, latticeOf } from '../generator/hex';
 import { SHUT, openIn } from '../generator/shards';
 import type { Hex, Spot } from '../generator/types';
 import { kindOf } from '../generator/world';
-import type { LiveMap } from '../map/bridge';
-import { iceOver } from '../map/omen';
-import { middle } from '../map/places';
-import { MET, lateTold, pairsOf, savesTold, travels } from '../map/travel';
-import type { Country, Trip } from '../map/travel';
-import type { Front } from '../map/weather';
-import { camped, daylight, idled, longTold, spanAt, stamina, worn, type Walk } from '../map/clock';
-import { aboard, canGo, choiceOf, leaps, meansOf } from '../map/rules';
-import type { Means, Rules } from '../map/rules';
+import type { LiveMap } from './bridge';
+import { iceOver } from './omen';
+import { middle } from './places';
+import { MET, lateTold, pairsOf, savesTold, travels } from './travel';
+import type { Country, Trip } from './travel';
+import type { Front } from './weather';
+import { camped, daylight, idled, longTold, spanAt, stamina, worn, type Walk } from './clock';
+import { aboard, canGo, choiceOf, leaps, meansOf } from './rules';
+import type { Means, Rules } from './rules';
 import { rest, stay } from '../party/encounters';
 import type { Encounters, Met, Onward } from '../party/encounters';
 import { back, setOut, stepOf } from '../party/journey';
@@ -46,6 +46,8 @@ export interface FlatMap extends LiveMap {
   undo(): void;
   /** What the buttons of an encounter do: it is rolled anew, what it broke off goes on, or the GM is done with it. */
   reroll(): Promise<void>; goOn(): Promise<void>; part(): void;
+  /** Switches the weather on or off, for the sky and for the journeys made from now on. */
+  weather(on: boolean): void;
   /** The party is followed elsewhere from now on: nothing is written here any more. */
   end(): void;
 }
@@ -130,6 +132,7 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
     answer(said) { asked?.(said); },
     leave() { if (asked) asked(''); else if (way || moved) { forget(); changed(); } },
     part() { if (over || !S.met || S.met.gone) return; part(); wrote(); },
+    weather(on) { view.weather = on; delete S.weather; skied = NaN; ice.forget(); if (moved) way = null; wrote(); },
     end() { over = true; asked?.(''); },
   };
 }

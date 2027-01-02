@@ -11,7 +11,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 - **Makes worlds.** Small, medium or large, from 44 by 52 to 88 by 104 hexes, with coasts, mountains, rivers, roads, realms, towns, villages and dungeons, all named. Not the one you wanted? Roll another.
 - **Worlds that grow.** Begin with one shard of a large world, and add the next in the direction your party is heading.
 - **Pointy or flat tops.** You choose how the hexes stand in step 2 of making a world, and it keeps them: to have the other kind, make a new world. Maps of your own can have either, but all maps of one world need the same.
-- **2D and 3D.** The world opens as a flat Atlas scene. Over it the GM has a dial with the day, the weather and the party's stamina, and a bar to rest, let hours pass or find a place. A move of the token can be counted as a journey, with terrain, roads, weather and encounters. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM. If you do not want 3D, or your computer is too weak for it, [choose **2D only**](docs/GUIDE.md#2d-only) for a world, and change that whenever you like.
+- **2D and 3D.** The world opens as a flat Atlas scene. Over it the GM has a dial with the day, the weather and the party's stamina, and a bar to rest, let hours pass or find a place. A move of the token can be counted as a journey, with terrain, roads, weather and encounters. "3D" lays a map with real mountains, trees, day, night and weather over it, for the GM. Without Atlas, both maps are in a tab of Obsidian. If you do not want 3D, or your computer is too weak for it, [choose **2D only**](docs/GUIDE.md#2d-only) for a world, and change that whenever you like.
 - **Weather on both maps.** Storms, rain, snow, dust, fog and firestorms of every size and shape travel over the land, and a deep freeze turns lakes to ice the party can walk on as the party's clock runs. In 2D their hexes are tinted in the same colors as in 3D, so your players see a storm cross the land they have explored, and the dial tells you what is over the party or on its way.
 - **Travel by the rules.** Pace, terrain, roads, stamina, forced marches and rests, for D&D 2024, D&D 2014 or a generic system, with every number yours to change. The party goes on foot, by ship or flying, or by [any means of travel you add](docs/GUIDE.md#means-of-travel), such as a giant turtle that covers 6 miles in 8 hours. Or free travel, without any of it.
 - **Fog of war** that lifts as the party explores.
@@ -26,7 +26,7 @@ Make a whole fantasy world of hexes with one button, and let your party travel i
 
 ## Install
 
-You need Obsidian 1.7.2 or newer, on a computer. Atlas VTT 0.25 or newer is needed for scenes, tokens and online play; without it, the 3D map still works in a tab.
+You need Obsidian 1.7.2 or newer, on a computer. Atlas VTT 0.25 or newer is needed for scenes, tokens and online play; without it, you play in a tab, [in 2D or 3D](docs/GUIDE.md#without-atlas).
 
 1. In Obsidian, open **Settings → Community plugins → Browse** and search for *Hexcrawl Worldbuilder for Atlas VTT*.
 2. Press **Install**, then **Enable**.
@@ -37,7 +37,7 @@ If it is not listed there yet: download `main.js`, `manifest.json` and `styles.c
 
 1. Press the snowy mountain in the ribbon on the left, or run the command **Generate a world**.
 2. Look at the world it proposes. **Yes** keeps it, **No** makes another.
-3. Choose hexes with a **pointy top** or a **flat top**, choose whether to play in **2D and 3D** or **2D only**, and press **Begin the journey**. The world opens as an Atlas scene, with a token for your party.
+3. Choose hexes with a **pointy top** or a **flat top**, choose whether to play in **2D and 3D** or **2D only**, and press **Begin the journey**. The world opens as an Atlas scene, with a token for your party, or in a tab if you have no Atlas.
 4. Drag the token to put the party somewhere, or press **3D** at the top and click a hex to see how long the way there takes, and to travel it. The tent at the bottom left lets time pass.
 5. Choose your game system under **Settings → Hexcrawl Worldbuilder for Atlas VTT**.
 
