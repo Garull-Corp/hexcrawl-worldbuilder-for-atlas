@@ -156,10 +156,10 @@ export class PartyNotes implements Roster {
     if (carries != null) this.oncarry(carries, id); this.mirror(id); this.tell(); return id;
   }
 
-  /** Sets it down, and leaves the note to whoever calls. */
+  /** Sets it down, and leaves the note to whoever calls. Whatever it met stays behind. By what it goes on, and whether it stands on ice, only a map can tell: the next one that opens for it does. */
   private put(id: string, at: Spot): string | null {
     if (!this.ways.lies(...at)) return SHUT; if (this.live?.party?.id === id) return this.live.go(...at); const here = this.here(id), s = here.state, { grid } = this.ways;
-    if (s) { s.q = at[0]; s.r = at[1]; if (this.ways.logging && s.log?.length) { s.log = [...s.log, { w: Date.now(), k: 'moved', t: s.t, to: [...at, ''] }]; this.onwrote(this.mark(), id, s); } s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
+    if (s) { s.q = at[0]; s.r = at[1]; delete s.ice; s.placed = true; if (s.met && !s.met.gone) s.met = { ...s.met, gone: true }; if (this.ways.logging && s.log?.length) { s.log = [...s.log, { w: Date.now(), k: 'moved', t: s.t, to: [...at, ''] }]; this.onwrote(this.mark(), id, s); } s.seen = [...new Set([...(s.seen ?? []), key(...at), ...grid.neighbours(...at).filter(n => this.ways.lies(...n)).map(n => key(...n))])]; } else here.hex = grid.num(...at); this.unnamed.add(id); this.save(); this.mirror(id); return null;
   }
   move(id: string, at: Spot) { const no = this.put(id, at); if (!no) this.tell(); return no; }
 

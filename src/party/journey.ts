@@ -4,9 +4,9 @@ import type { Spot } from '../generator/types';
 import type { Met } from './encounters';
 import type { Entry } from './log';
 
-/** Where a party is, in which hour, how tired, and by what means it travels (mode: its id in the rules); the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; whether it walked onto ice, and the storms that have stopped it already, by what their parts share (kin in weather.ts); what it did, for the travel log; then how the map is to be seen. */
+/** Where a party is, in which hour, how tired, and by what means it travels (mode: its id in the rules); the hexes it has explored, the sheets it has charted, and the seeds of its own land and weather; whether it walked onto ice, whether it was set down here (placed) while no map was there to see on what, and the storms that have stopped it already, by what their parts share (kin in weather.ts); what it did, for the travel log; then how the map is to be seen. */
 export interface State {
-  q: number; r: number; t: number; walked: number; rested: number; pushed: number; still?: number; miles: number; pace: number; mode: string; skis?: boolean; crew?: boolean; fog: boolean; seen: string[]; sheets: string[]; v: number; wild: number; sky: number; met?: Met; ice?: boolean; braved?: string[]; log?: Entry[];
+  q: number; r: number; t: number; walked: number; rested: number; pushed: number; still?: number; miles: number; pace: number; mode: string; skis?: boolean; crew?: boolean; fog: boolean; seen: string[]; sheets: string[]; v: number; wild: number; sky: number; met?: Met; ice?: boolean; placed?: boolean; braved?: string[]; log?: Entry[];
   grid?: boolean; nums?: boolean; markers?: boolean; fine?: boolean; soft?: boolean; weather?: boolean; auto?: boolean;
 }
 
@@ -17,7 +17,7 @@ export interface Journey {
 }
 
 // The party's own: these travel with it from device to device. Land is grown again from wild and sheets, so those two belong together.
-const PARTY: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'pace', 'mode', 'skis', 'crew', 'fog', 'seen', 'sheets', 'v', 'wild', 'sky', 'met', 'ice', 'braved', 'log'];
+const PARTY: (keyof State)[] = ['q', 'r', 't', 'walked', 'rested', 'pushed', 'still', 'miles', 'pace', 'mode', 'skis', 'crew', 'fog', 'seen', 'sheets', 'v', 'wild', 'sky', 'met', 'ice', 'placed', 'braved', 'log'];
 // The device's own: a phone does without the fine detail that a desktop shows.
 const VIEW: (keyof State)[] = ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto'];
 const pick = (s: Partial<State> | null, keys: (keyof State)[]) => Object.fromEntries(keys.filter(k => s?.[k] !== undefined).map(k => [k, s[k]])) as Partial<State>;

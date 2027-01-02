@@ -135,7 +135,7 @@ try { const { state: s, view } = journey.read(); Object.assign(S, { soft: view.f
   Object.assign(S, s); } } catch { /* a journey that cannot be read begins anew */ }
 S.sheets = S.sheets.filter(k => LIMIT(...unkey(k)) && !drawn(k)); // a map now drawn may lie where land was once charted
 // The first sheet is the drawn map the party stands on, or else the first map; it unrolls from the party's own hex.
-const ashore = (hexes: Hex[]) => { hexes = hexes.filter(h => lies(h.q, h.r)); const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water' && !S.ice); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water' || S.ice) return; // the land has changed since this was saved: step ashore
+const ashore = (hexes: Hex[]) => { hexes = hexes.filter(h => lies(h.q, h.r)); const here = hexes.find(h => h.q === S.q && h.r === S.r); if (!here) return; const by = meansOf(BOOK, S.mode, here.t === 'water' && !S.ice); S.mode = by.id; /* what it travelled by may have been taken off the list */ if (BOOK.free || by.where !== 'land' || here.t !== 'water' || S.ice || S.placed) return; // the land has changed since this was saved: step ashore
   const h = hexes.filter(h => h.t !== 'water').map((h): [number, Hex] => [L.apart([h.q, h.r], [S.q, S.r]), h]).sort((a, b) => a[0] - b[0])[0]?.[1]; if (h) { Object.assign(S, { q: h.q, r: h.r }); S.seen = [...new Set([...S.seen, key(h.q, h.r), ...neighbours(h.q, h.r).filter(n => lies(...n)).map(n => key(...n))])]; } };
 const START: Spot = charts.plan(...sheetOf(S.q, S.r)) ? sheetOf(S.q, S.r) : HOME; if (!S.sheets.length && START.join() !== sheetOf(S.q, S.r).join()) Object.assign(S, { q: home.q, r: home.r });
 ashore(charts.plan(...START).hexes);
@@ -587,6 +587,7 @@ for (const [i, k] of S.sheets.entries()) while (!there(S.q, S.r)) { // back to w
   }
 }
 if (!there(S.q, S.r)) Object.assign(S, { q: home.q, r: home.r });
+if (S.placed) { delete S.placed; S.ice = icy(S.q, S.r) || undefined; if (!BOOK.free) S.mode = aboard(BOOK, S.mode, LAND.get(key(S.q, S.r))?.t === 'water' && !S.ice); } // moved while no map was there
 { const at = key(S.q, S.r); ashore([...LAND.values()]); if (at !== key(S.q, S.r)) look(S.q, S.r); }
 // All of the map is made, the sheets first that the next ring needs. A phone, which has less room, is given what lies around the party, and more when it gets near the edge.
 CENTRE = [S.q, S.r]; ringsOf = ringsTo(L, CENTRE); if (planned && !S.sheets.includes(START.join())) S.sheets.unshift(START.join());

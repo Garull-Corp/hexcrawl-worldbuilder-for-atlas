@@ -25,11 +25,11 @@ export function redrawn(now: Record<string, unknown>, wanted: Drawing[], timesta
   const named = new Map(wanted.map(d => [OURS + brief(JSON.stringify(d)), d])), ours = Object.keys(now).filter(id => id.startsWith(OURS)); if (ours.length === named.size && ours.every(id => named.has(id))) return null;
   return { ...Object.fromEntries(Object.entries(now).filter(([id]) => !id.startsWith(OURS))), ...Object.fromEntries([...named].map(([id, d]) => [id, { id, kind: 'drawing', timestamp, ...d }])) };
 }
-/** What becomes of a scene's moving weather. set: what Atlas is to show from now on, or nothing where it is left as it is. aired: what to remember of it. */
+/** What becomes of a scene's moving weather. set: what Atlas is to show from now on, or nothing where it is left as it is. aired: what to remember of it, the very same as before while nothing changes, so that nothing is saved. */
 export function aired(now: SceneWeather | null, was: Aired | undefined, wanted: SceneWeather | null, front: string): { set?: SceneWeather | null; aired?: Aired } {
   const ours = !!now && !!was && alike(now, was.set); if (now && !ours) return {}; // the GM has set another
   if (!wanted) return ours ? { set: null } : {}; if (!now && was?.front === front) return { aired: was }; // the GM took it away: it stays away until other weather comes
-  return ours && alike(now, wanted) ? { aired: { set: was.set, front } } : { set: wanted, aired: { set: wanted, front } };
+  return ours && alike(now, wanted) ? { aired: was.front === front ? was : { set: was.set, front } } : { set: wanted, aired: { set: wanted, front } };
 }
 
 export class Skies {
