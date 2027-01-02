@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1 - 2027-01-01
+
+A small release that settles what Obsidian's review of 0.3.0 remarked on. Worlds, journeys and scenes stay as they are, and the map looks and works as before.
+
+- **Look at the switches in the GM panel once.** Those for the hex grid, hex numbers, markers, fine detail, soft shadows, weather and automatic quality go back to how they first were, once on each device. From now on Obsidian keeps them for each vault. Before Obsidian 1.8.7 they last until you close it.
+
 ## 0.3.0 - 2027-01-01
 
 ### Worlds
