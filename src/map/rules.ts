@@ -204,7 +204,7 @@ export const wanted = (r: Pick<Rules, 'creature'>) => r.creature.split(',').map(
 /** What is shown of a creature with these properties. A number is left out of a part that has told one already: the level, when the class has it. */
 export function aboutOf(pattern: string, props: Record<string, unknown>) {
   return pattern.split(',').map(part => {
-    let told = ''; const said = part.replace(/\{([^}]*)\}/g, (_, k: string) => { const v = props[k.trim()]; if (v == null || v === '' || typeof v === 'number' && /\d/.test(told)) return ''; told += v; return String(v); });
+    let told = ''; const said = part.replace(/\{([^}]*)\}/g, (_, k: string) => { const v = props[k.trim()]; if (v == null || v === '' || typeof v === 'number' && /\d/.test(told)) return ''; const text = String(v); told += text; return text; });
     return told || !part.includes('{') ? said.replace(/\s+/g, ' ').trim() : '';
   }).filter(Boolean).join(', ');
 }

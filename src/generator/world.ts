@@ -1,7 +1,7 @@
 // Invents the land beyond the exported map, one sheet of 22 x 26 hexes at a time.
 // growSheet(sx, sy, W) reads what is already known next to the new sheet, so terrain, rivers and roads carry on across the join.
 // It runs in the page or in a worker, so it touches no DOM. Same seed and same order of sheets, same world.
-import { latticeOf, fold, HW, OX, OY, COLS, ROWS, key, sheetOf, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
+import { latticeOf, fold, HW, OX, OY, COLS, ROWS, key, rng, hash, clamp, mix, step, noiseField, curve } from './hex';
 import { layCanyons } from './canyons';
 import DRESS from '../data/styles.json';
 import type { Lattice } from './hex';

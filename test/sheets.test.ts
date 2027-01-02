@@ -88,7 +88,7 @@ describe('the plugin that keeps the sheets', () => {
   }
   function desk(api: unknown, { id = 'my-dnd-vault', people = [{ name: 'Gibbs', path: GIBBS }, { name: 'Ada', path: ADA }] as { name: string; path: string | null }[] | null, rules = RULES, answer = new Map() as Map<number, Set<string>> | null } = {}) {
     const plugins: Record<string, { api?: unknown }> = { [id]: { api } }, ends: (() => void)[] = [], kept: { sheets?: boolean } = {}, talk = { ask: vi.fn(async (_: Asked) => answer), takeBack: vi.fn(async (_: string[]) => true), tell: vi.fn() };
-    const plugin = { app: { plugins: { plugins } }, register: (f: () => void) => ends.push(f) } as unknown as Plugin, sheets = new CharacterSheets(plugin, { members: () => people && { name: 'The Five', people }, rules, kept, save: vi.fn() }, talk); return { sheets, talk, kept, plugins, plugin, off: () => ends.forEach(f => f()) };
+    const plugin = { app: { plugins: { plugins } }, register: (f: () => void) => ends.push(f) } as unknown as Plugin, sheets = new CharacterSheets(plugin, { members: () => people && { name: 'The Five', people }, rules: () => rules, kept, save: vi.fn() }, talk); return { sheets, talk, kept, plugins, plugin, off: () => ends.forEach(f => f()) };
   }
 
   it('is found under either name, and only at the version that is known', () => {

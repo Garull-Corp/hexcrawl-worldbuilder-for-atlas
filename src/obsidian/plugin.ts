@@ -1,6 +1,6 @@
 // The map as a tab in Obsidian, and in an Atlas VTT scene. The map itself is the web page's own; here is only what puts it there.
 // It comes without a world: whoever installs it generates one, or makes one of maps of their own.
-import { ItemView, Plugin, WorkspaceLeaf } from 'obsidian';
+import { ItemView, Plugin, WorkspaceLeaf, requireApiVersion } from 'obsidian';
 import changelog from '../../CHANGELOG.md?raw';
 import './obsidian.css'; // before the map's own styles, which have the last word
 import { mountHexcrawl } from '../index';
@@ -15,11 +15,11 @@ import { rulesOf } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
 import { choiceOf } from '../party/encounters';
 import type { Choice } from '../party/encounters';
-import { local, partyOf, views } from '../party/journey';
+import { partyOf, storeIn, views } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 import { AddedPlaces } from './added';
 import { AtlasScenes, worldIn } from './atlas';
-import type { Scenes } from './atlas';
+import type { Rest, Scenes } from './atlas';
 import { AtlasDungeons } from './dungeons';
 import type { Delved } from './dungeons';
 import { VaultEncounters } from './encounters';
@@ -40,7 +40,7 @@ import { DRAWN, WorldModal, firstOf, idOf, landOf, markOf, nameOf } from './worl
 import type { World } from './world';
 
 const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the plugin: open tabs are kept under it
-/** Until version 0.2 the plugin came with this map, and kept the journey of no party in the browser's storage. */
+/** Until version 0.2 the plugin came with this map. */
 const FORMER = '1122190369';
 const LICENCE = 'https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/LICENSE';
 
@@ -124,17 +124,15 @@ export default class HexcrawlPlugin extends Plugin {
 
   async onload() {
     joinUpdates(this, changelog);
+    if (requireApiVersion('1.8.7')) { const { app } = this; storeIn({ get: k => app.loadLocalStorage(k) as unknown, set: (k, v) => { app.saveLocalStorage(k, v); } }); }
     const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, plain: Array.isArray(saved?.plain) ? saved.plain : [], made: Array.isArray(saved?.made) ? saved.made : [], rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, logging: saved?.logging !== false, logFolder: folderOf(saved?.logFolder) || LOGS, logs: saved?.logs ?? {}, dungeons: saved?.dungeons ?? {}, encounters: choiceOf(saved?.encounters) };
     this.world = this.generated(data.world) ?? this.drawn; this.places = new AddedPlaces(this, () => this.world.chart ? markOf(this.world) : DRAWN); await this.places.load();
     sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one
     // A walk changes a lot at once: it is written when a moment has passed, and at the latest when the plugin is switched off.
     let due = 0; const write = () => { window.clearTimeout(due); due = 0; void this.saveData(data); }; this.save = () => { due ||= window.setTimeout(write, 300); }; this.register(() => { if (due) write(); });
     this.registerEvent(this.app.workspace.on('quit', tasks => { if (due) { window.clearTimeout(due); due = 0; tasks.add(() => this.saveData(data)); } }));
-    const plugin = this, notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, {
-      open: () => this.open(), close: () => this.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => this.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, plain: world => this.flatOnly(world), get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => this.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? this.generated(world) : this.drawn; if (w) this.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; }, get sheets() { return plugin.sheets; },
-    });
-    this.sheets = new CharacterSheets(this, { members: id => notes.people(id), get rules() { return plugin.rules; }, kept: data, save: () => this.save() });
+    const notes = this.notes = new PartyNotes(this, data, this.save, () => markOf(this.world), this), atlas = this.atlas = new AtlasScenes(this, notes, data.scenes, this.save, HexcrawlPlugin.forScenes(this));
+    this.sheets = new CharacterSheets(this, { members: id => notes.people(id), rules: () => this.rules, kept: data, save: () => this.save() });
     this.dungeons = new AtlasDungeons(this, data.dungeons, () => this.world.chart ? idOf(this.world.chart) : '', atlas, () => this.save());
     this.encounters = new VaultEncounters(this, data.encounters, () => this.save());
     this.hexes = new VaultHexes(this, this); this.register(this.hexes.watch(() => atlas.heed()));
@@ -147,6 +145,14 @@ export default class HexcrawlPlugin extends Plugin {
     this.addCommand({ id: 'bare', name: 'Switch the Atlas scene between 2D and 3D', checkCallback: checking => atlas.bare(!checking) });
     this.addCommand({ id: 'generate', name: 'Generate a world', callback: () => this.make() });
     this.addCommand({ id: 'maps', name: 'Add or change maps', callback: () => this.build() });
+  }
+
+  /** What the scenes of Atlas need of the plugin, as it is whenever they ask. */
+  private static forScenes(plugin: HexcrawlPlugin): Rest {
+    return {
+      open: () => plugin.open(), close: () => plugin.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => plugin.mount(el, bridge),
+      get blank() { return !landed(plugin.world); }, plain: world => plugin.flatOnly(world), get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => plugin.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? plugin.generated(world) : plugin.drawn; if (w) plugin.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; }, get sheets() { return plugin.sheets; },
+    };
   }
 
   /** The map in an element, or while there is no world yet, the way to one. */
@@ -179,7 +185,7 @@ export default class HexcrawlPlugin extends Plugin {
   /** The journey of no party, which belongs to this vault and to the world's first map. */
   private own(): Journey {
     const { journeys } = this.kept, mark = markOf(this.world);
-    return { read: () => { const s = journeys[mark] ?? (mark === FORMER ? local.read().state : null); return { state: s && structuredClone(s), view: views.get() }; }, write: S => { views.set(S); journeys[mark] = structuredClone(partyOf(S)); this.save(); this.logs.wrote(mark, '', journeys[mark], () => [nameOf(this.world)]); } };
+    return { read: () => { const s = journeys[mark] ?? null; return { state: s && structuredClone(s), view: views.get() }; }, write: S => { views.set(S); journeys[mark] = structuredClone(partyOf(S)); this.save(); this.logs.wrote(mark, '', journeys[mark], () => [nameOf(this.world)]); } };
   }
 
   /** The window in which the world is put together. */

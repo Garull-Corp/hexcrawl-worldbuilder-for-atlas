@@ -171,7 +171,7 @@ export function chartOf(A: AzgaarWorld, tops: Tops = 'pointy', size: Size = 'lar
   for (const [, i] of land.map(i => [lure[t[i] as keyof typeof lure] + R() * 2.2, i]).sort((a, b) => b[0] - a[0])) { if (dangers.length >= enough) break; if (free(i, 4)) dig(i, fresh(cave)); }
 
   /* roads: every settlement joins the network, by Azgaar's own roads and trails where there are any */
-  const FEE: Partial<Record<Terrain, number>> = { plains: 1, desert: 1.1, 'forest-dark': 1.7, 'forest-light': 1.6, 'forest-dead': 1.5, swamp: 2.2, mountain: 4.2 }, trodden = new Set<number>(), pairs = new Set<string>(), onRoad = new Set<number>(), roads: number[][] = [], homes = new Map(towns), over = A.routes.filter(r => /road|trail/.test(r.group));
+  const FEE: Partial<Record<Terrain, number>> = { plains: 1, desert: 1.1, 'forest-dark': 1.7, 'forest-light': 1.6, 'forest-dead': 1.5, swamp: 2.2, mountain: 4.2 }, trodden = new Set<number>(), pairs = new Set<string>(), onRoad = new Set<number>(), roads: number[][] = [], over = A.routes.filter(r => /road|trail/.test(r.group));
   for (const r of over) for (const p of along(r.points.map(world), 30)) trodden.add(indexOf(...hexAt(p[0], p[1])));
   const connect = (from: number, goal: (i: number) => boolean, far: number) => {
     const path = way(from, goal, function* (i) { for (const n of next[i]) if (t[n] !== 'water') yield [n, pairs.has(i + '|' + n) ? .3 : FEE[t[n]] * (.8 + .4 * hash(...spotOf(n), 5)) * (trodden.has(n) ? .55 : 1)]; }, far); if (!path) return; let run = [path[0]];

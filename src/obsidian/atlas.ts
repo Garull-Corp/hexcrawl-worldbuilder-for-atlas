@@ -56,6 +56,8 @@ interface Store extends SkyStore { subscribe(listener: () => void): () => void; 
   addTokens?(tokens: (Token & Looks & { kind: 'character'; imagePath: string; assetId: string; size: number })[]): void; updateToken?(id: string, looks: Looks): void; removeObjects?(ids: string[]): void; addFogOperations?(fog: Fog[]): void;
 } }
 
+/** Atlas's own layer, and above its overlay, which is at 2000. */
+const LAYERS = { own: 1000, above: 2001 };
 const ATLAS = 'atlas-vtt', TOKEN = 'hexcrawl-3d-party'; // the plugin was once called 3D Hexcrawl, and the tokens in scenes are known by this
 /** What is remembered of a scene made here. side: how the party's token was last marked. bands: the other parties' tokens. at: where party and token last agreed to be. flat: the GM wants to see it in 2D. bared: the explored hexes the fog was lifted from, in a generated world. sky: the moving weather set there. tops: how its hexes stood when it was last seen to. drawn: which of the pictures was drawn last. */
 export interface Kept extends Topped { path: string; pictures: string[]; drawn?: number; explored: string; at: [number, number]; flat?: boolean; bared?: string; sky?: Aired; side?: Side; bands?: Record<string, { at: [number, number]; side: Side }> }
@@ -381,8 +383,10 @@ export class AtlasScenes implements Host {
       flip.style.top = `${top + 10}px`; flip.toggleClass('corner', small); flip.toggleClass('beside', !small && el.clientWidth <= 1020);
       const lift = at?.height ? Math.max(0, all.bottom - at.top) + (open && !room ? open.offsetHeight + 8 : 0) : 0; for (const [k, v] of [['head', head], ['lift', lift], ['aside', room ? edge : 0]] as const) clock.el.style.setProperty(`--${k}`, `${v}px`); clock.fit(small);
     }, seen = new ResizeObserver(below), opened = new MutationObserver(below); seen.observe(el);
+    // Atlas writes the height of its layer on the element itself, so no style of ours could change it. While Atlas covers the scene with something, and once the map is gone, it is as Atlas had it.
+    const raise = () => { const layer = view.querySelector<HTMLElement>(':scope>.atlas-react-ui-container'); if (layer) layer.style.zIndex = String(bar && !view.hasAttribute('data-atlas-covered') ? LAYERS.above : LAYERS.own); }, covers = new MutationObserver(raise);
     const cover = (on: boolean) => {
-      sized.disconnect(); bar = on ? view.querySelector<HTMLElement>('.atlas-scene-tab-bar') : null; view.toggleClass('hexcrawl-under', !!bar); host.setModal(on && !bar);
+      covers.disconnect(); sized.disconnect(); bar = on ? view.querySelector<HTMLElement>('.atlas-scene-tab-bar') : null; view.toggleClass('hexcrawl-under', !!bar); host.setModal(on && !bar); raise(); if (bar) covers.observe(view, { attributes: true, attributeFilter: ['data-atlas-covered'], childList: true });
       if (bar) { host.el.after(hush); sized.observe(bar); room(); } else { hush.remove(); el.style.removeProperty('--head'); }
     };
     const clock = new ClockBar(el, () => { line(); below(); });

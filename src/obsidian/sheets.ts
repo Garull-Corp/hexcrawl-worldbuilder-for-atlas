@@ -38,13 +38,13 @@ export interface Asked { party: string; due: Due[]; who: Answer[]; out: string[]
 export interface Talk { ask(what: Asked): Promise<Map<number, Set<string>> | null>; takeBack(told: string[]): Promise<boolean>; tell(text: string, stays?: boolean): void }
 
 /** parties: the members of one, as the paths of their notes; null for a band of monsters. kept: what the GM has set, or nothing yet. */
-export interface Ties { members(party: string): { name: string; people: { name: string; path: string | null }[] } | null; readonly rules: Rules; kept: { sheets?: boolean }; save(): void }
+export interface Ties { members(party: string): { name: string; people: { name: string; path: string | null }[] } | null; rules(): Rules; kept: { sheets?: boolean }; save(): void }
 export class CharacterSheets {
   private off = false; private work: Promise<unknown> = Promise.resolve();
   constructor(private plugin: Plugin, private ties: Ties, private talk: Talk = windows(plugin.app)) { plugin.register(() => { this.off = true; }); }
   /** Whether there is a plugin with sheets to write to. */
   get there() { return !!sheetApi(this.plugin.app); }
-  get on() { return this.ties.kept.sheets ?? usual(this.ties.rules); }
+  get on() { return this.ties.kept.sheets ?? usual(this.ties.rules()); }
   set on(on: boolean) { this.ties.kept.sheets = on; this.ties.save(); }
 
   /** One after the other: what is asked here and written there never crosses. */
@@ -52,7 +52,7 @@ export class CharacterSheets {
   offer(party: string, due: Due[]): Promise<Back | null> { return this.queue(() => this.propose(party, due)); }
 
   private async propose(party: string, due: Due[]): Promise<Back | null> {
-    const api = this.on ? sheetApi(this.plugin.app) : null, whole = api && this.ties.members(party); if (!whole) return null; const { rules } = this.ties;
+    const api = this.on ? sheetApi(this.plugin.app) : null, whole = api && this.ties.members(party); if (!whole) return null; const rules = this.ties.rules();
     const answers = await api.look([...new Set(whole.people.flatMap(p => p.path ? [p.path] : []))]), who = answers.filter(a => a.status === 'done');
     const out = [...answers.filter(a => a.status === 'skipped').map(a => `${a.name} has no character sheet.`), ...leftOut(answers.filter(a => a.status === 'failed')), ...whole.people.filter(p => !p.path).map(p => `${p.name}: its note could not be found.`)];
     if (!who.length) { const broken = leftOut(answers.filter(a => a.status === 'failed')); if (broken.length) this.talk.tell(['The character sheets were not updated.', ...broken].join('\n'), true); return null; } // a party without characters is not asked about

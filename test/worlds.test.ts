@@ -7,7 +7,7 @@ import type { State } from '../src/party/journey';
 const screen = vi.hoisted(() => ({ options: null as any }));
 vi.mock('obsidian', () => {
   class Plugin { manifest = { id: 'hexcrawl', dir: 'hexcrawl' }; constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
-  class Part {} return { Plugin, WorkspaceLeaf: Part, ItemView: Part, Modal: Part, PluginSettingTab: Part, AbstractInputSuggest: Part, TFolder: Part, Setting: Part, ButtonComponent: Part, Notice: Part, TFile: class { extension = 'md'; basename: string; constructor(public path: string) { this.basename = path.replace(/^.*\/|\.md$/g, ''); } }, normalizePath: (p: string) => p };
+  class Part {} return { Plugin, WorkspaceLeaf: Part, ItemView: Part, Modal: Part, PluginSettingTab: Part, AbstractInputSuggest: Part, TFolder: Part, Setting: Part, ButtonComponent: Part, Notice: Part, TFile: class { extension = 'md'; basename: string; constructor(public path: string) { this.basename = path.replace(/^.*\/|\.md$/g, ''); } }, normalizePath: (p: string) => p, requireApiVersion: () => true };
 });
 vi.mock('../src/obsidian/obsidian.css', () => ({}));
 vi.mock('../src/index', () => ({ mountHexcrawl: (_: unknown, __: unknown, options: any) => { screen.options = options; return { dispose() { options.bridge.gone(); } }; } }));
@@ -15,10 +15,12 @@ vi.mock('../src/index', () => ({ mountHexcrawl: (_: unknown, __: unknown, option
 const A = { name: 'A', seed: 1 }, B = { name: 'B', seed: 2 }, FORMER = { name: 'Bano Fjord', seed: 1122190369 }, pass = (ms = 2000) => vi.advanceTimersByTimeAsync(ms);
 const walked = (q: number, r: number, wild = 77): State => ({ q, r, t: 30, miles: 12, mode: 'foot', pace: 1, seen: [`${q},${r}`], sheets: ['1,0'], wild, sky: 5, v: 3 } as State);
 
+/** What Obsidian keeps on this device for the vault. */
+const device = new Map<string, unknown>();
 /** The notes of a vault, by name, and what its plugin had saved. begin: Obsidian starts, with whatever was written last. */
 async function vaultOf(notes: Record<string, Record<string, any>>, saved: any) {
   const { TFile } = await import('obsidian'), files = Object.keys(notes).map(n => new (TFile as any)(`parties/${n}.md`)); let on: Record<string, ((f?: any) => void)[]> = {};
-  const hear = (what: string, f: () => void) => { (on[what] ??= []).push(f); }, app = {
+  const hear = (what: string, f: () => void) => { (on[what] ??= []).push(f); }, app = { loadLocalStorage: (k: string): unknown => device.get(k) ?? null, saveLocalStorage: (k: string, v: unknown) => { device.set(k, v); },
     vault: { configDir: '.obsidian', adapter: { exists: async () => false }, on: hear, getMarkdownFiles: () => files, getFileByPath: (p: string) => files.find(f => f.path === p) ?? null }, workspace: { on: hear, onLayoutReady: (f: () => void) => f(), getLeavesOfType: (): unknown[] => [] }, plugins: { plugins: {} },
     metadataCache: { on: hear, getFileCache: (f: any) => ({ frontmatter: notes[f.basename] }) }, fileManager: { processFrontMatter: async (f: any, change: (p: any) => void) => { change(notes[f.basename]); on.changed.forEach(h => h(f)); } },
   };
@@ -40,7 +42,7 @@ const spot = (r: import('../src/party/roster').Roster, id: string) => r.parties(
 
 beforeEach(() => {
   vi.useFakeTimers(); vi.stubGlobal('window', globalThis);
-  const kept = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } });
+  device.clear();
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -99,6 +101,9 @@ it('a scene of a party opens for it in a world it has not been to', async () => 
 });
 
 const chart = (name: string, seed: number) => ({ v: 1, name, seed, home: 0, ground: 'p', country: 'a', countries: ['home'], towns: [] as unknown[], dangers: [] as unknown[], regions: [] as unknown[], rivers: [] as unknown[], roads: [] as unknown[] });
+it('how this device likes to see the map is kept by Obsidian, and not with the journey', async () => {
+  const { plugin } = await vaultOf({}, {}); plugin.own().write({ ...walked(2, 9), grid: false }); expect([...device.values()]).toEqual([expect.objectContaining({ grid: false })]); expect(plugin.own().read().view).toMatchObject({ grid: false }); expect(Object.values(plugin.kept.journeys)).toEqual([expect.not.objectContaining({ grid: false })]);
+});
 it('a generated world is kept beside the drawn maps, and each has the journey it had', async () => {
   const notes: any = { Gulls: gulls() }, v = await vaultOf(notes, {}); v.open().follow('g', walked(15, 3)); await pass(); const { plugin } = v;
   plugin.shelf.keep('5', chart('Sagria', 5)); plugin.choose('5'); await pass(); expect(plugin.world.chart.name).toBe('Sagria'); expect(plugin.notes.journey().read().state).toBeNull(); plugin.notes.journey().write(walked(2, 9)); await pass(); expect(notes.Gulls.hex).toBe('0209');

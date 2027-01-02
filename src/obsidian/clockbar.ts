@@ -15,7 +15,7 @@ import { askWay } from '../map/rose';
 import { many, mid } from '../map/rules';
 import type { Rules } from '../map/rules';
 import { staminaBar } from '../map/strip';
-import { byNow, effectsOf, nextIn, toldNow, waysOf } from '../map/travelbar';
+import { byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from '../map/travelbar';
 import type { Encounters } from '../party/encounters';
 import { meetPanel } from '../party/encounters-panel';
 import type { MeetDesk } from '../party/encounters-panel';
@@ -82,10 +82,11 @@ export class ClockBar {
   private wire(map: FlatMap, { shards, look, dungeons }: Ground) {
     const { signal } = this.gone, doc = this.el.ownerDocument, button = (q: string) => this.find<HTMLButtonElement>(q), form = this.find<HTMLFormElement>('form'), groups = this.find('#groups'), rose = this.find('#rose');
     const menus = [[button('#rest'), this.find('#rests')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
+    tellNames(this.find('#bar'));
     /** back: whether the button it came from takes the keyboard again. */
-    const fold = (back: boolean) => { for (const [b, menu] of menus) { if (menu.hidden) continue; menu.hidden = true; b.ariaExpanded = 'false'; if (back) b.focus(); } };
+    const fold = (back: boolean) => { for (const [b, menu] of menus) { if (menu.hidden) continue; menu.hidden = true; unfolded(b, false); if (back) b.focus(); } };
     for (const [b, menu] of menus) b.onclick = () => {
-      const open = !menu.hidden; fold(open); if (open) return; menu.hidden = false; b.ariaExpanded = 'true'; if (menu === rose) { askWay(rose, shards, map.at(), () => fold(true)); return; }
+      const open = !menu.hidden; fold(open); if (open) return; menu.hidden = false; unfolded(b, true); if (menu === rose) { askWay(rose, shards, map.at(), () => fold(true)); return; }
       if (menu === groups) this.list(map); menu.querySelector<HTMLElement>('button, summary')?.focus();
     };
     const spend = (how: Parameters<FlatMap['rest']>[0]) => { fold(true); void map.rest(how).catch(e => console.error(e)); };
