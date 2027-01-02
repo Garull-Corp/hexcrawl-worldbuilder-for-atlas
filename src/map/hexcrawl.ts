@@ -24,6 +24,7 @@ import { BARE, BARK, DRESS, DRESS_AT, DRESS_V, GRASS, LEAF, NEEDLE, ROCK, STONE,
 import { esc, fill } from './markup';
 import { WEATHERED, downpour, inkOf, skyOver, veilUniforms, type Daylight } from './sky';
 import { smoke, type Plume } from './smoke';
+import { LONGEST, Passing } from './passing';
 import { Quality, STEPS } from './quality';
 import { Idle, arrived as still } from './idle';
 import { drained } from './slices';
@@ -605,9 +606,7 @@ const paceLine = (k: LandKind, best: Best, road: boolean) => {
   if (best === 'half') return 'Any, at half speed' + (road && BOOK.roads !== 'none' ? ', or full speed by road' : ''); if (best === 2) return PACE[2];
   const how = [bestOn(k, true) !== best && 'with skis', road && BOOK.roads === 'fast' && 'by road'].filter(Boolean).join(' or '); return PACE[best] + (how && `, ${PACE[best + 1].toLowerCase()} ${how}`) + (road && BOOK.roads === 'clear' ? ', any by road' : '');
 };
-// Every hour goes by at the same speed, by day and by night, on the road and in camp.
-const HOUR = 250;
-const pass = (from: number, to: number, each?: (k: number) => void, least = 1) => calm ? null : new Promise<void>(done => { const s = performance.now(), D = Math.max(least, (to - from) * HOUR); const f = (now: number) => { const k = clamp((now - s) / D); each?.(k); light(mix(from, to, k)); k < 1 ? onFrame(f) : done(); }; onFrame(f); window.setTimeout(done, D + 1500); });
+const passing = new Passing({ onFrame, later: (f, ms) => { const id = win.setTimeout(f, ms); return () => win.clearTimeout(id); }, light, calm });
 const siteAt = ([q, r]: Spot) => SITES.find(s => s.q === q && s.r === r);
 const spot = (q: number, r: number): Point => { const s = siteAt([q, r]); if (s) { const a = s.kind === 'danger' ? 1.9 : 1.6; const [x, z] = L.fromMap(Math.cos(a), Math.sin(a)); return [s.x + x * s.rad * 1.55, s.z + z * s.rad * 1.55]; } return roads.stops.get(key(q, r)) || hexCentre(q, r); };
 const standY = (x: number, z: number) => T.sdAt(x, z) <= 0 ? 0 : Math.max(0, T.heightAt(x, z));
@@ -640,8 +639,17 @@ function unfold(k: keyof typeof MENUS) {
   menu.hidden = false; flap(k, true); (menu.querySelector<HTMLElement>('[aria-pressed=true]') ?? menu.querySelector<HTMLElement>('button, summary'))?.focus();
 }
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
+// While time passes, Skip stands where Undo does. Undo is back there the moment all is over, so a second press meant for Skip must not reach it.
+let skipGone = -Infinity;
+const offerSkip = (on: boolean) => {
+  const b = $('skip'), was = !b.parentElement.hidden; if (was === on) return;
+  const held = b === root.ownerDocument.activeElement; b.parentElement.hidden = !on; $('undo').parentElement.hidden = on; if (on) return;
+  skipGone = performance.now(); if (held) view.focus({ preventScroll: true });
+};
+$('skip').onclick = () => passing.skip();
+win.addEventListener('keydown', e => { const at = e.target as HTMLElement; if (e.key !== ' ' || !moving || calm || !(root.contains(at) || at === root.ownerDocument.body) || at.closest('button,a,input,select,textarea,summary,dialog,[contenteditable]')) return; e.preventDefault(); passing.skip(); }, on);
 function drawBar() {
-  drain(); drawnRose(); $('undo').disabled = !past.length || moving; for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
+  drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest'] as const) $(k).disabled = moving; if (moving) fold();
   const by = means(), told = toldNow(by, S.pace), does = by.paces ? paceEffect(BOOK, S.pace) : '', b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; b.setAttribute('aria-description', does); $('by').dataset.tip = told + (does && `\n${does}`); fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
@@ -773,7 +781,7 @@ const rollSaves = (n = 1) => new Promise<'on' | 'rest' | ''>(done => {
 // The party rests, and the sky turns meanwhile. Gives whether something was met, which breaks the rest off at that hour; name: what kind of rest it is, or nothing for a wait; on: what there is then still to do, given the hours that are left.
 const make = async (camp: Walk, name: string, on: (left: number) => Onward | null) => {
   const { to, met, left } = stay(S, camp, wary() ? meets.checks : null, BOOK), from = S.t, tired = S.walked, long = to.rested !== S.rested;
-  await pass(from, to.t, k => long && drain(tired * (1 - k))); toll?.spent(S, to, name === BOOK.shortName && left < .01); Object.assign(S, to); log?.rest(from, S.t, name, met); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
+  await passing.pass(from, to.t, k => long && drain(tired * (1 - k)), { most: LONGEST }); toll?.spent(S, to, name === BOOK.shortName && left < .01); Object.assign(S, to); log?.rest(from, S.t, name, met); drawBar(); if (!met || gone()) return false; await meet(on(left)); return true;
 };
 
 /* ---------- encounters ---------- */
@@ -792,16 +800,16 @@ if (meets) Object.assign(meets, {
   },
 } satisfies Partial<MeetDesk>);
 async function travel(rests: boolean) {
-  if (!route || moving) return; const path = route, way = legsOf(path); if (halted) { halted = ''; drawInfo(); } moving = true;
+  if (!route || moving) return; const path = route, way = legsOf(path); if (halted) { halted = ''; drawInfo(); } moving = true; passing.start();
   delay = 0; keep(); parted(); drawBar(); if ($('go')) $('go').disabled = true; if ($('camp')) $('camp').disabled = true; if ($('info').classList.contains('more')) $(phone() ? 'more' : 'close').click(); // the map shows again
   const done = await onward(path, rests, {
     gone, checks: () => wary() ? meets.checks : null, camp: (goal, on) => make(goal, BOOK.longName, on), meet,
     leg(i, to, h) {
       const line = way[i - 1], tired = S.walked, slept = to.rested !== S.rested;
-      return pass(S.t, to.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, BOOK.free ? 180 : 1);
+      return passing.pass(S.t, to.t, k => { if (tiring()) drain(tired + h * k); else if (slept) drain(tired * (1 - k)); const u = k * (line.length - 1), a = Math.min(line.length - 2, u | 0); place(mix(line[a][0], line[a + 1][0], u - a), mix(line[a][1], line[a + 1][1], u - a), Math.atan2(line[a + 1][1] - line[a][1], line[a + 1][0] - line[a][0])); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; }, { least: BOOK.free ? 180 : 1 });
     },
     entered() { look(S.q, S.r); drawBar(); whereabouts(); },
-    saves(n) { moving = false; settle(); moving = true; drawBar(); const shut = () => toll?.stopped(past.length); end.addEventListener('abort', shut, { once: true }); return rollSaves(n).finally(() => end.removeEventListener('abort', shut)); }, // closed while it asks, the map never hears an answer
+    saves(n) { passing.start(); moving = false; settle(); moving = true; drawBar(); const shut = () => toll?.stopped(past.length); end.addEventListener('abort', shut, { once: true }); return rollSaves(n).finally(() => end.removeEventListener('abort', shut)); }, // closed while it asks, the map never hears an answer
   });
   if (!done) return; ({ halted, delay } = done); moving = false; settle(); drawInfo(); toll?.stopped(past.length);
 }
@@ -810,9 +818,9 @@ function place(x: number, z: number, turn?: number) {
   bridge?.placed(x, z, moving); pawn.position.set(x, standY(x, z) + (w ? .4 : .2), z); foot.visible = !w; ship.visible = w; if (w && turn != null) ship.rotation.y = -turn;
 }
 function settle() { place(...spot(S.q, S.r)); light(S.t); omen(); drawBar(); tellMet(); save(); scout(); whereabouts(); }
-$('undo').onclick = () => { const step = past.length, o = past.pop(); if (!o) return; halted = ''; delay = 0; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
+$('undo').onclick = () => { if (performance.now() - skipGone < 400) return; const step = past.length, o = past.pop(); if (!o) return; halted = ''; delay = 0; const p = JSON.parse(o) as State; stepBack(S, p); // charted land stays charted, and settings as they are
   seen.clear(); p.seen.forEach(k => seen.add(k)); S.mode = means().id; settle(); drawInfo(); cam.goal.x = pawn.position.x; cam.goal.z = pawn.position.z; toll?.undone(step); };
-async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); toll?.stopped(past.length); }
+async function rest(to: Walk, name = '', long = false) { if (moving) return; halted = ''; delay = 0; keep(); parted(); moving = true; passing.start(); drawBar(); await make(to, name, left => rested(left, long)); if (gone()) return; moving = false; settle(); drawInfo(); toll?.stopped(past.length); }
 $('short').textContent = BOOK.shortName; $('long').textContent = BOOK.longName; $('short').onclick = () => rest(idled(S, BOOK.short, BOOK), BOOK.shortName); $('long').onclick = () => rest(camped(S, BOOK), BOOK.longName, true);
 $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; if (h > 0) void rest(idled(S, h, BOOK)); };
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };

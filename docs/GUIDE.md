@@ -415,6 +415,8 @@ These are the 2024 rules. [The settings](#settings) can change them.
 - Arctic land, which is open ground in the snow, allows Fast only to a party with skis or similar, and Normal to any other. The GM switches "Skis or similar" on in the GM panel. It belongs to the party, and a new one begins without.
 - Whoever flies crosses water, mountains and molten rock alike, at the speed of the chosen pace.
 - To let any other time pass, the GM types the hours in the GM panel, behind the last button of the travel bar.
+- While time passes, a Skip button stands in place of Undo. It goes straight to the end of the wait, the rest or the whole journey, and so does the space bar. What happens is the same as when you watch: the party still explores every hex on its way, and still stops for a storm, an encounter or its saves. After the saves the journey is watched again, until you skip it once more.
+- A wait or a rest takes 10 seconds to watch at the most, however many hours it has.
 - A generated world has the clock, the rests, the waits and the journeys [in 2D too](#time-in-2d).
 
 ## Weather
