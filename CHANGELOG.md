@@ -33,6 +33,12 @@ Worlds already made are large, have both 2D and 3D, and stay as they are.
 - **The stamina bar** is now part of the sky dial, under the name of the place, with marks that tell how much is left.
 - **One bar for all buttons.** The list of places opens from the travel bar, and the zoom buttons, the compass and the settings are at its end. On a phone they stay where they were.
 
+### Land kept on this device
+
+- **The 3D map opens much faster from the second time on.** The first time it opens, it asks whether to keep the finished land on this device, and says about how much room that takes. Nothing is kept before you agree.
+- **You see what it takes, and can take it back.** **Land on this device**, in the settings, lists every journey with the room its land takes. "Remove" frees that room: the land is then made again, and the world and its journey stay as they are.
+- Kept land lies in Obsidian's own storage and not in the vault, so it is not synced. See the [guide](https://github.com/Garull-Corp/hexcrawl-worldbuilder-for-atlas/blob/main/docs/GUIDE.md#keeping-the-land-on-this-device).
+
 ### The 2D map
 
 - **The same look as in 3D.** The sky dial with the day, the weather, the name of the place and the stamina is at the top left, and a bar with rests, Undo and "Add shard" at the bottom left. The old clock beside "2D" and "3D" is gone, and so is the line about the weather: point at the dial to read it. Scenes of maps of your own keep that line.
