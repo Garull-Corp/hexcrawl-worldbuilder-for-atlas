@@ -174,6 +174,19 @@ Atlas VTT and Atlas Online show flat maps only, so a generated world is one firs
 - The picture of a large world is a JPEG of 8850 by 9036 pixels, about 13 MB. That of a medium one has about 7 MB, and of a small one 3 or 4. A smaller copy lies beside it in Atlas's library. The picture is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
 - Without Atlas, a generated world opens in 3D in a tab, unless it is [2D only](#2d-only).
 
+#### On the website
+
+The website has no Atlas, so it draws the 2D map of a generated world itself. "2D" and "3D" at the top go from one map to the other. A world opens in 3D at first, and after that in whichever was used last for it. In 2D no 3D is started, or even downloaded, so it suits a computer or phone with weak graphics.
+
+- **Look around.** Drag the map, and zoom with the wheel or two fingers. With the keyboard, the arrow keys or W, A, S and D move the map, and plus and minus zoom. The buttons at the bottom right zoom too, go to the party, and show the whole map.
+- **Move the party** by dragging its flag. That takes no time until you have [the journey counted](#travel-in-2d).
+- **The dial and the bar** work [as they do over an Atlas scene](#time-in-2d): rests, waits, places, Undo and, in a world of shards, "Add shard".
+- **Settings**, the last button at the bottom right, has the weather and the way back to your worlds. On a phone it opens the other buttons too.
+- **Fog and weather** look as they do in an Atlas scene, but no rain or snow moves over the map.
+- **Both maps share one journey**: place, hour, stamina and explored land stay when you switch. The steps that Undo could take back do not.
+- **For the players**, add `&player` to the address of a world. In 2D that shows the map with unexplored land covered, without the bar, and the flag cannot be moved. While it is open beside yours in the same browser, it follows the party. It only hides things, so it is no protection against a player who wants to look.
+- Encounters, notes on hexes and the travel log need a vault, so the website has none of them in 2D or 3D. The card of a hex is [only in 3D](#2d-only).
+
 #### 2D only
 
 For those who do not like the 3D look, or whose computer is too weak for it. "Play in" stands in step 2 of making a world, and in the settings for the world that is open. "2D and 3D" is chosen at first, and worlds made before there was a choice have both.

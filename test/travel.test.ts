@@ -8,8 +8,8 @@ import { camped, walk } from '../src/map/clock';
 import { LEAP, RULES, SLOW, type Means, type Rules } from '../src/map/rules';
 import { MET, pairsOf, travels, type Country, type Guide } from '../src/map/travel';
 import { ROUND, type Front } from '../src/map/weather';
-import { flatMap } from '../src/obsidian/flat';
-import { wayCard } from '../src/obsidian/clockbar';
+import { flatMap } from '../src/map/flatmap';
+import { wayCard } from '../src/map/clockbar';
 import { setOut, type State } from '../src/party/journey';
 
 vi.mock('obsidian', () => ({}));

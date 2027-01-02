@@ -3,6 +3,7 @@
 import { ItemView, Plugin, WorkspaceLeaf, requireApiVersion } from 'obsidian';
 import changelog from '../../CHANGELOG.md?raw';
 import './obsidian.css'; // before the map's own styles, which have the last word
+import '../map/over.css';
 import { mountHexcrawl } from '../index';
 import type { Hexcrawl } from '../index';
 import { dropWorld } from '../generator/book';

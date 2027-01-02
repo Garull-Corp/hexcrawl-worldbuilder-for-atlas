@@ -61,30 +61,48 @@ function settled(g: Pen, x: number, y: number, type: string) {
 /** The mouth of a dungeon. */
 function mouth(g: Pen, x: number, y: number) { g.lineWidth = 1.6; g.strokeStyle = INK; g.fillStyle = '#8d8574'; poly(g, [x - 17, y + 10, x - 15, y - 6, x - 6, y - 15, x + 7, y - 14, x + 15, y - 4, x + 17, y + 10]); g.fill(); g.stroke(); g.fillStyle = '#1d1913'; g.beginPath(); g.moveTo(x - 8, y + 10); g.lineTo(x - 8, y); g.arc(x, y, 8, Math.PI, 0); g.lineTo(x + 8, y + 10); g.fill(); }
 
-/** Draws the whole world into a context that counts in the land's own units, with north at the top. fine: large enough for names and numbers. breath: awaited now and then, so that the page can go on meanwhile. */
-async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void> | undefined | void) {
-  const L = latticeOf(C), hexes = charted(C), of = new Map(hexes.map(h => [key(h.q, h.r), h])), P = hexes.map(h => L.toMap(...L.hexCentre(h.q, h.r))), dry = (h?: Hex) => !!h && h.t !== 'water', sides = new Map<Hex, Point[][]>(), lies = openIn(C), on = (h: Hex) => lies(h.q, h.r); g.lineJoin = g.lineCap = 'round';
-  for (const h of hexes) if (dry(h) && on(h)) sides.set(h, outline(L, h.q, h.r)); await breath();
-  // the coast: the sides that land has in common with water, lighter shallows round it
-  const coast = new Path2D(), beside = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]]; // the neighbour across each side, from the land's own east on clockwise
-  const across = (q: number, r: number, n: number): [number, number] => { const [a, b] = beside[n]; return [b ? q + a - .5 + L.odd(r) : q + a, r + b]; };
-  for (const [h, s] of sides) s.forEach((side, n) => { const [q, r] = across(h.q, h.r, n); if (dry(of.get(key(q, r))) || !lies(q, r)) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
-  for (const [w, c] of [[150, '#87a3b9'], [96, '#93afc2'], [46, '#a6c0cd']] as const) { g.lineWidth = w; g.strokeStyle = c; g.stroke(coast); await breath(); }
-  g.strokeStyle = '#ffffff3a'; g.lineWidth = 1.6; for (const [i, h] of hexes.entries()) if (!dry(h) && hash(h.q, h.r, 41) < .3) { const x = P[i][0] + (hash(h.q, h.r, 42) - .5) * 34, z = P[i][1] + (hash(h.q, h.r, 43) - .5) * 30; g.beginPath(); g.moveTo(x - 12, z); g.quadraticCurveTo(x - 6, z - 6, x, z); g.quadraticCurveTo(x + 6, z - 6, x + 12, z); g.stroke(); }
-  g.lineWidth = 1.5; for (const [h, s] of sides) { g.beginPath(); for (const side of s) for (const p of side) g.lineTo(...p); g.closePath(); g.fillStyle = g.strokeStyle = groundOf(h); g.fill(); g.stroke(); await breath(); }
-  g.lineWidth = 3; g.strokeStyle = '#46504e'; g.stroke(coast); await breath();
+/** A name on the map. half: how far it reaches to either side. */
+interface Name { text: string; size: number; gap: number; x: number; y: number; half: number; colour: string; rim: string }
+/** All there is to know of a world before any of it is drawn. It takes a while, and serves for every piece of the picture. P: where the hexes lie on the map. sides: the outlines of the land. order: the hexes from the north down. names: once they have found their places. */
+interface Survey { C: Chart; L: Lattice; hexes: Hex[]; P: Point[]; of: Map<string, Hex>; sides: Map<Hex, Point[][]>; lies: (q: number, r: number) => boolean; streams: { from: number; to: number; line: number[][] }[]; roads: number[][][]; clear: (x: number, z: number, by: number) => boolean; order: [number, Hex][]; names?: Name[] }
+type Breath = () => Promise<void> | undefined | void;
+/** A piece of the map, from its left and upper edge to its right and lower one. */
+type Box = readonly [number, number, number, number];
+const dry = (h?: Hex) => !!h && h.t !== 'water';
+const BESIDE = [[1, 0], [.5, 1], [-.5, 1], [-1, 0], [-.5, -1], [.5, -1]]; // the neighbour across each side, from the land's own east on clockwise
+const across = (L: Lattice, q: number, r: number, n: number): [number, number] => { const [a, b] = BESIDE[n]; return [b ? q + a - .5 + L.odd(r) : q + a, r + b]; };
 
-  // rivers and roads; what grows keeps clear of them
+async function survey(C: Chart, breath: Breath): Promise<Survey> {
+  const L = latticeOf(C), hexes = charted(C), P = hexes.map(h => L.toMap(...L.hexCentre(h.q, h.r))), sides = new Map<Hex, Point[][]>(), lies = openIn(C);
+  for (const h of hexes) if (dry(h) && lies(h.q, h.r)) { sides.set(h, outline(L, h.q, h.r)); await breath(); }
+  // what grows keeps clear of rivers and roads
   const busy = new Map<string, Point[]>(), clear = (x: number, z: number, by: number) => { const a = Math.floor(x / 60), b = Math.floor(z / 60); for (let i = a - 1; i < a + 2; i++) for (let j = b - 1; j < b + 2; j++) for (const p of busy.get(i + ',' + j) ?? []) if (Math.hypot(p[0] - x, p[1] - z) < by) return false; return true; };
   const keep = (line: number[][]) => { for (const [x, z] of line) { const k = Math.floor(x / 60) + ',' + Math.floor(z / 60); const b = busy.get(k); if (b) b.push([x, z]); else busy.set(k, [[x, z]]); } };
-  const streams = C.rivers.map(r => ({ r, line: curve(r.p.map(([x, z]) => L.toMap(x, z)), 8) })); for (const s of streams) keep(s.line);
-  for (const [more, c] of [[2.6, '#4d6a80'], [0, '#8fb0c6']] as const) { g.strokeStyle = c; for (const { r, line } of streams) for (let i = 1; i < line.length; i++) { g.lineWidth = 1.5 * mix(r.from, r.to, i / line.length) + more; g.beginPath(); g.moveTo(line[i - 1][0], line[i - 1][1]); g.lineTo(line[i][0], line[i][1]); g.stroke(); } await breath(); }
-  const roads = new Path2D(); for (const road of C.roads) { const line = curve(road.map(i => { const h = hexes[i], still = h.town ? 0 : 20; return [P[i][0] + (hash(h.q, h.r, 51) - .5) * still, P[i][1] + (hash(h.q, h.r, 52) - .5) * still]; }), 8); keep(line); line.forEach((p, i) => roads[i ? 'lineTo' : 'moveTo'](p[0], p[1])); }
+  const streams = C.rivers.map(r => ({ from: r.from, to: r.to, line: curve(r.p.map(([x, z]) => L.toMap(x, z)), 8) })); for (const s of streams) keep(s.line);
+  const roads = C.roads.map(road => curve(road.map(i => { const h = hexes[i], still = h.town ? 0 : 20; return [P[i][0] + (hash(h.q, h.r, 51) - .5) * still, P[i][1] + (hash(h.q, h.r, 52) - .5) * still]; }), 8)); roads.forEach(keep); await breath();
+  return { C, L, hexes, P, of: new Map(hexes.map(h => [key(h.q, h.r), h])), sides, lies, streams, roads, clear, order: [...hexes.entries()].sort((a, b) => P[a[0]][1] - P[b[0]][1]) };
+}
+
+/** Draws a world, or as much of it as lies in the box, into a context that counts in the land's own units, with north at the top. fine: large enough for names and numbers. breath: awaited now and then, so that the page can go on meanwhile. */
+async function draw(g: Pen, V: Survey, fine: boolean, breath: Breath, box?: Box) {
+  const { C, L, hexes, P, of, sides, lies, streams, clear } = V, on = (h: Hex) => lies(h.q, h.r), near = (x: number, y: number, by: number) => !box || x > box[0] - by && x < box[2] + by && y > box[1] - by && y < box[3] + by, by = (i: number, far: number) => near(P[i][0], P[i][1], far); g.lineJoin = g.lineCap = 'round';
+  const land = hexes.flatMap((h, i) => { const s = by(i, 150) && sides.get(h); return s ? [[h, s] as const] : []; }); // a hex reaches 60 from its middle, and the shallows 75 from the coast
+  // the coast: the sides that land has in common with water, lighter shallows round it
+  const coast = new Path2D();
+  for (const [h, s] of land) s.forEach((side, n) => { const [q, r] = across(L, h.q, h.r, n); if (dry(of.get(key(q, r))) || !lies(q, r)) return; side.forEach((p, i) => coast[i ? 'lineTo' : 'moveTo'](...p)); });
+  for (const [w, c] of [[150, '#87a3b9'], [96, '#93afc2'], [46, '#a6c0cd']] as const) { g.lineWidth = w; g.strokeStyle = c; g.stroke(coast); await breath(); }
+  g.strokeStyle = '#ffffff3a'; g.lineWidth = 1.6; for (const [i, h] of hexes.entries()) if (!dry(h) && by(i, 40) && hash(h.q, h.r, 41) < .3) { const x = P[i][0] + (hash(h.q, h.r, 42) - .5) * 34, z = P[i][1] + (hash(h.q, h.r, 43) - .5) * 30; g.beginPath(); g.moveTo(x - 12, z); g.quadraticCurveTo(x - 6, z - 6, x, z); g.quadraticCurveTo(x + 6, z - 6, x + 12, z); g.stroke(); }
+  g.lineWidth = 1.5; for (const [h, s] of land) { g.beginPath(); for (const side of s) for (const p of side) g.lineTo(...p); g.closePath(); g.fillStyle = g.strokeStyle = groundOf(h); g.fill(); g.stroke(); await breath(); }
+  g.lineWidth = 3; g.strokeStyle = '#46504e'; g.stroke(coast); await breath();
+
+  // rivers and roads
+  for (const [more, c] of [[2.6, '#4d6a80'], [0, '#8fb0c6']] as const) { g.strokeStyle = c; for (const { from, to, line } of streams) for (let i = 1; i < line.length; i++) { if (!near(line[i][0], line[i][1], 80)) continue; g.lineWidth = 1.5 * mix(from, to, i / line.length) + more; g.beginPath(); g.moveTo(line[i - 1][0], line[i - 1][1]); g.lineTo(line[i][0], line[i][1]); g.stroke(); } await breath(); }
+  const roads = new Path2D(); for (const line of V.roads) if (line.some(p => near(p[0], p[1], 80))) line.forEach((p, i) => roads[i ? 'lineTo' : 'moveTo'](p[0], p[1]));
   g.lineWidth = 6; g.strokeStyle = '#5b4a30a0'; g.stroke(roads); g.lineWidth = 3.4; g.strokeStyle = '#eadcb4'; g.stroke(roads); await breath();
 
   // what grows and stands, from the north down, so that the nearer covers the farther
-  for (const [i, h] of [...hexes.entries()].sort((a, b) => P[a[0]][1] - P[b[0]][1])) {
-    if (!dry(h) || !on(h)) continue; await breath(); const [x, z] = P[i], S = styleOf(h), v = (n: number) => hash(h.q, h.r, n), built = !!(h.town || h.danger), room = built ? 25 : 0; g.strokeStyle = INK; g.lineWidth = 1;
+  for (const [i, h] of V.order) {
+    if (!by(i, 110) || !dry(h) || !on(h)) continue; await breath(); const [x, z] = P[i], S = styleOf(h), v = (n: number) => hash(h.q, h.r, n), built = !!(h.town || h.danger), room = built ? 25 : 0; g.strokeStyle = INK; g.lineWidth = 1;
     if (h.t === 'mountain') { const snow = (REALMS[h.land]?.snow ?? 0) > 0 || v(60) > .72, rock = toned(S.rock, '#6f675c', .3); g.lineWidth = 1.5; if (!built) { peak(g, x - 19 + v(61) * 6, z + 3, .74 + v(62) * .2, v(63) - .5, rock, false); peak(g, x + 20 - v(64) * 6, z + 8, .7 + v(65) * .22, v(66) - .5, rock, false); peak(g, x - 2 + (v(67) - .5) * 10, z + 25, 1.12 + v(68) * .24, v(69) - .5, rock, snow); } else { peak(g, x - 28, z + 2, .5, 0, rock, snow); peak(g, x + 28, z + 2, .5, 0, rock, snow); } continue; }
     if (h.t.startsWith('forest')) {
       const c = toned(h.t === 'forest-light' ? S.light[0] : S.dark[0], '#2c3a26', h.t === 'forest-light' ? .08 : .16), spots: Point[] = []; for (let n = 0; n < 34 && spots.length < 12; n++) { const a = v(70 + n) * Math.PI * 2, d = Math.sqrt(v(100 + n)) * 38, p: Point = [x + Math.cos(a) * d, z + Math.sin(a) * d + 6]; if (d < room || !clear(p[0], p[1] - 4, 9) || spots.some(o => Math.hypot(o[0] - p[0], (o[1] - p[1]) * 1.4) < 12)) continue; spots.push(p); }
@@ -95,23 +113,28 @@ async function draw(g: Pen, C: Chart, fine: boolean, breath: () => Promise<void>
       if (h.t === 'desert') { g.moveTo(a - 9, b); g.quadraticCurveTo(a - 1, b - 8, a + 9, b + 1); } else { if (h.t === 'swamp') { g.moveTo(a - 8, b + 1); g.lineTo(a + 8, b + 1); } for (const d of [-3.5, 0, 3.5]) { g.moveTo(a + d * .5, b); g.lineTo(a + d, b - (h.t === 'swamp' ? 8 : 5)); } } g.stroke();
     }
   }
-  for (const [i, h] of hexes.entries()) if (on(h)) { if (h.town) settled(g, ...P[i], h.town.type); else if (h.danger) mouth(g, ...P[i]); } await breath(); if (C.open) await blank(g, L, lies, across, breath); if (!fine) return;
+  for (const [i, h] of hexes.entries()) if (by(i, 60) && on(h)) { if (h.town) settled(g, ...P[i], h.town.type); else if (h.danger) mouth(g, ...P[i]); } await breath(); if (C.open) await blank(g, L, lies, near, breath); if (!fine) return;
 
-  // numbers, as on the 3D map, and names. A region's name makes way for those of the places in it.
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) if (on(h)) g.fillText(L.num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
-  const taken: number[][] = [], boxed = (t: string, x: number, y: number, size: number) => { const w = g.measureText(t).width / 2 + 4; return [x - w, y - size * .6, x + w, y + size * .6]; }, free = (b: number[]) => !taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
-  const write = (t: string, size: number, gap: number, places: Point[], colour = PAPER, rim = '#3f4330') => { g.font = `${size}px ${HAND}`; g.letterSpacing = gap + 'px'; const [x, y] = places.find(p => free(boxed(t, ...p, size))) ?? places[0]; taken.push(boxed(t, x, y, size)); g.lineWidth = size / 4; g.strokeStyle = rim; g.fillStyle = colour; g.strokeText(t, x, y); g.fillText(t, x, y); g.letterSpacing = '0px'; };
+  // numbers, as on the 3D map, and names
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `11px ${DIGITS}`; g.fillStyle = '#26251bb0'; for (const [i, h] of hexes.entries()) if (by(i, 60) && on(h)) g.fillText(L.num(h.q, h.r), P[i][0], P[i][1] - 32.5); await breath();
+  for (const { text, size, gap, x, y, half, colour, rim } of V.names ??= await named(g, V, breath)) { if (!near(x, y, half + size)) continue; g.font = `${size}px ${HAND}`; g.letterSpacing = gap + 'px'; g.lineWidth = size / 4; g.strokeStyle = rim; g.fillStyle = colour; g.strokeText(text, x, y); g.fillText(text, x, y); } g.letterSpacing = '0px';
+}
+/** Finds a place for every name. A region's name makes way for those of the places in it. */
+async function named(g: Pen, { C, hexes, P, lies }: Survey, breath: Breath): Promise<Name[]> {
+  const on = (h: Hex) => lies(h.q, h.r), names: Name[] = [], taken: number[][] = [], free = (b: number[]) => !taken.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+  const write = (text: string, size: number, gap: number, places: Point[], colour = PAPER, rim = '#3f4330') => { g.font = `${size}px ${HAND}`; g.letterSpacing = gap + 'px'; const half = g.measureText(text).width / 2 + 4, boxed = ([x, y]: Point) => [x - half, y - size * .6, x + half, y + size * .6], [x, y] = places.find(p => free(boxed(p))) ?? places[0]; taken.push(boxed([x, y])); names.push({ text, size, gap, x, y, half, colour, rim }); };
   const places = hexes.flatMap((h, i) => (h.town || h.danger) && on(h) ? [{ h, at: P[i] }] : []); for (const { at: [x, y] } of places) taken.push([x - 26, y - 24, x + 26, y + 20]);
   for (const kind of ['city', 'town', 'village', 'danger']) for (const { h, at: [x, y] } of places) if ((h.town?.type ?? 'danger') === kind) { const size = kind === 'city' ? 27 : kind === 'town' ? 21 : 18, down = kind === 'city' ? 40 : 34; write((h.town ?? h.danger).name, size, 0, [[x, y + down], [x, y - down - 6], [x, y + down + size]], kind === 'danger' ? '#f3dcd4' : PAPER, kind === 'danger' ? '#5c1f18' : '#3f4330'); }
   for (const [name, whole] of C.regions) { const patch = whole.filter(i => on(hexes[i])); if (patch.length < Math.min(4, whole.length)) continue; const mx = patch.reduce((s, i) => s + P[i][0], 0) / patch.length, mz = patch.reduce((s, i) => s + P[i][1], 0) / patch.length, near = patch.map(i => P[i]).sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz)); write(name, patch.length > 40 ? 34 : 27, 5, near.slice(0, 40).map(([x, z]): Point => [x, z])); await breath(); }
+  g.letterSpacing = '0px'; return names;
 }
 
 /** Lays blank paper over all that is not open. What was drawn there before, such as the rest of a river, is gone from the picture, and where it ends there is a line that is no coast. */
-async function blank(g: Pen, L: Lattice, lies: (q: number, r: number) => boolean, across: (q: number, r: number, n: number) => [number, number], breath: () => Promise<void> | undefined | void) {
+async function blank(g: Pen, L: Lattice, lies: (q: number, r: number) => boolean, near: (x: number, y: number, by: number) => boolean, breath: Breath) {
   const { x0, y0, x1, y1 } = L.frame, end = new Path2D(), shut = new Path2D(); // one shape, or the sea would show through the seams of a small picture
   for (let r = y0 * ROWS - 1; r <= (y1 + 1) * ROWS; r++) for (let q = x0 * COLS - 1; q <= (x1 + 1) * COLS; q++) { // one hex further than there are: half of some lies in the picture
-    if (lies(q, r)) continue; const s = outline(L, q, r); s.flat().forEach((p, i) => shut[i ? 'lineTo' : 'moveTo'](...p)); shut.closePath();
-    s.forEach((side, n) => { if (lies(...across(q, r, n))) side.forEach((p, i) => end[i ? 'lineTo' : 'moveTo'](...p)); }); await breath();
+    if (lies(q, r) || !near(...L.toMap(...L.hexCentre(q, r)), 70)) continue; const s = outline(L, q, r); s.flat().forEach((p, i) => shut[i ? 'lineTo' : 'moveTo'](...p)); shut.closePath();
+    s.forEach((side, n) => { if (lies(...across(L, q, r, n))) side.forEach((p, i) => end[i ? 'lineTo' : 'moveTo'](...p)); }); await breath();
   }
   g.fillStyle = g.strokeStyle = PAPER; g.lineWidth = 2; g.fill(shut); g.stroke(shut); g.lineWidth = 3; g.strokeStyle = '#b3a782'; g.stroke(end);
 }
@@ -125,9 +148,32 @@ export function stamp(g: Pen, L: Lattice, marks: ReturnType<typeof shownOn>) {
 }
 const canvasOf = (w: number, h: number) => { const c = createEl('canvas'), g = c.getContext('2d', { willReadFrequently: true }); c.width = w; c.height = h; g.fillStyle = SEA; g.fillRect(0, 0, w, h); return [c, g] as const; }; // in the page's own memory: from there it reaches the screen, or a file, without a hitch
 
+const lettered = async () => { await Promise.all([`20px ${HAND}`, `11px ${DIGITS}`].map(f => activeDocument.fonts.load(f).catch(() => {}))); };
+
 /** The whole world, as the picture of an Atlas scene. */
-export async function pictureOf(C: Chart, marks: ReturnType<typeof shownOn>, breath: () => Promise<void> | undefined | void) {
-  const F = flatOf(C), [c, g] = canvasOf(F.width, F.height), [x, y] = F.to(0, 0); await Promise.all([`20px ${HAND}`, `11px ${DIGITS}`].map(f => c.ownerDocument.fonts.load(f).catch(() => {}))); g.setTransform(SCALE, 0, 0, SCALE, x, y); await draw(g, C, true, breath); g.resetTransform(); stamp(g, latticeOf(C), marks); return c;
+export async function pictureOf(C: Chart, marks: ReturnType<typeof shownOn>, breath: Breath) {
+  const F = flatOf(C), [c, g] = canvasOf(F.width, F.height), [x, y] = F.to(0, 0); await lettered(); const V = await survey(C, breath); g.setTransform(SCALE, 0, 0, SCALE, x, y); await draw(g, V, true, breath); g.resetTransform(); stamp(g, latticeOf(C), marks); return c;
 }
 /** The same as a map of this many pixels, whose hexes may be few pixels wide. */
-export async function smallOf(C: Chart, w: number, h: number) { const F = flatOf(C), [c, g] = canvasOf(w, h), [x, y] = F.to(0, 0); g.setTransform(SCALE * w / F.width, 0, 0, SCALE * h / F.height, x * w / F.width, y * h / F.height); await draw(g, C, false, () => {}); return c; }
+export async function smallOf(C: Chart, w: number, h: number) { const F = flatOf(C), [c, g] = canvasOf(w, h), [x, y] = F.to(0, 0), still = () => {}; g.setTransform(SCALE * w / F.width, 0, 0, SCALE * h / F.height, x * w / F.width, y * h / F.height); await draw(g, await survey(C, still), false, still); return c; }
+
+/** Draws any piece of that picture, at any size. The whole of a large world is more than a phone has room for, so the map on the website is made of pieces. */
+export interface Plates {
+  /** The piece w by h pixels large, whose corner lies at x and y of the picture enlarged scale times. ruled: with the hex grid. It is drawn on the same canvas each time, so take it from there before asking for the next. */
+  piece(x: number, y: number, w: number, h: number, scale: number, ruled: boolean, breath?: Breath): Promise<HTMLCanvasElement>;
+}
+export async function platesOf(C: Chart, breath: Breath): Promise<Plates> {
+  await lettered(); const V = await survey(C, breath), [ox, oy] = flatOf(C).to(0, 0), c = createEl('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  return {
+    async piece(x, y, w, h, scale, ruled, rest = () => {}) {
+      c.width = w; c.height = h; g.fillStyle = SEA; g.fillRect(0, 0, w, h); const k = SCALE * scale, left = x - ox * scale, top = y - oy * scale, box: Box = [left / k, top / k, (left + w) / k, (top + h) / k]; g.setTransform(k, 0, 0, k, -left, -top); await draw(g, V, true, rest, box); if (ruled) rule(g, V.L, box); g.resetTransform(); return c;
+    },
+  };
+}
+/** The hex grid, as it is in an Atlas scene made here. */
+function rule(g: Pen, L: Lattice, box: Box) {
+  const lines = new Path2D(), { x0, y0, x1, y1 } = L.frame; for (let r = y0 * ROWS; r < (y1 + 1) * ROWS; r++) for (let q = x0 * COLS; q < (x1 + 1) * COLS; q++) {
+    const [x, z] = L.hexCentre(q, r), [a, b] = L.toMap(x, z); if (a < box[0] - 60 || a > box[2] + 60 || b < box[1] - 60 || b > box[3] + 60) continue; for (let n = 0; n < 6; n++) lines[n ? 'lineTo' : 'moveTo'](...L.toMap(x + 50 * Math.cos((n - .5) * Math.PI / 3), z + 50 * Math.sin((n - .5) * Math.PI / 3))); lines.closePath();
+  }
+  g.lineWidth = 1.5 / SCALE; g.strokeStyle = '#000000b3'; g.stroke(lines);
+}
