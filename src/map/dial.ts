@@ -87,7 +87,9 @@ export function skyDial(el: HTMLElement, hours: Hours) {
     last = [t, sky]; const s = spanAt(t, hours), turn = s.gone + +s.night, high = Math.max(0, Math.sin(turn * Math.PI)), [day, dark] = LOOKS[kind], fair = day === FAIR[0]; night = sky.night;
     sun.setAttribute('transform', `translate(${at(turn)})`); moon.setAttribute('transform', `translate(${at(turn + 1)})`);
     top.style.stopColor = fair ? sky.back.getStyle() : between(day[0], dark[0], night); low.style.stopColor = fair ? c.copy(sky.back).lerp(sky.sun, .7 - .52 * night).getStyle() : between(day[1], dark[1], night);
-    far.style.fill = between(day[2], dark[2], night); near.style.fill = between(day[3], dark[3], night); number.style.color = (night > .5 ? dark : day)[4];
+    far.style.fill = between(day[2], dark[2], night); near.style.fill = between(day[3], dark[3], night);
+    const dimSky = fair && sky.back.r * .3 + sky.back.g * .59 + sky.back.b * .11 < .22;
+    number.style.color = dimSky ? PALE : (night > .5 ? dark : day)[4];
     sun.style.fill = between(SUN[0], SUN[1], (1 - high) ** 3); orbs.style.opacity = String(day[5] + (dark[5] - day[5]) * night); stars.style.opacity = String(fair ? night : 0); dim();
     const n = String(clock(t).day); if (number.textContent !== n) number.textContent = n;
   };

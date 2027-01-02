@@ -21,6 +21,7 @@ import { perch, type Rect, type Side } from './perch';
 import { dot } from './dots';
 import { banner } from './ribbon';
 import { BARE, BARK, DRESS, DRESS_AT, DRESS_V, GRASS, LEAF, NEEDLE, ROCK, STONE, TILE, occlusion, surfaces } from './detail';
+import { ART_STYLES, artInfo, artOf, type ArtStyle } from './art';
 import { esc, fill } from './markup';
 import { WEATHERED, downpour, inkOf, skyOver, veilUniforms, type Daylight } from './sky';
 import { smoke, type Plume } from './smoke';
@@ -56,12 +57,12 @@ import type { MeetDesk } from '../party/encounters-panel';
 import { recorder } from '../party/log';
 import { tally } from '../party/sheets';
 
-/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
-export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
+/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. art: how the map is drawn; onArt: hears when it changes here. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
+export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; art?: ArtStyle; onArt?(style: ArtStyle): void; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
-  view: HTMLCanvasElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement;
+  view: HTMLCanvasElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement; art: HTMLSelectElement;
   mode: HTMLButtonElement; rest: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
   tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
@@ -180,7 +181,8 @@ const figures = () => { const g = digits.getContext('2d'); g.clearRect(0, 0, 396
 const digTex = new THREE.CanvasTexture(digits); digTex.flipY = false; digTex.anisotropy = 8;
 digits.ownerDocument.fonts?.load('40px "Share Tech Mono"').then(() => { figures(); digTex.needsUpdate = true; }).catch(() => {}); // the map does not wait for its typeface
 const iceData = new Uint8Array(SPAN * SPAN), iceTex = new THREE.DataTexture(iceData, SPAN, SPAN, THREE.RedFormat); iceTex.unpackAlignment = 1; iceTex.needsUpdate = true;
-const U = { uIce: { value: iceTex }, uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(.045, .045, .025) }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: 0 }, uTable: { value: new THREE.Color(0x7f95a9) }, ...veilUniforms() };
+let art: ArtStyle = artOf(land.art); root.dataset.style = art; const look0 = artInfo(art);
+const U = { uIce: { value: iceTex }, uFog: { value: fogTex }, uTint: { value: tintTex }, uDig: { value: digTex }, uHover: { value: new THREE.Vector2(-999, -999) }, uSel: { value: new THREE.Vector2(-999, -999) }, uGrid: { value: 1 }, uInk: { value: new THREE.Color(...look0.gridInk) }, uNumInk: { value: new THREE.Color(...look0.gridInk) }, uPaper: { value: new THREE.Color(...look0.fogPaper) }, uStyle: { value: look0.index }, uPen: { value: new THREE.Vector3(.45, 0, -1) }, uNums: { value: 1 }, uTime: { value: 0 }, uEye: { value: new THREE.Vector3() }, uReach: { value: 1e6 }, uSkin: { value: surfaces() }, uFine: { value: 0 }, uTable: { value: new THREE.Color(0x7f95a9) }, ...veilUniforms() };
 
 const DEEP = 60; // new land comes up from as far down as the table lies
 const GL = `
@@ -201,19 +203,21 @@ vec2 landAt(vec2 p){ vec2 h=hexOf(p), l=p-hexC(h), c=cell(h), k=cell(hexOf(hexC(
   return vec2(f,n); }
 float fogAt(vec2 p){ return landAt(p).x; }`;
 const GLF = GL + `
-uniform sampler2D uDig; uniform vec2 uHover,uSel; uniform float uGrid,uNums,uTime; uniform vec3 uInk,uPen; // uPen: half the line's width, its kind, and its opacity, or less than 0 for each surface's own
+uniform sampler2D uDig; uniform vec2 uHover,uSel; uniform float uGrid,uNums,uTime,uStyle; uniform vec3 uInk,uNumInk,uPaper,uPen; // uPen: half the line's width, its kind, and its opacity, or less than 0 for each surface's own
 float hash2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 vec2 toMap(vec2 v){ return ${L.flat ? 'vec2(-v.y,v.x)' : 'v'}; } // as in hex.ts, and so are the numbers
 vec2 printed(vec2 h){ return ${L.flat ? `vec2(${((L.first[1] + 1) * ROWS - 1).toFixed(1)}-h.y,h.x)` : 'h'}; }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
+vec3 grade(vec3 c){ if(uStyle<.5) return c; float l=dot(c,vec3(.299,.587,.114));
+  if(uStyle<1.5){ float red=clamp((c.r-max(c.g,c.b))*3.4,0.,1.); vec3 vellum=mix(vec3(.20,.14,.08),vec3(.92,.86,.69),pow(clamp(l*1.08,0.,1.),.85)); vec3 o=mix(vellum,c*vec3(1.06,.96,.78),.24); return mix(o,vec3(.42,.045,.028),red*.78); }
+  float warm=clamp((c.r-c.b)*2.6,0.,1.)*smoothstep(.08,.35,c.r); vec3 mono=vec3(pow(clamp(l,0.,1.),1.22))*vec3(.68,.78,.94); vec3 o=mix(mono,c*vec3(.62,.70,.84),.34); o=mix(o,vec3(.72,.80,.92),smoothstep(.58,.92,l)*.48); return mix(o,c*vec3(1.25,.88,.55),warm*.58); }
 vec3 hexInk(vec3 c, vec2 p, float strong){ vec2 h=hexOf(p), l=p-hexC(h); float e=hexEdge(l), w=max(fwidth(p.x),fwidth(p.y));
-  vec3 ink=vec3(.045,.045,.025);
   vec2 al=abs(l); float d=e, along=al.x>dot(al,vec2(.5,.8660254))?al.y:abs(dot(al,vec2(-.8660254,.5))); // from the middle of the nearest side
   if(uPen.y>1.5) d=length(vec2(max(${(25 - ARM).toFixed(3)}-along,0.),e)); else if(uPen.y>.5) d=length(vec2(max(abs(along-${DASH.middle.toFixed(3)})-${DASH.half.toFixed(3)},0.),e));
   c=mix(c,uInk,uGrid*(uPen.z<0.?strong:uPen.z)*(1.-smoothstep(uPen.x,uPen.x+w*1.1,d)));
   vec2 o=printed(h); float mq=o.x<-.5?1.:0., mr=o.y<-.5?1.:0., n=4.+mq+mr; vec2 t=(toMap(l)-vec2(0.,-32.5))/vec2(5.6,11.)+vec2(n*.5,.5); vec2 gx=toMap(dFdx(p))/vec2(61.6,11.), gy=toMap(dFdy(p))/vec2(61.6,11.);
   if(uNums>.5&&abs(o.y)<99.5&&t.x>0.&&t.x<n&&t.y>0.&&t.y<1.){ float i=floor(t.x)-mq, v; vec2 a=abs(o)+.5; if(i<-.5) v=10.; else if(i<.5) v=floor(a.x/10.); else if(i<1.5) v=mod(floor(a.x),10.); else { i-=2.+mr; v=i<-.5?10.:i<.5?floor(a.y/10.):mod(floor(a.y),10.); }
-    c=mix(c,ink,.8*textureGrad(uDig,vec2((v+fract(t.x))/11.,t.y),gx,gy).a); }
+    c=mix(c,uNumInk,.8*textureGrad(uDig,vec2((v+fract(t.x))/11.,t.y),gx,gy).a); }
   if(distance(h,uHover)<.1) c=mix(c,vec3(1.,.97,.85),.2);
   if(distance(h,uSel)<.1){ c=mix(c,vec3(1.,.97,.85),.12); c=mix(c,vec3(.25,.024,.015),1.-smoothstep(2.6,2.6+w,e)); c=mix(c,vec3(.93,.9,.8),(1.-smoothstep(4.2,4.2+w,e))*smoothstep(2.6,2.6+w,e)); }
   return c; }`;
@@ -254,7 +258,6 @@ const material = (opts: THREE.MeshStandardMaterialParameters, low: number, frag?
   m.customProgramCacheKey = () => (frag?.id || 'o') + low + only;
   return m;
 };
-const PAPER = 'vec3(.70,.62,.44)';
 
 /* ---------- land, sea and the cut edge ---------- */
 const tex = (data: Uint8Array | Uint16Array, fmt: THREE.PixelFormat, type: THREE.TextureDataType, srgb?: boolean) => { const n = Math.sqrt(data.length / (fmt === THREE.RedFormat ? 1 : 4)), t = new THREE.DataTexture(data, n, n, fmt, type); t.repeat.setScalar((n - 1) / n); t.offset.setScalar(.5 / n); t.magFilter = THREE.LinearFilter; t.minFilter = srgb ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.generateMipmaps = !!srgb; if (srgb) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; } t.needsUpdate = true; return t; };
@@ -281,17 +284,23 @@ const landMat = (s: Sheet) => material({ map: s.page.col }, 2, { id: 'land', uni
   ['map_fragment', `vec2 mh=hexOf(vW.xz); float lap=max(.9,1.5*max(fwidth(vW.x),fwidth(vW.z))); if(!inMap(mh)) discard; if(!own(mh)){ vec2 ml=vW.xz-hexC(mh); if(hexEdge(ml)>lap||!own(hexOf(hexC(mh)+across(ml)*86.6))) discard; }
    float near=1.-smoothstep(300.,1500.,distance(cameraPosition,vW)); diffuseColor.rgb*=1.+near*((vn(vW.xz*.9)+vn(vW.xz*2.3)*.6)-.8)*.2;
    float trees=(1.-texture2D(uNrm,vMapUv).a)*smoothstep(.76,.98,distance(uEye,vW)/uReach); diffuseColor.rgb*=1.-trees*(.5+.22*(vn(vW.xz*.11)-.5)); // woods too far off for trees keep their dark
-   diffuseColor.rgb=mix(diffuseColor.rgb,${PAPER}*(.93+.1*vn(vW.xz*.05)+.05*vn(vW.xz*.6)),smoothstep(.004,.08,vF)); float cut=smoothstep(.01,.1,vF)*(1.-smoothstep(.85,.97,vF)); diffuseColor.rgb*=1.-.22*cut;
+   diffuseColor.rgb=grade(diffuseColor.rgb);
+   diffuseColor.rgb=mix(diffuseColor.rgb,uPaper*(.93+.1*vn(vW.xz*.05)+.05*vn(vW.xz*.6)),smoothstep(.004,.08,vF)); float cut=smoothstep(.01,.1,vF)*(1.-smoothstep(.85,.97,vF)); diffuseColor.rgb*=1.-.22*cut;
    if(vW.y+below(cell(mh).g)>-.4&&cut<.5) diffuseColor.rgb=hexInk(diffuseColor.rgb,vW.xz,.55);`],
   ['normal_fragment_maps', `vec3 tn=texture2D(uNrm,vMapUv).xyz*2.-1.; normal=normalize((viewMatrix*vec4(mix(normalize(tn),vec3(0.,1.,0.),vF),0.)).xyz);
    if(uFine>.5&&vF<.99){ vec3 up=vec3(0.,1.,0.), g=vec3(1.), h=g, k=g; float rock=smoothstep(.93,.74,normalize(tn).y); // grass on the level, rock on the slopes
      vec3 a=mix((dress(up,vW,vec2(0.),${GRASS}.,1.,.55,g)+dress(up,vW.zyx,vec2(.4),${GRASS}.,2.7,.55,h))*.5,dress(up,vW,vec2(0.),${ROCK}.,1.,1.,k),rock);
      diffuseColor.rgb*=mix(vec3(1.),mix(g*.5+h*.5,k,rock),.55*(1.-vF)); normal=normalize(normal+(viewMatrix*vec4((a-up)*(1.-vF),0.)).xyz); }`],
-  ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.05,.8,1.-sampledDiffuseColor.a)*1.5*(1.-vF);']] }, '*1.');
+  ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*smoothstep(.05,.8,1.-sampledDiffuseColor.a)*mix(1.5,2.3,step(1.5,uStyle))*(1.-vF);']] }, '*1.');
 const BASE = -62;
-const earth = new THREE.Mesh(new THREE.BufferGeometry(), material({ side: THREE.DoubleSide }, 2, { id: 'wall', put: [['map_fragment', `float s=vW.y+vn(vW.xz*.03)*14.+vn(vW.xz*.2)*2.; vec3 k=vec3(.34,.24,.13); k=mix(k,vec3(.52,.39,.22),step(.5,fract(s/19.))); k=mix(k,vec3(.22,.17,.11),step(.82,fract(s/31.))); k*=.86+.25*vn(vec2(vW.x+vW.z,vW.y*3.)*.25); diffuseColor.rgb=k;`]] }, '*top'));
+const earth = new THREE.Mesh(new THREE.BufferGeometry(), material({ side: THREE.DoubleSide }, 2, { id: 'wall', put: [['map_fragment', `float s=vW.y+vn(vW.xz*.03)*14.+vn(vW.xz*.2)*2.; vec3 k=vec3(.34,.24,.13); k=mix(k,vec3(.52,.39,.22),step(.5,fract(s/19.))); k=mix(k,vec3(.22,.17,.11),step(.82,fract(s/31.)));
+  if(uStyle>.5&&uStyle<1.5){ k=vec3(.66,.57,.40); k=mix(k,vec3(.78,.70,.53),step(.5,fract(s/12.))); k=mix(k,vec3(.44,.34,.22),step(.84,fract(s/23.))); }
+  else if(uStyle>1.5){ k=vec3(.13,.15,.20); k=mix(k,vec3(.20,.23,.30),step(.5,fract(s/19.))); k=mix(k,vec3(.07,.08,.11),step(.82,fract(s/31.))); }
+  k*=.86+.25*vn(vec2(vW.x+vW.z,vW.y*3.)*.25); diffuseColor.rgb=k;`]] }, '*top'));
 earth.castShadow = true; earth.customDepthMaterial = depthMat(2, '*top');
-const brim = new THREE.Mesh(new THREE.BufferGeometry(), material({ color: 0x6f8fae, transparent: true, opacity: .82, side: THREE.DoubleSide, roughness: .3 }, 0)); earth.frustumCulled = brim.frustumCulled = false; scene.add(earth, brim);
+const BRIM_COLORS: Record<ArtStyle, number> = { classic: 0x6f8fae, parchment: 0xcbb892, shadow: 0x1c2838 };
+const brimMat = material({ color: BRIM_COLORS[art], transparent: true, opacity: .82, side: THREE.DoubleSide, roughness: .3 }, 0);
+const brim = new THREE.Mesh(new THREE.BufferGeometry(), brimMat); earth.frustumCulled = brim.frustumCulled = false; scene.add(earth, brim);
 /** Upright strips: their corners, which way they face, which corners are the upper ones, and their triangles. */
 type Strip = Record<'p' | 'n' | 't' | 'i', number[]>;
 const rim = new Set<string>(); // the hexes that may have nothing beside them
@@ -313,21 +322,34 @@ const waterFrag = (s: Sheet): Paint => ({ id: 'sea', uniforms: { uSdf: s.uSdf, u
   ['map_fragment', `vec2 sh=hexOf(vW.xz); vec2 sc=cell(sh); if(!own(sh)||sc.g<.002||sc.g<1.&&sc.r>.5) discard; vec2 sz=vec2(textureSize(uSdf,0)); float dd=-texture2D(uSdf,((vW.xz-uAt+1000.)/2000.*(sz-1.)+.5)/sz).r; if(dd<-14.) discard;
    vec3 wc=mix(vec3(.42,.55,.62),vec3(.105,.185,.32),smoothstep(0.,120.,dd)); wc*=.93+.14*vn(vW.xz*.012+uTime*.01);
    vec2 tr=vec2(0.,(vW.z+937.5)/75.); tr.x=(vW.x+930.977)/86.60254-.25; vec4 tint=texture2D(uTint,(tr+${CORNER})/${SPAN}.); float melt=smoothstep(.62,.86,texelFetch(uTint,ivec2(floor(sh+${CORNER})),0).a);
-   wc=mix(wc,pow(tint.rgb,vec3(2.2))*mix(1.25,.62,smoothstep(0.,120.,dd)),min(tint.a,.45)*(1.-melt)*(1.-smoothstep(25.,150.,dd)));
    float wob=vn(vW.xz*.05)*9.+vn(vW.xz*.16+uTime*.12)*3.; float ph=(dd+wob)/13.-uTime*.09, ln=abs(fract(ph)-.5)*13., fw=max(fwidth(dd)*1.1,.35);
-   wc=mix(wc,vec3(.86,.91,.93),(1.-smoothstep(.45,.45+fw,ln))*smoothstep(58.,4.,dd)*.6); wc=mix(wc,vec3(.9,.94,.95),smoothstep(3.2,.6,dd+vn(vW.xz*.4+uTime*.3)*2.4)*.75);
+   if(uStyle>.5&&uStyle<1.5){ // Parchment & Ink: warm vellum sea with engraved concentric coastal ink lines
+     wc=mix(vec3(.74,.65,.47),vec3(.63,.54,.37),smoothstep(0.,140.,dd))*(.95+.1*vn(vW.xz*.04));
+     float ring=abs(fract((dd+vn(vW.xz*.05)*4.)/14.)-.5)*14.;
+     wc=mix(wc,vec3(.23,.15,.08),(1.-smoothstep(.55,.55+fw,ring))*smoothstep(74.,3.,dd)*.68);
+     wc=mix(wc,vec3(.14,.09,.05),smoothstep(2.6,.4,dd)*.82);
+   } else if(uStyle>1.5){ // Shadow & Slate: abyssal indigo sea with silver-mist foam
+     wc=mix(vec3(.058,.095,.148),vec3(.018,.032,.058),smoothstep(0.,120.,dd))*(.92+.16*vn(vW.xz*.014+uTime*.01));
+     wc=mix(wc,vec3(.44,.58,.72),(1.-smoothstep(.45,.45+fw,ln))*smoothstep(56.,4.,dd)*.48);
+     wc=mix(wc,vec3(.62,.74,.84),smoothstep(3.2,.6,dd+vn(vW.xz*.4+uTime*.3)*2.4)*.62);
+   } else {
+     wc=mix(wc,pow(tint.rgb,vec3(2.2))*mix(1.25,.62,smoothstep(0.,120.,dd)),min(tint.a,.45)*(1.-melt)*(1.-smoothstep(25.,150.,dd)));
+     wc=mix(wc,vec3(.86,.91,.93),(1.-smoothstep(.45,.45+fw,ln))*smoothstep(58.,4.,dd)*.6); wc=mix(wc,vec3(.9,.94,.95),smoothstep(3.2,.6,dd+vn(vW.xz*.4+uTime*.3)*2.4)*.75);
+   }
    float heat=0.; if(melt>.01){ float m=vn(vW.xz*.045+uTime*.03)+.6*vn(vW.xz*.12-uTime*.05)+.25*vn(vW.xz*.4), crust=smoothstep(.95,1.2,m); vec3 lava=mix(vec3(1.,.42,.05),vec3(.75,.09,.01),smoothstep(.55,.95,m)); lava=mix(lava,vec3(.07,.035,.03),crust*.9); wc=mix(wc,lava,melt); heat=melt*(1.-crust*.92); }
    float ice=iceAt(sh)*(1.-melt)*(1.-vF); if(ice>0.){ float n1=vn(vW.xz*.035+7.), n2=vn(vW.xz*.11), far=1.-smoothstep(500.,2200.,distance(cameraPosition,vW)), cr=min(abs(vn(vW.xz*.045+3.)-.5),abs(vn(vW.xz*.03+vec2(40.,9.))-.5)); // drifts of snow on it, and cracks
-     vec3 floe=mix(vec3(.19,.47,.72),vec3(.52,.75,.93),smoothstep(.3,.7,n1*.65+n2*.35)); floe=mix(floe,vec3(.07,.22,.34),(1.-smoothstep(.006,.022,cr))*far*.75); wc=mix(wc,floe,smoothstep(.1,.5,ice)); }
-   diffuseColor.rgb=hexInk(wc,vW.xz,.42); diffuseColor.a=mix(mix(.62,.96,smoothstep(0.,55.,dd)),1.,max(melt,smoothstep(.1,.5,ice)));`],
-  ['roughnessmap_fragment', 'roughnessFactor=mix(roughnessFactor,.5,ice);'],
-  ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*heat*.9*(1.-vF);'],
-  ['normal_fragment_maps', `float zz=(1.-smoothstep(500.,2600.,distance(cameraPosition,vW)))*(1.-.92*smoothstep(.1,.5,ice)); vec2 q=vW.xz*.11; float e=.35, o=uTime*.35;
+     vec3 floe=uStyle>.5&&uStyle<1.5?mix(vec3(.78,.75,.64),vec3(.94,.92,.85),smoothstep(.3,.7,n1*.65+n2*.35)):mix(vec3(.19,.47,.72),vec3(.52,.75,.93),smoothstep(.3,.7,n1*.65+n2*.35)); floe=mix(floe,uStyle>.5&&uStyle<1.5?vec3(.32,.26,.18):vec3(.07,.22,.34),(1.-smoothstep(.006,.022,cr))*far*.75); wc=mix(wc,floe,smoothstep(.1,.5,ice)); }
+   diffuseColor.rgb=hexInk(wc,vW.xz,.42); diffuseColor.a=mix(mix(.62,.96,smoothstep(0.,55.,dd)),1.,max(melt,max(smoothstep(.1,.5,ice),step(.5,uStyle)*step(uStyle,1.5)*.92)));`],
+  ['roughnessmap_fragment', 'roughnessFactor=mix(roughnessFactor,.88,step(.5,uStyle)*step(uStyle,1.5)); roughnessFactor=mix(roughnessFactor,.5,ice);'],
+  ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*heat*mix(.9,1.45,step(1.5,uStyle))*(1.-vF);'],
+  ['normal_fragment_maps', `float zz=(1.-smoothstep(500.,2600.,distance(cameraPosition,vW)))*(1.-.92*smoothstep(.1,.5,ice))*(1.-.85*step(.5,uStyle)*step(uStyle,1.5)); vec2 q=vW.xz*.11; float e=.35, o=uTime*.35;
    float a0=vn(q+o)+vn(q*1.9-o*.8)*.5, a1=vn(q+vec2(e,0.)+o)+vn((q+vec2(e,0.))*1.9-o*.8)*.5, a2=vn(q+vec2(0.,e)+o)+vn((q+vec2(0.,e))*1.9-o*.8)*.5;
    normal=normalize((viewMatrix*vec4(normalize(vec3((a0-a1)*.5*zz,1.,(a0-a2)*.5*zz)),0.)).xyz);`]] });
 const seaGeo = new THREE.PlaneGeometry(1990, 1990, 1, 1).rotateX(-Math.PI / 2);
-const riverMat = material({ color: 0x86a9c0, vertexColors: true, roughness: .3, side: THREE.DoubleSide }, -4, { id: 'river', head: '', put: [['map_fragment', `if(!inMap(hexOf(vW.xz))) discard; diffuseColor.rgb*=.86+.4*vn(vW.xz*.35+uTime*.5); vec3 cool=diffuseColor.rgb;`],
-  ['color_fragment', `float melt=(1.-vColor.g)*(1.-vF); diffuseColor.rgb=mix(cool,mix(vec3(1.,.4,.05),vec3(.6,.07,.01),smoothstep(.4,.9,vn(vW.xz*.2+uTime*.06))),melt);`], ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*melt*.9;']] });
+const riverMat = material({ color: 0x86a9c0, vertexColors: true, roughness: .3, side: THREE.DoubleSide }, -4, { id: 'river', head: '', put: [['map_fragment', `if(!inMap(hexOf(vW.xz))) discard; vec3 cool=diffuseColor.rgb*(.86+.4*vn(vW.xz*.35+uTime*.5));
+  if(uStyle>.5&&uStyle<1.5) cool=vec3(.58,.50,.36)*(.9+.2*vn(vW.xz*.25));
+  else if(uStyle>1.5) cool=vec3(.16,.27,.40)*(.85+.35*vn(vW.xz*.35+uTime*.5));`],
+  ['color_fragment', `float melt=(1.-vColor.g)*(1.-vF); diffuseColor.rgb=mix(cool,mix(vec3(1.,.4,.05),vec3(.6,.07,.01),smoothstep(.4,.9,vn(vW.xz*.2+uTime*.06))),melt);`], ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*melt*mix(.9,1.4,step(1.5,uStyle));']] });
 // Rivers: a ribbon laid in each valley, narrowing toward its spring.
 function ribbon(rivers: number[][][]) {
   const p: number[] = [], ix: number[] = [], heat: number[] = [], lot = (c: number[]) => LAND.get(key(...hexAt(c[0], c[1]))), hot = new Set<number[][]>(rivers.filter(r => lot(r[r.length - 1])?.molten)); // what runs into a molten lake is molten as far up as the burning lands go
@@ -359,7 +381,7 @@ const GEO: Record<string, THREE.BufferGeometry> = {
 // Stand-ins for the commonest trees, for when they are only a few pixels tall.
 const AFAR: Record<string, THREE.BufferGeometry> = { fir: merge(NEEDLE, [[new THREE.ConeGeometry(.5, 1, 4, 1, true), at(0, .54, 0, .92, .98, .92), .95]]), oak: merge(LEAF, [[new THREE.OctahedronGeometry(.5), at(.02, .54, 0, 1.06, .98, 1.06), .96]]), bush: merge(LEAF, [[new THREE.OctahedronGeometry(.5), at(0, .36, 0, 1.08, .9, 1.08)]]) };
 // Timber is told from stone by its colour. Crowns are darker below, where little of the sky gets in.
-const SURFACE = { id: 'thing', head: 'varying float vSkin,vRise;' + DRESS_V + DRESS, put: [['normal_fragment_maps', `if(uFine>.5&&vSkin>-.5){ float kind=floor(vSkin+.5); if(kind==${STONE}.&&vColor.r>vColor.b*4.) kind=${BARK}.;
+const SURFACE = { id: 'thing', head: 'varying float vSkin,vRise;' + DRESS_V + DRESS, put: [['color_fragment', 'diffuseColor.rgb=grade(diffuseColor.rgb);'], ['normal_fragment_maps', `if(uFine>.5&&vSkin>-.5){ float kind=floor(vSkin+.5); if(kind==${STONE}.&&vColor.r>vColor.b*4.) kind=${BARK}.;
   normal=normalize((viewMatrix*vec4(dress(normalize(cross(dFdx(vP),dFdy(vP))),vP,vSeed,kind,1.,1.1,diffuseColor.rgb),0.)).xyz); if(kind<${BARK}.) diffuseColor.rgb*=mix(.6,1.12,smoothstep(.1,.85,vRise)); }`]] };
 const built = (k: string) => /^(box|roof|cyl|tip|pyr)$/.test(k), objMat = ['', BUILT].map(o => material({ vertexColors: true, flatShading: true }, THINGS, SURFACE, o)), objDepth = ['', BUILT].map(o => depthMat(THINGS, o)), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), CO = new THREE.Color();
 /* ---------- adding a sheet to the world ---------- */
@@ -549,14 +571,15 @@ function kindle() {
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = lightOf(hours);
+const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours); let skyAt = lightOf(hours, art);
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
   const s = overLand(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
 }
+const TABLE_TINT: Record<ArtStyle, [number, number, number]> = { classic: [.62, .74, .95], parchment: [.92, .88, .80], shadow: [.72, .78, .90] };
 function shine(s: ReturnType<typeof skyAt>) {
-  sun.color = s.sun; sun.intensity = s.power; sky.color = s.sky; sky.groundColor = s.ground; sky.intensity = s.fill; scene.background = s.back; scene.fog.color = s.back; table.material.color = U.uTable.value = s.back.clone().multiply(new THREE.Color(.62, .74, .95));
+  sun.color = s.sun; sun.intensity = s.power; sky.color = s.sky; sky.groundColor = s.ground; sky.intensity = s.fill; scene.background = s.back; scene.fog.color = s.back; table.material.color = U.uTable.value = s.back.clone().multiply(new THREE.Color(...TABLE_TINT[art]));
   sunDir.copy(s.dir);
 }
 // The shadow map covers what is in view, and is redrawn only when the view has moved on enough.
@@ -827,10 +850,17 @@ $('waiting').onsubmit = e => { e.preventDefault(); const h = +$('hours').value; 
 const otherwise = () => { if (!moving) place(...spot(S.q, S.r)); save(); drawBar(); drawInfo(); };
 $('ways').onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const m = choiceOf(BOOK, b.dataset.way); if (!m) return; S.mode = m.id; if (m.paces) S.pace = Number(b.dataset.at); fold(true); otherwise(); }; // what has one speed leaves the pace as it was, for when the party steps ashore
 // In an Atlas scene the grid is Atlas's: it is drawn as set there, and what is changed here is changed there.
-let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(.045, .045, .025); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } };
+let pen: Pen | null = null; const rule = () => { U.uGrid.value = +(pen ? pen.on : S.grid); if (pen) { U.uInk.value.setRGB(...artInfo(art).gridInk); if (pen.color) U.uInk.value.set(pen.color); U.uPen.value.set(pen.width / 2 / SCALE, LINES.indexOf(pen.line), pen.opacity); } else U.uInk.value.setRGB(...artInfo(art).gridInk); };
 const draw = (p: Pen) => { pen = p; $('grid').checked = p.on; $('pen').hidden = !p.on; $('pen-color').value = p.color ?? '#3b3b2c'; $('pen-line').value = p.line; $('pen-opacity').value = String(p.opacity); $('pen-width').value = String(p.width); rule(); };
 for (const [n, f] of [['color', v => ({ color: v })], ['line', v => ({ line: v })], ['opacity', v => ({ opacity: +v })], ['width', v => ({ width: +v })]] as [string, (v: string) => Partial<Pen>][]) $('pen-' + n).oninput = () => bridge?.pen?.(f(($('pen-' + n) as HTMLInputElement).value));
-const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { idle.wake(); rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather')) shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
+const shadows = occlusion(renderer, MARKS, meter.part), layer = () => { idle.wake(); rule(); U.uNums.value = +S.nums; U.uFine.value = +extra('fine'); if (!extra('soft') && !extra('weather') && art === 'classic') shadows.free(); raiseSky(); if (!extra('auto') && quality.step) { quality.reset(); sharpness(); behind = true; } };
+const applyArt = (next: ArtStyle, notify = true) => {
+  const chosen = artOf(next); if (chosen === art) return;
+  art = chosen; const info = artInfo(art); root.dataset.style = art; $('art').value = art;
+  U.uStyle.value = info.index; U.uPaper.value.setRGB(...info.fogPaper); U.uNumInk.value.setRGB(...info.gridInk); brimMat.color.setHex(BRIM_COLORS[art]);
+  skyAt = lightOf(hours, art); litAt = -9; townLit = -9; layer(); light(S.t); if (notify) { land.onArt?.(art); bridge?.wrote?.(); }
+};
+fill($('art'), ART_STYLES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')); $('art').value = art; $('art').onchange = () => applyArt(artOf($('art').value));
 $('markers').parentElement.hidden = !pins; for (const n of ['grid', 'nums', 'markers', 'fine', 'soft', 'weather', 'auto', 'fog'] as const) { $(n).checked = S[n]; $(n).onchange = () => { if (n === 'grid' && pen) { bridge?.pen?.({ on: $(n).checked }); return; } S[n] = $(n).checked; layer(); if (town) shelter(town); save(); drawInfo(); }; }
 const boxes = () => { for (const k of EXTRAS) { const b = $(k), l = b.parentElement; b.checked = extra(k); b.disabled = !complete; l.classList.toggle('off', !complete); l.dataset.title ??= l.title; l.title = complete ? l.dataset.title : 'Comes on by itself once all of the map is there'; } }; boxes();
 
@@ -959,7 +989,7 @@ function townFrame(now: number, dt: number) {
   townHour = calm || Math.abs(townGoal - townHour) < .05 ? townGoal : townHour + (townGoal - townHour) * (1 - Math.exp(-dt * 3)); if (Math.abs(townHour - townLit) > .04 || (townHour === townGoal && townLit !== townGoal)) { townLit = townHour; const s = greyed(skyAt(today(townHour))); town.light(s, cam); if (town.rain) inkOf(s, town.rain.uniforms.uInk.value); }
   if (town.rain?.mesh.visible) { const r = town.rain.uniforms; r.uMid.value.set(cam.x, y - 2, cam.z); r.uBox.value = clamp(cam.d * 1.15, 40, 700); r.uTime.value = calm ? 40 : now / 1000 % 3600; }
   if (indoors.storm && !calm) { const t = now / 1000; if (t > indoors.next) { indoors.last = t; indoors.next = t + 2.5 + Math.random() * 9; } town.glow(t - indoors.last < 1 ? Math.exp((indoors.last - t) * 5.5) : 0); }
-  town.shade(cam); if (!calm) town.tick(now / 1000); $('needle').style.transform = `rotate(${cam.yaw}rad)`; S.soft ? shadows.render(town.scene, camera, 2.4) : bare(town.scene);
+  town.shade(cam); if (!calm) town.tick(now / 1000); $('needle').style.transform = `rotate(${cam.yaw}rad)`; S.soft || art !== 'classic' ? shadows.render(town.scene, camera, S.soft ? 2.4 : 0, undefined, U.uStyle.value) : bare(town.scene);
 }
 
 /* ---------- the flat map, for whoever put this one on the page ---------- */
@@ -968,7 +998,7 @@ function townFrame(now: number, dt: number) {
 const F = flatOf(L), rimOf = (keys: string[]) => { const all = new Set(keys); return keys.flatMap(k => { const [x, y] = F.to(...hexCentre(...unkey(k))), R = 50 * SCALE; return neighbours(...unkey(k)).filter(n => !all.has(key(...n))).map(n => { const [u, v] = F.to(...hexCentre(...n)), a = Math.atan2(v - y, u - x); return [-1, 1].map(d => [x + Math.cos(a + d * Math.PI / 6) * R, y + Math.sin(a + d * Math.PI / 6) * R] as Point); }); }); };
 async function picture() {
   while (!gone() && (moving || busy || posing || [...seen].some(k => !HEXES.has(k) && (LAND.has(k) || jobs.includes(sheetOf(...unkey(k)).join()))))) await wait(200); if (gone()) return null;
-  const out = createEl('canvas'), g = out.getContext('2d'), side = 1024, w = side / SCALE, high = 20000; out.width = F.width; out.height = F.height; g.fillStyle = '#efdfb8'; g.fillRect(0, 0, out.width, out.height);
+  const info = artInfo(art), out = createEl('canvas'), g = out.getContext('2d'), side = 1024, w = side / SCALE, high = 20000; out.width = F.width; out.height = F.height; g.fillStyle = info.blank; g.fillRect(0, 0, out.width, out.height);
   const known = [...seen].filter(k => HEXES.has(k)), squares = new Set<string>(); for (const k of known) { const [x, y] = F.to(...hexCentre(...unkey(k))); for (const a of [-66, 66]) for (const b of [-66, 66]) if (x + a >= 0 && y + b >= 0 && x + a < out.width && y + b < out.height) squares.add([(x + a) / side | 0, (y + b) / side | 0].join()); }
   // Cut along the hexes' own outlines: the ground's grid is too coarse for that, so the land is drawn one hex further than it shows.
   const wider = new Set(known.flatMap(k => [k, ...neighbours(...unkey(k)).map(n => key(...n))])), cut = new Path2D(); for (const k of known) { const [x, y] = F.to(...hexCentre(...unkey(k))); for (let i = 0; i < 6; i++) { const a = (i + (L.flat ? 0 : .5)) * Math.PI / 3; cut[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * 50.4 * SCALE, y + Math.sin(a) * 50.4 * SCALE); } cut.closePath(); }
@@ -980,7 +1010,7 @@ async function picture() {
     for (const k of squares) {
       const [i, j] = unkey(k), [x, z] = F.from((i + .5) * side, (j + .5) * side); lens.position.set(x, high, z); lens.lookAt(x, 0, z); lens.updateMatrixWorld(); top.position.set(x, 1500, z); top.lookAt(x, 0, z); top.updateMatrixWorld();
       for (let n = 0, calmly = 0; calmly < 2 && n < 400; n++) { tend(performance.now(), lens, side); calmly = behind || loading ? 0 : calmly + 1; await wait(8); if (gone()) return null; }
-      hide(); away.forEach(o => o.visible = false); above?.off(); haze.near = 1e8; haze.far = 2e8; U.uGrid.value = 0; U.uNums.value = 1; U.uHover.value.set(-999, -999); U.uSel.value.set(-999, -999); shine(overLand(12)); scene.background = new THREE.Color('#efdfb8');
+      hide(); away.forEach(o => o.visible = false); above?.off(); haze.near = 1e8; haze.far = 2e8; U.uGrid.value = 0; U.uNums.value = 1; U.uHover.value.set(-999, -999); U.uSel.value.set(-999, -999); shine(overLand(12)); scene.background = new THREE.Color(info.blank);
       Object.assign(sun.shadow.camera, { left: -w, right: w, top: w, bottom: -w }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.normalBias = w / 950; sun.target.position.set(x, 0, z); sun.position.copy(sunDir).multiplyScalar(5500).add(sun.target.position); sun.target.updateMatrixWorld(); renderer.shadowMap.needsUpdate = true;
       const sharp = renderer.getPixelRatio(); renderer.setDrawingBufferSize(side, side, 1); renderer.render(scene, top); g.save(); g.clip(cut); g.drawImage(view, i * side, j * side); g.restore();
       renderer.setPixelRatio(sharp); renderer.setSize(vw, vh, false); // and in the same breath the map as it was, so that nobody sees the square
@@ -988,12 +1018,12 @@ async function picture() {
       for (const h of HEXES.values()) fogData[slot(h.q, h.r)] = hidden(h.q, h.r) ? 255 : 0; fogTex.needsUpdate = true; if (shown) renderer.render(town ? town.scene : scene, camera);
     }
   } finally { posing = false; turning.clear(); stir = behind = dim = true; if (idle) tell.hidden = !jobs.length; }
-  g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#3f4330'; g.fillStyle = '#f7f4eb';
+  g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = info.labelStroke; g.fillStyle = info.labelFill;
   const write = (t: string, x: number, y: number, size: number, gap = 0) => { g.font = `${size}px Neucha, "Comic Sans MS", cursive`; g.letterSpacing = gap + 'px'; g.lineWidth = size / 4; g.strokeText(t, x, y); g.fillText(t, x, y); };
-  g.lineWidth = 3; g.strokeStyle = '#8a744a'; g.save(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = .55; rimOf(known).forEach(([a, b]) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }); g.restore(); g.strokeStyle = '#3f4330';
+  g.lineWidth = 3; g.strokeStyle = info.rim; g.save(); g.globalCompositeOperation = art === 'shadow' ? 'screen' : 'multiply'; g.globalAlpha = .55; rimOf(known).forEach(([a, b]) => { g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); }); g.restore(); g.strokeStyle = info.labelStroke;
   for (const r of REGIONS) { const keys = r.keys.filter(k => seen.has(k)); if (keys.length > 2) write(r.name, ...F.to(...centroid({ ...r, keys })), 34, 7); }
   for (const s of SITES) if (seen.has(key(s.q, s.r))) { const [x, y] = F.to(s.x, s.z); write(s.name, x, y - s.rad * 1.15 * SCALE, s.kind === 'city' ? 34 : 26); }
-  stamp(g, L, shownOn(pins?.notes() ?? [], seen));
+  stamp(g, L, shownOn(pins?.notes() ?? [], seen), art);
   return out;
 }
 // Somebody else moves the party: no time goes by, and Undo takes it back.
@@ -1011,7 +1041,7 @@ if (shards) {
   box.onkeydown = e => { if (e.key === 'Escape') { shutRose(); b.focus(); e.stopPropagation(); } }; drawnRose = () => { (b as HTMLButtonElement).disabled = moving; if (moving || !box.hidden) shutRose(); };
 }
 const placeOf = (q: number, r: number): string => SITES.find(s => s.q === q && s.r === r)?.name || regionOf.get(key(q, r)) || (!exists(q, r) ? '' : icy(q, r) ? 'Frozen water' : wet(q, r) ? 'Open water' : 'Wild lands');
-const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m).join())].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) }, cross = () => { muster(); bridge?.ready(live); };
+const live: LiveMap = { party, at: () => [S.q, S.r], go, picture, draw, water, where: placeOf, state: () => ({ ...S, seen: [...seen] }), explored: () => [...seen].sort().join(' ') + '|' + [S.wild, ...ATLAS.map(m => m.seed + '@' + seat(m).join())].join() + shownAs(L, shownOn(pins?.notes() ?? [], seen)) + (art === 'classic' ? '' : '|art:' + art) }, cross = () => { muster(); bridge?.ready(live); };
 
 /* ---------- loop ---------- */
 const size = () => { shown = root.clientWidth > 0 && root.clientHeight > 0; if (!shown) return; vw = root.clientWidth; vh = root.clientHeight; idle.wake(); renderer.setSize(vw, vh, false); camera.aspect = vw / vh; camera.updateProjectionMatrix(); shape(); arrange(); drain(); surveyed = 0; banded = ''; title(town ? town.name : realm); omen(); measure(); };
@@ -1047,9 +1077,9 @@ function frame(now: number) {
   $('needle').style.transform = `rotate(${cam.yaw - NORTH}rad)`;
   hearths.uniforms.uTime.value = U.uTime.value; hearths.uniforms.uShow.value = extra('weather') ? 1 - HEX.step(2200, 3600, cam.d) : 0;
   if (above) meter.part('Cloud shade', () => above.ready(now / 1000, camera, cam.x, Math.max(0, cy), cam.z, cam.d, standY));
-  extra('soft') || above ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze))) : bare(scene); stand(); drawLabels(); meter.end(told); onFrame(frame);
+  extra('soft') || above || art !== 'classic' ? shadows.render(scene, camera, extra('soft') ? 15 : 0, above && (d => above.draw(camera, d, haze)), U.uStyle.value) : bare(scene); stand(); drawLabels(); meter.end(told); onFrame(frame);
 }
-if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; iced.forget(); if (above) above.fronts = list; mark(); chill(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); } };
+if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__map = { S, cam, brew: (list: Front[]) => { fronts = list; iced.forget(); if (above) above.fronts = list; mark(); chill(); omen(); drawInfo(); }, get fronts() { return fronts; }, T, enter, leave, get town() { return town; }, hexUnder, findRoute, renderer, quality, idle, get falling() { return above?.falling; }, fly, camera, scene, SHEETS, HEXES, SITES, ask, jobs, first, get open() { return open; }, rollSaves, settle, title, select: (h: Spot) => { sel = h; drawInfo(); }, get art() { return art; }, setArt: applyArt };
 // The other parties take their places: again whenever one of them moves, and whenever more land is there to stand on.
 // The markers of the GM's notes, those the players do not see paler than the rest.
 function setMarks() {

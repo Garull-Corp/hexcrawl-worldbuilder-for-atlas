@@ -3,6 +3,7 @@ import { AbstractInputSuggest, Notice, PluginSettingTab, Setting, normalizePath,
 import type { DropdownComponent, SettingDefinitionRender } from 'obsidian';
 import { dropTrip, keepTrip, toldOf, trips } from '../generator/book';
 import type { Trip } from '../generator/book';
+import { ART_STYLES, artInfo, artOf } from '../map/art';
 import { BOUNDS, GAITS, LANDS, LINES, LONGEST, MOST, PACES, PER, SKIES, SPEED, SYSTEMS, THROUGH, UNIT, WHERE, WORDS, distance, many, mid, milesAt, one, overland, rightWord, systemOf } from '../map/rules';
 import type { LandKind, Means, Rules, System, Unit, Where } from '../map/rules';
 import { GROUNDS, REACH } from '../party/encounters';
@@ -215,6 +216,10 @@ export class HexcrawlSettings extends PluginSettingTab {
       const { world, plain, atlas } = plugin; if (!world.chart) { s.setDesc('A world of your own maps always has its 3D map.'); return; } // looked up only when it is shown, as above
       s.setDesc(plain ? '2D only: an Atlas scene, and no 3D map is ever loaded. In 2D hex cards and the party window are missing.' : `${atlas.ready ? 'An Atlas scene in 2D, with a 3D map you can lay over it.' : 'Without Atlas VTT the world opens in 3D, in a tab. “2D only” needs Atlas VTT 0.25 or newer, turned on.'} The land and the journey stay as they are, whichever you choose.`);
       s.addDropdown(d => { d.addOption('both', '2D and 3D').addOption('plain', '2D only').setValue(plain ? 'plain' : 'both').onChange(v => { plugin.plain = v === 'plain'; this.refresh(); }); d.selectEl.ariaLabel = 'Play in'; d.selectEl.options[1].disabled = !plain && !atlas.ready; });
+    }));
+    all.push(row('Art style', 'How the world above is drawn in 2D and 3D. Changing it leaves the land, kept sheets and journeys as they are.', s => {
+      s.setDesc(`${artInfo(plugin.art).note} Changing it leaves the land, kept sheets and journeys as they are.`);
+      s.addDropdown(d => { for (const a of ART_STYLES) d.addOption(a.id, a.name); d.selectEl.ariaLabel = 'Art style'; d.setValue(plugin.art).onChange(v => { plugin.art = artOf(v); this.changed = true; this.refresh(); }); });
     }));
     all.push(row('Maps of your own', drawn.maps.length ? drawn.maps.map(m => m.name).join(', ') : 'None. Instead of a generated world, the land can be made from maps you draw in Watabou\'s Perilous Shores.',
       s => { s.addButton(b => { b.setButtonText(drawn.maps.length ? 'Change' : 'Add your maps').onClick(() => plugin.build(() => this.refresh())); }); }));

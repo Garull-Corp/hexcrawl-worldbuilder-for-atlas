@@ -8,6 +8,7 @@ import type { Lattice, Topped } from '../generator/hex';
 import type { Hexcrawl } from '../index';
 import { WIDE, flatOf } from '../map/bridge';
 import type { Bridge, LiveMap } from '../map/bridge';
+import type { ArtStyle } from '../map/art';
 import { pictureOf } from '../map/flat';
 import { gridOf, penOf } from '../map/pen';
 import type { AtlasGrid } from '../map/pen';
@@ -65,7 +66,7 @@ export interface Kept extends Topped { path: string; pictures: string[]; drawn?:
 export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
 /** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. plain: whether a world is played in 2D only. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. logging: whether there is a travel log. sheets: those of the characters. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
-export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean; readonly sheets: CharacterSheets }
+export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly art: ArtStyle; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean; readonly sheets: CharacterSheets }
 type Home = 'tab' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
@@ -172,10 +173,10 @@ export class AtlasScenes implements Host {
   /** Puts the token where the party is. */
   private set() { const k = this.kept, at = this.live.map.at(), [x, y] = this.spot(at); this.api?.tokens.place([{ id: TOKEN, x, y }]); if (k && !same(k.at, at)) { k.at = at; this.save(); } }
   /** What the scene's picture shows, in one string. That of a generated world has the whole land in it from the start, or as many shards of it as are open, and only those and the players' markers change. */
-  private sight() { const { map } = this.live; return brief(this.tabs.chart ? 'whole' + (this.tabs.chart.open ?? '') + shownAs(this.tabs.grid, this.marks()) : map.explored()); }
+  private sight() { const { map } = this.live, style = this.tabs.art === 'classic' ? '' : '|art:' + this.tabs.art; return brief(this.tabs.chart ? 'whole' + (this.tabs.chart.open ?? '') + shownAs(this.tabs.grid, this.marks()) + style : map.explored()); }
   private marks() { return shownOn(this.tabs.hexNotes(), new Set<string>(this.live.map.state().seen)); }
   private async picture(): Promise<HTMLCanvasElement | null> {
-    const { chart } = this.tabs; if (!chart) return this.live.map.picture(); const breath = slices(); try { return await pictureOf(chart, this.marks(), breath); } finally { breath.done(); }
+    const { chart, art } = this.tabs; if (!chart) return this.live.map.picture(); const breath = slices(); try { return await pictureOf(chart, this.marks(), breath, art); } finally { breath.done(); }
   }
   /** Lifts the fog from what the party has explored. It is no step of the GM's, so undoing one does not bring it back. */
   private lift() {
@@ -197,7 +198,7 @@ export class AtlasScenes implements Host {
   }
 
   /** The sky dial and the party's bar lie over the flat map of a generated world, and nowhere else. */
-  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards, dungeons } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, dungeons, look: (x, z) => this.look(x, z) }); }
+  private time() { const { flat } = this.live ?? {}, { grid, rules, encounters, shards, dungeons, art } = this.tabs; this.stage?.clock.show(flat && !this.solid && this.met ? flat : null, { grid, rules, encounters, shards, dungeons, art, look: (x, z) => this.look(x, z) }); }
 
   /* ---------- the weather ---------- */
   /** The scene is to show the weather as it is by then. On the way, where this is asked for at every step, it is done once in so long. */

@@ -7,7 +7,7 @@ Everything the plugin does, in detail. To begin, the [README](../README.md) is e
 "Generate a world" builds a continent from nothing but a random number, in [one of three sizes](#the-size-of-a-world). It goes in steps, and each waits to be agreed on:
 
 1. **World**: a world is proposed as a map with its realms and capitals. A popup asks "Are you happy with this world?": yes goes on, no makes another. The size is chosen here too, or a [shard](#a-world-that-grows-by-shards) to begin with. The last six can be gone back to.
-2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops), and you choose whether to play it in 2D and 3D or in [2D only](#2d-only). From here you can still go back to the world.
+2. **Hexes**: the world is filled in with hexes, with a pointy or a [flat top](#pointy-and-flat-tops), and you choose its **art style** (**Classic**, **Parchment & Ink**, or **Shadow & Slate**) and whether to play it in 2D and 3D or in [2D only](#2d-only). From here you can still go back to the world.
 3. **Journey**: only now is the world kept, and [its Atlas scene](#generated-worlds-in-2d-and-3d) opens in 2D.
 
 It is made on your computer, by a part of [Azgaar's Fantasy Map Generator](https://azgaar.github.io/Fantasy-Map-Generator/) inside the plugin; nothing is sent anywhere. Past the edge of the continent one more ring of sheets grows, which closes the land off with sea. A world that was made stays as it is, whatever a later version of the plugin would make.
@@ -107,6 +107,7 @@ Under Settings → Hexcrawl Worldbuilder for Atlas VTT. A map on screen starts a
 - The [game system](#game-systems), which fills in all the rules.
 - The world: a generated one, or the one of your own maps. Each has journeys of its own. "Generate a world", also a command, opens the page for a new one, where those there are can be deleted too.
 - Whether the generated world that is open is played in 2D and 3D or in [2D only](#2d-only).
+- The **art style** of the world (**Classic**, **Parchment & Ink**, or **Shadow & Slate**), which transforms both the 2D flat map and the 3D scene without changing the land, kept sheets or journeys. It can also be switched live from the map's settings panel.
 - The name of the world. Left empty, it is the name of the first map.
 - Miles and feet, or kilometres and metres. That changes only what is shown: distances are kept in miles, so no journey and no travel time changes. It is no part of the game system.
 - The size of a hex. An Atlas scene keeps the size it was made with.

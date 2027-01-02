@@ -9,6 +9,8 @@ button,summary,a,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid #1d4f86;outline-offset:2px}
 #labels{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 .lab{position:absolute;left:0;top:0;white-space:nowrap;color:#f7f4eb;font-size:21px;line-height:1;will-change:transform;-webkit-text-stroke:5px #3f4330;paint-order:stroke fill}
+&[data-style=parchment]{background:#dfd1b4;& .lab{color:#2d2014;-webkit-text-stroke-color:#f6eedb}& .lab.city{color:#8c241b}& #mist{background:radial-gradient(#f6eedb,#dfd0ae)}& #load{background:#cbb892;color:#2d2014}& #load div{background:#8b714d55}& #load i{background:#2d2014}}
+&[data-style=shadow]{background:#1b2534;& .lab{color:#ebe4d5;-webkit-text-stroke-color:#10131a}& #mist{background:radial-gradient(#263040,#121720);color:#ebe4d5}& #load{background:#18202c;color:#ebe4d5}& #load div{background:#0b0f1688}& #load i{background:#ebe4d5}}
 .lab.region{font-size:27px;letter-spacing:.2em}
 .lab.city{font-size:26px}
 .lab svg{display:block;width:26px;height:26px;margin:0 auto 2px}
@@ -86,6 +88,7 @@ h1{position:absolute;top:12px;margin:0;text-align:center;color:#f7f4eb;overflow-
 .rose{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.rose :is(button,span){min-height:52px}.rose button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;width:auto;padding:2px;border:1px solid var(--line);border-radius:5px;background:none;color:inherit;font-weight:700;font-size:15px;line-height:1.1;cursor:pointer}.rose button:hover{background:var(--field)}.rose svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #waiting{display:flex;align-items:center;gap:8px;margin:8px 0}#waiting .hexbtn{flex:1}#hours{width:62px;height:44px;padding:4px;border:2px solid var(--redink);border-radius:5px;background:#fff;text-align:center}
 #layers label{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer}
+#layers .pick-art{justify-content:space-between;margin-bottom:4px}#layers .pick-art select{width:128px;height:30px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit;font:inherit;cursor:pointer}
 #layers [type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--red)}
 #pen{margin:0 0 4px 27px}#pen[hidden]{display:none}#pen label{justify-content:space-between}#pen :is(input,select){width:112px;margin:0;accent-color:var(--red)}#pen :is([type=color],select){height:28px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:#fff;color:inherit;font:inherit;cursor:pointer}
 #journey{flex-direction:column;gap:0;line-height:1.15;padding:4px 10px}#journey span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#journey small{font-weight:400;font-size:14px;color:var(--soft)}

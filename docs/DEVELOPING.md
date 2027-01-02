@@ -47,6 +47,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
 | `src/maps.ts` | two drawn maps, Galadran Shore and Strand Of Illusions. No page shows them: the tests grow land around them |
 | `src/map/` | the drawing: scene, camera, travel, panels, and the places that open in 3D: `village.ts` and `city.ts`, with their rivers and seas from `water.ts` |
+| `src/map/art.ts` | the art styles (`classic`, `parchment`, `shadow`), their 2D/3D palettes and daylight curves. Changing them touches nothing in `src/generator/`, so kept land and journeys stay intact. No DOM and no three.js |
 | `src/map/flat.ts` | a generated world drawn flat, whole or small: the second step of a new world, and its Atlas scene |
 | `src/map/detail.ts` | what two switches turn on. "Fine detail": surfaces with relief, made when the page loads. Off at first on phones. "Soft shadows": ambient occlusion, the soft shade where things meet the ground. On at first everywhere |
 | `src/map/quality.ts` | [automatic quality](#speed): when to draw less sharply, and when sharply again. No DOM and no three.js |
