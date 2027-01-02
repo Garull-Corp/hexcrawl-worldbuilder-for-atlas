@@ -4,12 +4,14 @@ import { FLATTOP, POINTY } from '../src/generator/hex';
 import HexcrawlPlugin from '../src/obsidian/plugin';
 import type { State } from '../src/party/journey';
 
-const screen = vi.hoisted(() => ({ options: null as any }));
+const screen = vi.hoisted(() => ({ options: null as any, sides: null as any, flat: null as any }));
 vi.mock('obsidian', () => {
   class Plugin { manifest = { id: 'hexcrawl', dir: 'hexcrawl' }; constructor(public app: any, public disk: any) {} async loadData() { return structuredClone(this.disk); } async saveData(d: any) { this.disk = structuredClone(d); } register() {} registerEvent() {} registerView() {} addSettingTab() {} addRibbonIcon() {} addCommand() {} }
   class Part {} return { Plugin, WorkspaceLeaf: Part, ItemView: Part, Modal: Part, PluginSettingTab: Part, AbstractInputSuggest: Part, TFolder: Part, Setting: Part, ButtonComponent: Part, Notice: Part, TFile: class { extension = 'md'; basename: string; constructor(public path: string) { this.basename = path.replace(/^.*\/|\.md$/g, ''); } }, normalizePath: (p: string) => p, requireApiVersion: () => true };
 });
 vi.mock('../src/obsidian/obsidian.css', () => ({}));
+vi.mock('../src/map/sides', () => ({ mountSides: (_: unknown, made: any) => { screen.sides = made; return { view: null as unknown, again() {}, dispose() {} }; } }));
+vi.mock('../src/map/viewer', () => ({ mountFlat: (_: unknown, chart: any, options: any) => { screen.flat = { chart, ...options }; return { eye: () => ({ x: 1, y: 2, z: 1 }), heed() {}, dispose() {} }; } }));
 vi.mock('../src/index', () => ({ mountHexcrawl: (_: unknown, __: unknown, options: any) => { screen.options = options; return { dispose() { options.bridge.gone(); } }; } }));
 
 const A = { name: 'A', seed: 1 }, B = { name: 'B', seed: 2 }, FORMER = { name: 'Bano Fjord', seed: 1122190369 }, pass = (ms = 2000) => vi.advanceTimersByTimeAsync(ms);
@@ -124,12 +126,26 @@ it('the same land with the other hexes is another world, whose numbers are its o
   v.plugin.choose('5'); await pass(); expect(notes.Gulls.hex).toBe('0209'); v.plugin.shelf.forget('5-flat'); expect(Object.keys(v.plugin.kept.charts)).toEqual(['5']);
 });
 it('a world is in 2D only when the GM says so, and keeps its journey either way', async () => {
-  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)), 6: JSON.stringify(chart('Cuthia', 6)) }, journeys: { 5: walked(1, 1) } }), page = { createEl: () => ({}), remove() {} }, el = { createDiv: () => page }; expect(v.plugin.plain).toBe(false); // saved before there was a choice
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)), 6: JSON.stringify(chart('Cuthia', 6)) }, journeys: { 5: walked(1, 1) } }); expect(v.plugin.plain).toBe(false); // saved before there was a choice
   v.plugin.plain = true; await pass(); expect(v.disk.plain).toEqual(['5']); expect(v.disk.journeys[5]).toEqual(walked(1, 1)); expect(v.disk.charts[5]).toBe(JSON.stringify(chart('Sagria', 5)));
-  await v.begin(); expect(v.plugin.plain).toBe(true); screen.options = null; v.plugin.mount(el, v.plugin.atlas.bridge('tab')).dispose(); expect(screen.options).toBeNull(); // no 3D map, also without Atlas
+  await v.begin(); expect(v.plugin.plain).toBe(true); v.plugin.tab({}); expect(screen.sides).toMatchObject({ flat: true, alone: true }); // no 3D map, also without Atlas
   v.plugin.choose('6'); expect(v.plugin.plain).toBe(false); v.plugin.choose('drawn'); v.plugin.plain = true; expect(v.plugin.plain).toBe(false); v.plugin.choose('5'); expect(v.plugin.plain).toBe(true);
   v.plugin.plain = false; v.open(); expect(screen.options).not.toBeNull(); v.plugin.plain = true; v.plugin.shelf.forget('5'); await pass(); expect(v.disk.plain).toEqual([]);
 });
+it('without Atlas a world opens in 3D, and then in whichever it was last seen in', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)), 6: JSON.stringify(chart('Cuthia', 6)) } }); v.plugin.tab({}); expect(screen.sides).toMatchObject({ flat: false, alone: false });
+  screen.sides.flipped(true); await pass(); expect(v.disk.flats).toEqual(['5']); await v.begin(); v.plugin.tab({}); expect(screen.sides.flat).toBe(true); v.plugin.choose('6'); v.plugin.tab({}); expect(screen.sides.flat).toBe(false);
+  v.plugin.choose('5'); v.plugin.tab({}); screen.sides.flipped(false); await pass(); expect(v.disk.flats).toEqual([]); screen.sides.flipped(true); v.plugin.shelf.forget('5'); await pass(); expect(v.disk.flats).toEqual([]);
+});
+it('a tab in 3D has no way to 2D while Atlas is on, whose scene that is', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)) } }); Object.defineProperty(v.plugin.atlas, 'ready', { value: true }); v.plugin.tab({}); expect(screen.sides).toMatchObject({ flat: false, alone: true });
+});
+it('the 2D map in the tab and the 3D one share the journey of the party that is followed', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { world: '5', charts: { 5: JSON.stringify(chart('Sagria', 5)) } }); v.open().follow('g', walked(2, 9)); await pass(); v.plugin.tab({}); screen.sides.sheet({}); const { bridge } = screen.flat;
+  expect(screen.flat.chart.name).toBe('Sagria'); expect(bridge).toMatchObject({ logs: true, button: { text: 'Open as Atlas scene' } }); expect(bridge.sheets).toBe(v.plugin.sheets); expect(bridge.roster.followed().id).toBe('g');
+  bridge.roster.journey().write(walked(3, 9)); (await screen.sides.solid())({}); expect(screen.options.bridge.roster.journey().read().state).toEqual(walked(3, 9));
+});
+it('worlds of drawn maps have only their 3D map in the tab', async () => { const v = await vaultOf({ Gulls: gulls() }, {}); screen.sides = null; v.plugin.tab({}); expect(screen.sides).toBeNull(); });
 it('nonsense for the worlds in 2D only is as if nothing was saved', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { plain: 'all' }); expect(plugin.kept.plain).toEqual([]); });
 it('the newest world comes first in the list, whatever the seeds, and also after a restart', async () => {
   const v = await vaultOf({ Gulls: gulls() }, { maps: [], charts: { 50: JSON.stringify(chart('Old', 50)) } }), names = () => v.plugin.worlds.map((w: any) => w.name); // Old is from before the order was kept

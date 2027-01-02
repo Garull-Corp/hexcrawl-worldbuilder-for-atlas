@@ -172,11 +172,22 @@ Atlas VTT and Atlas Online show flat maps only, so a generated world is one firs
 - A token that is moved while the GM is in 3D, by a player online for instance, takes the party along there too. If it goes to land the 3D map has not charted yet, that map loads again around it.
 - Each party has a scene of its own in each world. Opening one goes over to its world.
 - The picture of a large world is a JPEG of 8850 by 9036 pixels, about 13 MB. That of a medium one has about 7 MB, and of a small one 3 or 4. A smaller copy lies beside it in Atlas's library. The picture is drawn again only when a [marker](#notes-on-hexes) that players may see changes.
-- Without Atlas, a generated world opens in 3D in a tab, unless it is [2D only](#2d-only).
+- Without Atlas, a generated world is played in a tab, in 2D or 3D. See [Without Atlas](#without-atlas).
+
+#### Without Atlas
+
+With Atlas VTT missing or off, a generated world opens in a tab of Obsidian, and the plugin draws its 2D map itself. "2D" and "3D" at the top go from one map to the other. A world opens in 3D at first, and after that in whichever was used last for it. One in [2D only](#2d-only) opens in 2D and has no such buttons.
+
+- **The 2D map** is the one of [the website](#on-the-website): look around, drag the flag to move the party, and use the dial and the bar.
+- **The vault is there too.** [Encounters](#random-encounters), [the travel log](#the-travel-log) and [character sheets](#character-sheets) work as they do over an Atlas scene.
+- **It shows the party you follow**, and its note keeps up with it. Other parties do not stand on this map. Parties are made and switched in 3D.
+- **Going over to Atlas.** Turn Atlas on and the tab stays as it is. The next time you open the world it is an Atlas scene, and the journey goes on there. "Open as Atlas scene" in the map's settings does that at once. The tab closes when you are in the scene.
+- **Turning Atlas off** works the same way: the tab goes on where the scene was.
+- There is no screen for players, and the markers of [notes on hexes](#notes-on-hexes) do not show in 2D.
 
 #### On the website
 
-The website has no Atlas, so it draws the 2D map of a generated world itself. "2D" and "3D" at the top go from one map to the other. A world opens in 3D at first, and after that in whichever was used last for it. In 2D no 3D is started, or even downloaded, so it suits a computer or phone with weak graphics.
+The website draws the 2D map of a generated world itself too. "2D" and "3D" at the top go from one map to the other. A world opens in 3D at first, and after that in whichever was used last for it. In 2D no 3D is started, or even downloaded, so it suits a computer or phone with weak graphics.
 
 - **Look around.** Drag the map, and zoom with the wheel or two fingers. With the keyboard, the arrow keys or W, A, S and D move the map, and plus and minus zoom. The buttons at the bottom right zoom too, go to the party, and show the whole map.
 - **Move the party** by dragging its flag. That takes no time until you have [the journey counted](#travel-in-2d).
@@ -191,17 +202,17 @@ The website has no Atlas, so it draws the 2D map of a generated world itself. "2
 
 For those who do not like the 3D look, or whose computer is too weak for it. "Play in" stands in step 2 of making a world, and in the settings for the world that is open. "2D and 3D" is chosen at first, and worlds made before there was a choice have both.
 
-- A world in 2D only is its Atlas scene and nothing else. "2D" and "3D" are gone from the top, so is the command that switches between them, and no 3D map is ever started, not even in the background. The clock, rests, journeys, weather, fog, encounters, tokens and players online work as they always do in 2D.
+- A world in 2D only is its Atlas scene and nothing else, or [without Atlas](#without-atlas) the 2D map in a tab. "2D" and "3D" are gone from the top, so is the command that switches between them, and no 3D map is ever started, not even in the background. The clock, rests, journeys, weather, fog, encounters, tokens and players online work as they always do in 2D.
 - You can change your mind at any time. The land, the journey, the parties and the notes stay as they are.
-- It needs Atlas VTT 0.25 or newer, turned on. Without it "2D only" cannot be chosen, and a world that has it already shows a page that says so in place of the map.
+- It does not need Atlas. Tokens, players online and the markers of notes do.
 - Maps of your own always have their 3D map, because their scenes are drawn from it.
 
 These are only in 3D for now, and a world in 2D only does without them:
 
 - **The route to a hex**, drawn on the map before the party sets out. In 2D the token is moved first, and [its journey counted](#travel-in-2d) after that.
 - **The card of a hex**: its terrain and rules, how far it is, and the links to Watabou's towns. [Dungeons](#dungeons) have a card of their own in 2D.
-- **Notes on hexes**: reading them on the map, and linking them or choosing a marker there. You can still write [the properties](#notes-on-hexes) into a note yourself, and its marker shows in 2D once it is set to be shown to players.
-- **The window for parties**, where they are made, changed and switched. [Their notes](#parties-as-notes) and their tokens work, and opening the scene of another party goes over to it.
+- **Notes on hexes**: reading them on the map, and linking them or choosing a marker there. You can still write [the properties](#notes-on-hexes) into a note yourself, and its marker shows in an Atlas scene once it is set to be shown to players.
+- **The window for parties**, where they are made, changed and switched. [Their notes](#parties-as-notes) and their tokens work, and opening the scene of another party goes over to it. Without Atlas, a world in 2D only has no way to switch parties: choose "2D and 3D" for it in the settings, switch in 3D, and change it back.
 - **Villages, towns and cities in 3D.**
 - The switch that turns the weather off or on, and "New wild lands".
 

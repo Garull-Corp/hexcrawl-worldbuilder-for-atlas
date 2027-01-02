@@ -66,7 +66,8 @@ export type Scenes = Record<string, Kept>;
 export const worldIn = (key: string) => key.includes('/') ? key.slice(0, key.indexOf('/')) : '', partyIn = (key: string) => key.slice(key.indexOf('/') + 1);
 /** The rest of the plugin, as far as the scenes need it. blank: there are no maps yet, and so nothing to show. plain: whether a world is played in 2D only. chart: the world, if it is a generated one. grid: how the hexes of the world stand. lies: which of them are on the map. shards: what the GM can add to them. land: what the land is made from. moving: whether Atlas is to show its own weather too. own: the journey of no party. encounters: what is met in it. notes: those on hexes. logging: whether there is a travel log. sheets: those of the characters. turn: goes over to a generated world, or with '' to the drawn maps; false if it is no longer there. */
 export interface Rest { open(): Promise<void>; close(): void; mount(el: HTMLElement, bridge: Bridge): Hexcrawl; readonly blank: boolean; plain(world: string): boolean; readonly chart: Chart | undefined; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly shards: Shards | undefined; land(): MapSheet[]; readonly dungeons: Dungeons; readonly moving: boolean; own(): Journey; hexNotes(): HexNote[]; readonly encounters: Encounters; turn(world: string): boolean; readonly name: string; readonly rules: Rules; readonly unit: Unit; readonly logging: boolean; readonly sheets: CharacterSheets }
-type Home = 'tab' | 'scene';
+/** Where a map is: in 3D or as a sheet, which is the 2D map without Atlas, in a tab of its own, or over an Atlas scene. */
+type Home = 'tab' | 'sheet' | 'scene';
 
 const name = (id: string) => `${TOKEN}-${id}`;
 const same = (a: readonly number[], b: readonly number[]) => a[0] === b[0] && a[1] === b[1];
@@ -132,6 +133,8 @@ export class AtlasScenes implements Host {
   }
   /** Something the players' picture may show has changed. */
   heed() { this.soon(200); }
+  /** The GM goes over from the 2D map in the tab to the scene, which shows the same. Only one is alive at a time, so the tab closes, as it does for a 3D map over the scene. */
+  private claim() { this.live = null; this.notes.live = null; this.walking = false; this.tabs.close(); }
   private soon(ms: number) { window.clearTimeout(this.timer); this.timer = window.setTimeout(() => this.meet(), ms); }
 
   /* ---------- party and token ---------- */
@@ -355,7 +358,7 @@ export class AtlasScenes implements Host {
       if (this.staging || workspace.getMostRecentLeaf() !== this.leaf) return; // asking for the host brings Atlas to the front: not while the GM is elsewhere
       this.staging = true; try { const host = await this.api?.views.overlayHost(); if (host && this.leaf) this.build(host, this.leaf.view.containerEl); } finally { this.staging = false; } if (!this.stage) return;
     } else if (this.inFront === path && !(this.away && workspace.getMostRecentLeaf() === this.leaf)) return;
-    this.away = false; this.inFront = path; if (this.live?.home !== 'tab' || worldIn(this.keyAt(path)) !== this.world) this.company(path); this.stage.el.show(); await this.show(!k.flat); this.turned(); this.rule(); this.hold(); this.soon(350);
+    this.away = false; this.inFront = path; if (this.live?.home === 'sheet' && workspace.getMostRecentLeaf() === this.leaf) this.claim(); if (!this.live || this.live.home === 'scene' || worldIn(this.keyAt(path)) !== this.world) this.company(path); this.stage.el.show(); await this.show(!k.flat); this.turned(); this.rule(); this.hold(); this.soon(350);
   }
   /** A scene belongs to one party: the map goes over to travelling with it. */
   private company(path: string) {
@@ -415,5 +418,5 @@ export class AtlasScenes implements Host {
     if (worldIn(key) !== this.world) { this.inFront = ''; if (this.solid) void this.show(false); } else if (this.solid) this.raise(); else this.soon(0); // the scene of another world: it is gone over to when the GM comes back to it
   }
   /** The map moves to a tab of its own: only one is alive at a time, for both would write the same journey. */
-  leave() { this.fold(); if (!this.mounted) return; this.mounted.dispose(); this.mounted = null; this.away = true; void this.show(false); }
+  leave() { this.fold(); if (!this.mounted) { if (this.stage && this.tabs.chart) this.away = true; return; } this.mounted.dispose(); this.mounted = null; this.away = true; void this.show(false); }
 }

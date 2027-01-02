@@ -47,9 +47,10 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
 | `src/maps.ts` | two drawn maps, Galadran Shore and Strand Of Illusions. No page shows them: the tests grow land around them |
 | `src/map/` | the drawing: scene, camera, travel, panels, and the places that open in 3D: `village.ts` and `city.ts`, with their rivers and seas from `water.ts` |
-| `src/map/flat.ts` | a generated world drawn flat, whole, small or in pieces: the second step of a new world, its Atlas scene, and the 2D map of the website |
-| `src/map/viewer.ts`, `src/map/plates.ts` | the 2D map where there is no Atlas: pan, zoom, the party's flag, fog, weather and tools. See [2D on the website](#2d-on-the-website). The second has the sums of what is looked at and which pieces are drawn for it |
-| `src/map/flatmap.ts`, `src/map/clockbar.ts` | a journey on the flat map without any 3D land, and the GM's dial and bar over it, in Atlas and on the website |
+| `src/map/flat.ts` | a generated world drawn flat, whole, small or in pieces: the second step of a new world, its Atlas scene, and the 2D map without Atlas |
+| `src/map/viewer.ts`, `src/map/plates.ts` | the 2D map where there is no Atlas: pan, zoom, the party's flag, fog, weather and tools. See [2D without Atlas](#2d-without-atlas). The second has the sums of what is looked at and which pieces are drawn for it |
+| `src/map/flatmap.ts`, `src/map/clockbar.ts` | a journey on the flat map without any 3D land, and the GM's dial and bar over it, in Atlas and without |
+| `src/map/sides.ts` | a world in 2D or in 3D, with the two buttons between them: in the plugin's tab and on the website |
 | `src/map/overcast.ts`, `src/map/tint.ts`, `src/map/fog.ts` | the weather over the flat map as drawings, and the fog as Atlas takes it |
 | `src/map/over.css` | how "2D" and "3D", the dial, the bar and the cards lie over a flat map. Imported before `hexcrawl.css`, which has the last word |
 | `src/map/tone.ts` | mixes colours as three.js does, for the dial, which has to do without it |
@@ -79,13 +80,13 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/azgaar/` | Azgaar's generator, in a worker of its own. `generator.worker.js` is made by `tools/azgaar/build.mjs`, not edited by hand |
 | `src/party/` | the parties, their journeys, the notes on hexes and the encounters, as far as the map knows of them, and their panels |
 | `src/obsidian/` | the plugin: its tab, settings and typefaces, what undoes Obsidian's own styles, and the ties to the vault and to Atlas |
-| `src/web/` | what the web page needs in place of Obsidian, and `both.ts`, which shows a world in 2D or 3D and fetches the 3D map when it is first asked for |
+| `src/web/` | what the web page needs in place of Obsidian, and `both.ts`, which shows a world in `sides.ts` and fetches the 3D map when it is first asked for |
 
 Obsidian styles common class names such as `.card`, so the map's own should be uncommon.
 
 ## How the plugin is tied to Atlas
 
-`src/map/bridge.ts` is what the map offers to whoever mounts it, and `src/obsidian/atlas.ts` ties it to Atlas. `src/obsidian/dungeons.ts` opens Atlas's dungeon generator through the store of its view, for which Atlas has no call yet, and remembers the scenes. `src/map/flatmap.ts` answers in place of the 3D map while a generated world is in 2D, and `src/map/clockbar.ts` is the GM's dial and bar over it. They are the 3D map's own, with the same ids and styles, and `over.css` only says where they stand between Atlas's controls, which `below` in `atlas.ts` measures. `src/map/fog.ts` makes its fog. Rests, waits and journeys come from the same sums on both maps, in `src/map/clock.ts`, `src/map/travel.ts` and `src/party/encounters.ts`; keep them there. A world can be played in 2D only: its id is then in `plain` in `data.json`, and not in its chart, for the land is the same. `show`, `raise` and `bare` in `atlas.ts` ask `plain` before any 3D map, and `mount` in `plugin.ts` puts `src/obsidian/plain.ts` in the tab instead, so ask there too before you start one from a new place. `src/obsidian/skies.ts` puts the weather into the scene, as drawings that `src/map/tint.ts` makes of the hexes: what lies on unexplored land is drawn apart and hidden, because Atlas sends online players the whole of a drawing that is only partly under fog. Where Atlas's plugin API has no call for something (which scene is in front, changing its picture, its camera), that file reaches into Atlas itself, so check it after a large Atlas update. `src/obsidian/onetab.ts` steps into Obsidian's own way of opening a file, so check it after a large Obsidian update.
+`src/map/bridge.ts` is what the map offers to whoever mounts it, and `src/obsidian/atlas.ts` ties it to Atlas. `src/obsidian/dungeons.ts` opens Atlas's dungeon generator through the store of its view, for which Atlas has no call yet, and remembers the scenes. `src/map/flatmap.ts` answers in place of the 3D map while a generated world is in 2D, and `src/map/clockbar.ts` is the GM's dial and bar over it. They are the 3D map's own, with the same ids and styles, and `over.css` only says where they stand between Atlas's controls, which `below` in `atlas.ts` measures. `src/map/fog.ts` makes its fog. Rests, waits and journeys come from the same sums on both maps, in `src/map/clock.ts`, `src/map/travel.ts` and `src/party/encounters.ts`; keep them there. A world can be played in 2D only: its id is then in `plain` in `data.json`, and not in its chart, for the land is the same. `show`, `raise` and `bare` in `atlas.ts` ask `plain` before any 3D map, and so does `tab` in `plugin.ts`, so ask there too before you start one from a new place. `src/obsidian/skies.ts` puts the weather into the scene, as drawings that `src/map/tint.ts` makes of the hexes: what lies on unexplored land is drawn apart and hidden, because Atlas sends online players the whole of a drawing that is only partly under fog. Where Atlas's plugin API has no call for something (which scene is in front, changing its picture, its camera), that file reaches into Atlas itself, so check it after a large Atlas update. `src/obsidian/onetab.ts` steps into Obsidian's own way of opening a file, so check it after a large Obsidian update.
 
 | Files | What |
 | --- | --- |
@@ -97,11 +98,13 @@ Obsidian styles common class names such as `.card`, so the map's own should be u
 | `src/obsidian/updates.ts` | signs in to Atlas's updates window, with the release notes from `CHANGELOG.md` |
 | `src/obsidian/vault.ts` | the only file that lists the whole vault, which the directory remarks on |
 
-## 2D on the website
+## 2D without Atlas
 
-`mountFlat` in `src/map/viewer.ts` fills any element with the 2D map of a chart. It knows nothing of the website, so the plugin could use it where Atlas is missing.
+`mountFlat` in `src/map/viewer.ts` fills any element with the 2D map of a chart. The website and the plugin's tab both use it, through `src/map/sides.ts`, and it knows nothing of either. It takes the same `Bridge` as the 3D map, so encounters, the travel log, character sheets and the followed party come to it as they come there.
 
-- **No three.js.** Nothing that `src/main.ts` imports may lead to it but the `import()` in `src/web/both.ts`; `test/viewer.test.ts` follows the imports. So `daylight.ts` gives plain numbers, and `sunlit` in `sky.ts` makes three.js's own of them.
+- **In the plugin** its home is `'sheet'` in `atlas.ts`. Only one map is alive at a time, for all of them write the same journey: `leave` puts the scene's own flat map away when the tab shows a map, and `claim` closes the tab once the GM is in the scene. `flats` in `data.json` has the worlds that were last seen in 2D there.
+
+- **No three.js on the website's 2D page.** Nothing that `src/main.ts` imports may lead to it but the `import()` in `src/web/both.ts`; `test/viewer.test.ts` follows the imports. So `daylight.ts` gives plain numbers, and `sunlit` in `sky.ts` makes three.js's own of them.
 - **Pieces.** The whole picture of a large world takes 320 MB, so it is never made there. A small one of at most 4 million pixels (2.5 on a phone) shows all of it, and `platesOf` in `flat.ts` draws sharp pieces of 512 by 512 pixels of what is on screen, in about 3 ms each. `draw` leaves out what lies outside the piece: whatever you add to it has to say how far it reaches from its hex, or it is cut off at the edge of a piece.
 - **The layers** over it are paths drawn anew for each frame that changes: the weather of `overcast.ts`, the fog along `ringsOf` the explored hexes, and the flag.
 

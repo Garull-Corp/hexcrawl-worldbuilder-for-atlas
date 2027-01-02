@@ -6,8 +6,9 @@
 @font-face{font-family:Neucha;src:url("@fontsource/neucha/files/neucha-latin-400-normal.woff2") format("woff2")}
 @font-face{font-family:"Share Tech Mono";src:url("@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2") format("woff2")}
 
-.workspace-leaf-content .view-content.hexcrawl-tab{padding:0;overflow:hidden}
+.workspace-leaf-content .view-content.hexcrawl-tab{position:relative;padding:0;overflow:hidden}
 /* As strong as Obsidian's own rules and after them, and before the map's. */
+.hexcrawl-sheet{--no-tooltip:true}
 .hexcrawl{--corner-shape:round;--no-tooltip:true} /* it would show the label of whatever is under the mouse, the whole map included */
 :is(.hexcrawl,.start) button{display:inline-block;height:auto;padding:1px 6px;background:none;box-shadow:none;border-radius:0;white-space:normal;text-align:center}
 :is(.hexcrawl,.start) button:hover{box-shadow:none}
@@ -30,8 +31,6 @@
 /* Of what Atlas has around its map, only the scene tabs and the list of them show, above ours. All of it is one layer, which atlas.ts lifts above its overlay. While Atlas itself covers the scene with something, it is left as it is. */
 .hexcrawl-under:not([data-atlas-covered])>.atlas-react-ui-container{visibility:hidden}
 .hexcrawl-under:not([data-atlas-covered]) :is(.atlas-scene-tab-bar,.atlas-scene-switcher){visibility:visible}
-
-.hexcrawl-plain{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;height:100%;padding:24px;overflow:auto;text-align:center}.hexcrawl-plain h2,.hexcrawl-plain p{margin:0;max-width:52ch;text-wrap:balance}
 
 /* The page where a world is generated, on the web page's own paper; and the window in which one is made of drawn maps, in Obsidian's colours. */
 .start :is(ul,ol,li){margin-block:0;padding-inline-start:0}
