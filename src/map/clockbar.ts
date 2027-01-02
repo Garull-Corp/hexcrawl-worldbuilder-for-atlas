@@ -1,4 +1,4 @@
-// What the GM has over the flat map, in Atlas and on the website: the sky dial with its ribbon and the stamina strip, a bar with rests, places, Undo and shards, the card that offers to count the time of a move, and that of an encounter.
+// What the GM has over the flat map, in Atlas and on the website: the sky dial with its ribbon and the stamina strip, a bar with rests, supplies, places, Undo and shards, the card that offers to count the time of a move, and that of an encounter.
 // They look as they do on the 3D map, have the same names in the markup, and take their styles and drawings from it. In Atlas it lies in the overlay, which only the GM has.
 import type { Lattice } from '../generator/hex';
 import type { Shards } from '../generator/shards';
@@ -9,6 +9,7 @@ import { lightOf } from './daylight';
 import { delves, delvesTold } from './dungeons';
 import type { Delve, Dungeons } from './dungeons';
 import { skyDial } from './dial';
+import { POUCH, larder } from './larder';
 import { esc, fill } from './markup';
 import type { Omen } from './omen';
 import { placesMenu } from './places';
@@ -21,6 +22,8 @@ import { byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from '
 import type { Encounters } from '../party/encounters';
 import { meetPanel } from '../party/encounters-panel';
 import type { MeetDesk } from '../party/encounters-panel';
+import { mouthsOf } from '../party/supplies';
+import type { Roster } from '../party/roster';
 import type { FlatMap, Way } from './flatmap';
 
 /** The fewest and the most hours to wait, as on the 3D map. */
@@ -28,13 +31,14 @@ const WAIT = { least: .5, most: 240 };
 const TENT = 'M3 20L14 3M21 20L10 3M15.500 20L12 14.500 8.500 20M2 20h20', MORE = 'M12 2l8.500 5v10L12 22l-8.500-5V7zM12 8v8M8 12h8', BACK = 'M9 14L4 9l5-5M4 9h10.500a5.500 5.500 0 0 1 0 11H11', PIN = 'M12 22C7.500 17.500 4 14 4 10a8 8 0 0 1 16 0c0 4-3.500 7.500-8 12zM15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0z';
 const sign = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, opens = '<svg class="to" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 8l4-4 4 4"/></svg>';
 /** A button of the bar that opens a menu above it. */
-const opener = (id: string, name: string, icon: string, menu: string) => `<div class="pick" data-tip="${name}"><button type="button" class="hexbtn" id="${id}" aria-label="${name}" aria-expanded="false">${sign(icon)}${opens}</button>${menu}</div>`;
+const opener = (id: string, name: string, icon: string, menu: string, more = '') => `<div class="pick" data-tip="${name}"><button type="button" class="hexbtn" id="${id}" aria-label="${name}" aria-expanded="false">${sign(icon)}${more}${opens}</button>${menu}</div>`;
 const markup = (r: Rules, shards: boolean) => `<div id="tails"></div><button type="button" id="dial"></button><span class="sr" role="status"></span>
 <div id="stamina" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" data-tip="Stamina"><svg aria-hidden="true"><path class="bed"/><path class="left"/><path class="marks"/><path class="end"/><path class="rim"/></svg><span>Worn out</span></div>
 <div id="ribbon"><h1></h1></div>
-<div id="bar" class="mapcard" role="group" aria-label="The party">
+<div id="bar" class="mapcard${shards ? ' full' : ''}" role="group" aria-label="The party">
   ${opener('rest', 'Rest', TENT, `<div id="rests" class="mapcard menu" role="group" aria-label="Rest or wait" hidden><button type="button" id="short" title="${esc(hours(r.short))}">${esc(r.shortName)}</button><button type="button" id="long">${esc(r.longName)}</button>
     <form><input type="number" aria-label="Hours to wait" value="4" min="${WAIT.least}" max="${WAIT.most}" step="0.5" required inputmode="decimal"><span>hours</span><button type="submit" class="hexbtn">Wait</button></form></div>`)}
+  ${opener('supply', 'Supplies', POUCH, '<div id="stores" class="mapcard menu" role="group" aria-label="Supplies" hidden></div>', '<b hidden></b>')}
   ${opener('places', 'Places', PIN, '<div id="groups" class="mapcard menu" role="group" aria-label="Places" hidden></div>')}
   <div class="pick" data-tip="Undo"><button type="button" class="hexbtn" id="undo" aria-label="Undo">${sign(BACK)}</button></div>
   ${shards ? opener('shard', 'Add shard', MORE, '<div id="rose" class="mapcard menu asks" hidden></div>') : ''}
@@ -53,13 +57,13 @@ export function wayCard(way: Way, r: Rules): string {
 /** The card of a dungeon: the choice between Atlas's generator and Watabou's map. Nothing where there is neither. */
 export function siteCard(d: Delve, dungeons?: Dungeons): string { const ways = delves(d, dungeons); return ways && `${SHUT}<h2>${esc(d.name)}</h2><p>${esc(delvesTold(d, dungeons))}</p><div class="act">${ways}</div>`; }
 
-/** What the bar needs of the world it is for. encounters: none where nothing is met. look: brings a spot of it into view. */
-export interface Ground { grid: Lattice; rules: Rules; encounters?: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle }
+/** What the bar needs of the world it is for. encounters: none where nothing is met. look: brings a spot of it into view. roster: knows who is in the party. */
+export interface Ground { grid: Lattice; rules: Rules; encounters?: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle; roster?: Pick<Roster, 'followed'> }
 
 export class ClockBar {
   readonly el: HTMLElement;
   private map: FlatMap | null = null; private desk: MeetDesk | null = null; private gone = new AbortController(); private way: Way | null = null; private rules: Rules | null = null;
-  private omened: Omen | null = null; private sky: { dial: ReturnType<typeof skyDial>; hours: ReturnType<typeof daylight>; art: ArtStyle; light: ReturnType<typeof lightOf>; stamina: ReturnType<typeof staminaBar>; cloth: ReturnType<typeof banner>; named: string } | null = null; private listed = '';
+  private omened: Omen | null = null; private sky: { dial: ReturnType<typeof skyDial>; hours: ReturnType<typeof daylight>; art: ArtStyle; light: ReturnType<typeof lightOf>; stamina: ReturnType<typeof staminaBar>; cloth: ReturnType<typeof banner>; named: string } | null = null; private listed = ''; private stores = () => {};
   /** moved: hears when the dial and the bar come or go. */
   constructor(stage: HTMLElement, private moved: () => void) { this.el = createDiv(); this.el.className = 'hexcrawl hexcrawl-over'; this.el.hidden = true; stage.append(this.el); }
   private find<E extends HTMLElement = HTMLElement>(q: string) { return this.el.querySelector<E>(q); }
@@ -84,16 +88,17 @@ export class ClockBar {
   /** The map is a small one now, or no longer. */
   fit(small: boolean) { if (small === this.small) return; this.el.classList.toggle('phone', small); if (this.map) this.draw(this.map); }
 
-  private wire(map: FlatMap, { shards, look, dungeons }: Ground) {
+  private wire(map: FlatMap, { shards, look, dungeons, roster }: Ground) {
     const { signal } = this.gone, doc = this.el.ownerDocument, button = (q: string) => this.find<HTMLButtonElement>(q), form = this.find<HTMLFormElement>('form'), groups = this.find('#groups'), rose = this.find('#rose');
-    const menus = [[button('#rest'), this.find('#rests')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
+    const menus = [[button('#rest'), this.find('#rests')], [button('#supply'), this.find('#stores')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
     tellNames(this.find('#bar'));
     /** back: whether the button it came from takes the keyboard again. */
     const fold = (back: boolean) => { for (const [b, menu] of menus) { if (menu.hidden) continue; menu.hidden = true; unfolded(b, false); if (back) b.focus(); } };
     for (const [b, menu] of menus) b.onclick = () => {
       const open = !menu.hidden; fold(open); if (open) return; menu.hidden = false; unfolded(b, true); if (menu === rose) { askWay(rose, shards, map.at(), () => fold(true)); return; }
-      if (menu === groups) this.list(map); menu.querySelector<HTMLElement>('button, summary')?.focus();
+      if (menu === groups) this.list(map); menu.querySelector<HTMLElement>('input, button, summary')?.focus();
     };
+    this.stores = larder(button('#supply'), this.find('#stores'), { now: () => map.told().supplies, mouths: () => mouthsOf(roster), set: s => map.supply(s) });
     const spend = (how: Parameters<FlatMap['rest']>[0]) => { fold(true); void map.rest(how).catch(e => console.error(e)); };
     button('#short').onclick = () => spend('short'); button('#long').onclick = () => spend('long'); button('#undo').onclick = () => map.undo(); form.onsubmit = e => { e.preventDefault(); spend(form.querySelector('input').valueAsNumber); };
     groups.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const at = map.places()[Number(b.dataset.i)]; fold(true); if (!at) return; look(at.x, at.z); this.site(at.kind === 'Dungeon' ? at : null, dungeons); };
@@ -114,7 +119,7 @@ export class ClockBar {
     fill(el, placesMenu(all.map(({ name, kind }, i) => ({ name, kind, i })), new Set([...el.querySelectorAll<HTMLElement>('details[open]')].map(d => d.dataset.group))));
   }
   private journey(map: FlatMap, way: Way | null, busy: boolean) {
-    this.find<HTMLButtonElement>('#rest').disabled = busy; if (busy) this.find<HTMLButtonElement>('#undo').disabled = true;
+    for (const q of ['#rest', '#supply']) this.find<HTMLButtonElement>(q).disabled = busy; if (busy) this.find<HTMLButtonElement>('#undo').disabled = true;
     if (way === this.way) return; this.way = way; const card = this.find('#way'), held = card.contains(this.el.ownerDocument.activeElement); card.hidden = !way; if (!way) { card.replaceChildren(); return; }
     fill(card, wayCard(way, this.rules)); const on = (q: string, job: () => void) => { const b = card.querySelector<HTMLButtonElement>(q); if (b) b.onclick = job; }, go = (job: Promise<void>) => { void job.catch(e => console.error(e)); };
     on('.shut', () => map.leave()); on('.count', () => go(map.count(false))); on('.camps', () => go(map.count(true))); on('.on', () => map.answer('on')); on('.instead', () => map.answer('rest'));
@@ -130,6 +135,6 @@ export class ClockBar {
     dial.title = [`${time}, ${by}`, words].filter(Boolean).join('\n'); dial.ariaLabel = `Day ${day}, ${time}, ${by}`; dial.setAttribute('aria-description', words); dial.setAttribute('aria-disabled', String(!o?.front)); put(this.find('.sr'), `Day ${day}, ${time}, ${by}. ${words}`.trim());
     this.el.classList.toggle('untiring', s.stamina == null); sky.stamina(s.worn ? 0 : s.stamina ?? 1, s.worn, small);
     const named = `${s.place}/${small}`; if (sky.named !== named) { sky.named = named; this.el.style.setProperty('--grow', `${sky.cloth(s.place, small)}px`); }
-    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.desk?.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
+    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.stores(); this.desk?.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
   }
 }
