@@ -7,6 +7,7 @@ import type { Chart } from '../generator/chart';
 import { latticeOf } from '../generator/hex';
 import { openIn } from '../generator/shards';
 import type { Shards } from '../generator/shards';
+import type { Almanac } from '../party/calendar';
 import { partyOf, setOut, viewOf } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 import { ART_STYLES, artInfo, artOf } from './art';
@@ -37,8 +38,8 @@ export interface FlatView {
   dispose(): void;
 }
 /** player: a screen for the players. Unexplored land is covered, there is no bar, the flag cannot be moved, and nothing is written. That hides things and guards nothing. own: the journey. near: where to look at first, or else at the party. worlds: goes back to where a world is chosen. */
-/** own: the journey of no party. bridge: what the plugin has for the map, as for the 3D one: the parties, encounters, the travel log, character sheets and dungeons. It hears from the map, and can move its party. Notes on hexes are not shown here. art: how the map is drawn; onArt: hears when another style is chosen here. */
-export interface FlatOptions { player?: boolean; own: Journey; rules?: Rules; shards?: Shards; near?: Eye; worlds?: () => void; bridge?: Bridge; art?: ArtStyle; onArt?: (art: ArtStyle) => void }
+/** own: the journey of no party. bridge: what the plugin has for the map, as for the 3D one: the parties, encounters, the travel log, character sheets and dungeons. It hears from the map, and can move its party. Notes on hexes are not shown here. art: how the map is drawn; onArt: hears when another style is chosen here. almanac: keeps the calendar of this world. */
+export interface FlatOptions { player?: boolean; own: Journey; almanac: Almanac; rules?: Rules; shards?: Shards; near?: Eye; worlds?: () => void; bridge?: Bridge; art?: ArtStyle; onArt?: (art: ArtStyle) => void }
 
 /** How near the map is at first, as in an Atlas scene. */
 const NEAR = .7;
@@ -50,7 +51,7 @@ const KIT = (worlds: boolean, other = '') => `<div id="note" class="mapcard" rol
   <div id="gear" data-tip="Settings"><button type="button" class="hexbtn" id="settings" aria-expanded="false" aria-controls="layers" aria-label="Settings">${svg('M4 8h8M18 8h2M4 16h2M12 16h8M18 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z')}</button>
   <div id="layers" class="mapcard"><h2></h2>${worlds || other ? `<div class="gm">${worlds ? '<button type="button" class="hexbtn" id="worlds">Worlds</button>' : ''}${other && `<button type="button" class="hexbtn" id="bridge">${esc(other)}</button>`}</div>` : ''}<label class="pick-art">Art style<select id="art">${ART_STYLES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label><label><input type="checkbox" id="weather">Weather</label></div></div></div>`;
 
-export function mountFlat(element: HTMLElement, chart: Chart, { player = false, own, rules = RULES, shards, near, worlds, bridge, art: style, onArt }: FlatOptions): FlatView {
+export function mountFlat(element: HTMLElement, chart: Chart, { player = false, own, almanac, rules = RULES, shards, near, worlds, bridge, art: style, onArt }: FlatOptions): FlatView {
   const end = new AbortController(), { signal } = end, gone = () => signal.aborted, L = latticeOf(chart), F = flatOf(chart), lies = openIn(chart), win = element.ownerDocument.defaultView, calm = win.matchMedia('(prefers-reduced-motion:reduce)').matches;
   const root = createDiv(), sheet = createEl('canvas'), g = sheet.getContext('2d'), kit = createDiv(); root.className = 'hexcrawl-stage'; sheet.className = 'hexcrawl-sheet'; sheet.tabIndex = 0;
   sheet.ariaLabel = `Map of ${chart.name}. Drag to move, scroll to zoom. Arrow keys move, plus and minus zoom.${player ? '' : ' Drag the flag to move the party.'}`;
@@ -65,7 +66,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   let due = 0; const soon = () => { if (!due) due = win.setTimeout(() => { due = 0; refresh(); }, 0); };
   /** Tells the plugin where the party stands. */
   const stands = () => { if (bridge && !gone()) bridge.placed(...L.hexCentre(...map.at()), false); };
-  const map: FlatMap | null = player ? null : flatMap(chart, { read: kept, write: S => { journey.write(S); bridge?.wrote?.(); soon(); } }, band && { id: band.id, name: band.name }, rules, encounters, () => { soon(); stands(); }, (S, t) => sky.at(S, t), bridge?.logs, band && bridge.sheets ? given => bridge.sheets.offer(band.id, given) : undefined);
+  const map: FlatMap | null = player ? null : flatMap(chart, { read: kept, write: S => { journey.write(S); bridge?.wrote?.(); soon(); } }, band && { id: band.id, name: band.name }, rules, encounters, () => { soon(); stands(); }, (S, t) => sky.at(S, t), bridge?.logs, band && bridge.sheets ? given => bridge.sheets.offer(band.id, given) : undefined, almanac);
   const state = () => map ? map.state() : watched ??= look();
   // For players' screens the same question is answered by a map that writes nothing.
   const still = map ?? flatMap(chart, { read: () => ({ state: structuredClone(state()), view: {} }), write() {} }, null, rules);
@@ -79,7 +80,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   function refresh() {
     if (gone()) return; const S = state(); party = spot(S.q, S.r);
     const now = S.fog === false ? '' : S.seen.join(' ') || ' '; if (now !== seen) { seen = now; veil = null; if (now) { veil = new Path2D(); veil.rect(0, 0, F.width, F.height); for (const ring of ringsOf(L, new Set(S.seen))) trace(veil, ring, true); } }
-    clock?.show(map, { grid: L, rules, encounters, shards, dungeons: bridge?.dungeons, art, roster, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
+    clock?.show(map, { grid: L, rules, encounters, shards, dungeons: bridge?.dungeons, art, roster, almanac, look: (x, z) => fly(...F.to(x, z)) }); $<HTMLInputElement>('#weather').checked = S.weather !== false; if (!ready) { stir(); return; } // the first sky takes a moment, and the map is there before it
     const { omen, drawn } = sky.now(S, (q, r) => still.water(q, r)); drawings = drawn().filter(d => !player || !d.hidden || S.fog === false).map(d => { const path = new Path2D(); trace(path, d.points, !!d.fill); for (const hole of d.holes ?? []) trace(path, hole, true); return { d, path }; }); clock?.omen(omen); stir();
   }
   let telling = 0; const tell = (text: string) => { const note = $('#note'); note.textContent = text; note.hidden = false; win.clearTimeout(telling); telling = win.setTimeout(() => { note.hidden = true; }, 5000); };
@@ -181,7 +182,7 @@ export function mountFlat(element: HTMLElement, chart: Chart, { player = false, 
   // A moment later, so that whoever put the map there has it in hand when it hears of it. gone: also where it was closed before that.
   if (bridge) { void Promise.resolve().then(() => { if (!gone()) bridge.ready(map); }); signal.addEventListener('abort', () => bridge.gone()); }
   refresh(); const sized = new ResizeObserver(fit); sized.observe(root); fit();
-  signal.addEventListener('abort', () => { sized.disconnect(); win.cancelAnimationFrame(frame); win.clearTimeout(due); win.clearTimeout(telling); map?.end(); clock?.show(null, { grid: L, rules, shards, look() {} }); whole?.close(); for (const p of pieces.values()) p.image.close(); pieces.clear(); root.remove(); });
+  signal.addEventListener('abort', () => { sized.disconnect(); win.cancelAnimationFrame(frame); win.clearTimeout(due); win.clearTimeout(telling); map?.end(); clock?.show(null, { grid: L, rules, shards, almanac, look() {} }); whole?.close(); for (const p of pieces.values()) p.image.close(); pieces.clear(); root.remove(); });
   void (async () => {
     await restyle(); if (gone()) return;
     await new Promise(done => win.setTimeout(done, 120)); ready = true; refresh();

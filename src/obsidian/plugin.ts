@@ -18,6 +18,8 @@ import { rulesOf } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
 import { mountSides } from '../map/sides';
 import { mountFlat } from '../map/viewer';
+import { calendarOf } from '../party/calendar';
+import type { Almanac, Calendar } from '../party/calendar';
 import { choiceOf } from '../party/encounters';
 import type { Choice } from '../party/encounters';
 import { partyOf, storeIn, views } from '../party/journey';
@@ -48,8 +50,8 @@ const VIEW = 'hexcrawl-3d', ICON = 'mountain-snow'; // the former name of the pl
 const FORMER = '1122190369';
 const LICENCE = 'https://github.com/Azgaar/Fantasy-Map-Generator/blob/master/LICENSE';
 
-/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its id. made: those ids, the newest last, since an object puts ids that are plain numbers in order of size. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. moving: whether Atlas shows its own weather over the party on the flat map. encounters: when something is met, and the tables for it. plain: the generated worlds that are played in 2D only, by their ids. flats: those that were last seen in 2D in the map's tab, without Atlas. styles: the art style of each world, by its id, and nothing for Classic. logging: whether there is a travel log; logFolder: where new ones go; logs: the note of each journey, by its world and its party. dungeons: the scenes that Atlas's generator made for dungeons on the map. sheets: whether rests and failed saves are offered to the character sheets, once the GM has chosen. */
-interface Data extends Book { plain: string[]; flats: string[]; styles: Record<string, ArtStyle>; scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; made: string[]; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; moving: boolean; encounters: Choice; journeys: Record<string, State>; logging: boolean; logFolder: string; logs: Shelved; dungeons: Delved; sheets?: boolean }
+/** What is kept in data.json. maps: each as one string, or Obsidian would write every number of it on a line of its own. charts: the generated worlds, each as one string, by its id. made: those ids, the newest last, since an object puts ids that are plain numbers in order of size. world: the one of them that is on, or nothing while it is the drawn maps. journeys: those of no party, by the first map's seed or the generated world's. custom: the GM's own rules, while a game system is chosen in their place. hexNotes: whether notes on hexes are shown at all; hexFolder: where new ones go. moving: whether Atlas shows its own weather over the party on the flat map. encounters: when something is met, and the tables for it. plain: the generated worlds that are played in 2D only, by their ids. flats: those that were last seen in 2D in the map's tab, without Atlas. styles: the art style of each world, by its id, and nothing for Classic. calendars: that of each world, by its id. logging: whether there is a travel log; logFolder: where new ones go; logs: the note of each journey, by its world and its party. dungeons: the scenes that Atlas's generator made for dungeons on the map. sheets: whether rests and failed saves are offered to the character sheets, once the GM has chosen. */
+interface Data extends Book { plain: string[]; flats: string[]; styles: Record<string, ArtStyle>; calendars: Record<string, Calendar>; scenes: Scenes; name: string; maps: string[]; charts: Record<string, string>; made: string[]; world: string; rules: Rules; custom?: Rules; unit: Unit; folder: string; hexNotes: boolean; hexFolder: string; moving: boolean; encounters: Choice; journeys: Record<string, State>; logging: boolean; logFolder: string; logs: Shelved; dungeons: Delved; sheets?: boolean }
 
 const landed = (w: World) => !!w.chart || !!w.maps.length;
 
@@ -115,6 +117,12 @@ export default class HexcrawlPlugin extends Plugin {
   get art(): ArtStyle { return artOf(this.kept.styles[this.worldKey()]); }
   set art(style: ArtStyle) { const next = artOf(style); if (next === this.art) return; this.chooseArt(this.worldKey(), next); }
   private chooseArt(id: string, style: ArtStyle) { if (style === 'classic') delete this.kept.styles[id]; else this.kept.styles[id] = style; this.save(); }
+  /** The calendar of a world. It stays that world's, also when another one is gone over to. */
+  calendar(id: string): Calendar | undefined { return this.kept.calendars[id]; }
+  get almanac(): Almanac {
+    const id = markOf(this.world), { kept } = this;
+    return { get now() { return kept.calendars[id]; }, set: c => { kept.calendars[id] = c; this.save(); this.notes.dated(); this.atlas.heed(); } };
+  }
   get rules() { return this.kept.rules; }
   get custom() { return this.kept.custom; }
   set custom(r: Rules | undefined) { this.kept.custom = r; }
@@ -140,7 +148,7 @@ export default class HexcrawlPlugin extends Plugin {
   async onload() {
     joinUpdates(this, changelog);
     if (requireApiVersion('1.8.7')) { const { app } = this; storeIn({ get: k => app.loadLocalStorage(k) as unknown, set: (k, v) => { app.saveLocalStorage(k, v); } }); }
-    const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, plain: Array.isArray(saved?.plain) ? saved.plain : [], flats: Array.isArray(saved?.flats) ? saved.flats : [], styles: saved?.styles && typeof saved.styles === 'object' ? { ...saved.styles } : {}, made: Array.isArray(saved?.made) ? saved.made : [], rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, logging: saved?.logging !== false, logFolder: folderOf(saved?.logFolder) || LOGS, logs: saved?.logs ?? {}, dungeons: saved?.dungeons ?? {}, encounters: choiceOf(saved?.encounters) };
+    const saved = await this.loadData() as Partial<Data> | null, data: Data = this.kept = { scenes: {}, following: '', parties: {}, name: '', maps: [], charts: {}, world: '', journeys: {}, ...saved, plain: Array.isArray(saved?.plain) ? saved.plain : [], flats: Array.isArray(saved?.flats) ? saved.flats : [], styles: saved?.styles && typeof saved.styles === 'object' ? { ...saved.styles } : {}, calendars: Object.fromEntries(Object.entries(saved?.calendars ?? {}).flatMap(([id, c]) => { const is = calendarOf(c); return is ? [[id, is]] : []; })), made: Array.isArray(saved?.made) ? saved.made : [], rules: rulesOf(saved?.rules), ...saved?.custom && { custom: rulesOf(saved.custom) }, unit: saved?.unit === 'km' ? 'km' : 'mi', folder: folderOf(saved?.folder) || FOLDER, hexNotes: saved?.hexNotes !== false, hexFolder: folderOf(saved?.hexFolder) || HEXES, moving: saved?.moving === true, logging: saved?.logging !== false, logFolder: folderOf(saved?.logFolder) || LOGS, logs: saved?.logs ?? {}, dungeons: saved?.dungeons ?? {}, encounters: choiceOf(saved?.encounters) };
     this.world = this.generated(data.world) ?? this.drawn; this.places = new AddedPlaces(this, () => this.world.chart ? markOf(this.world) : DRAWN); await this.places.load();
     sortByWorld(data, data.journeys, markOf(this.world) || (Object.values(saved?.parties ?? {}).some(p => (p as { state?: unknown }).state) ? FORMER : '')); // journeys but no maps: they were made on the former one
     // A walk changes a lot at once: it is written when a moment has passed, and at the latest when the plugin is switched off.
@@ -166,7 +174,7 @@ export default class HexcrawlPlugin extends Plugin {
   private static forScenes(plugin: HexcrawlPlugin): Rest {
     return {
       open: () => plugin.open(), close: () => plugin.app.workspace.detachLeavesOfType(VIEW), mount: (el, bridge) => plugin.mount(el, bridge),
-      get blank() { return !landed(plugin.world); }, plain: world => plugin.flatOnly(world), get art() { return plugin.art; }, get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => plugin.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? plugin.generated(world) : plugin.drawn; if (w) plugin.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; }, get sheets() { return plugin.sheets; },
+      get blank() { return !landed(plugin.world); }, plain: world => plugin.flatOnly(world), get art() { return plugin.art; }, get almanac() { return plugin.almanac; }, get chart() { return plugin.world.chart; }, get grid() { return plugin.grid; }, get lies() { return plugin.lies; }, get shards() { return plugin.shards; }, land: () => landOf(plugin.world), get dungeons() { return plugin.dungeons; }, get moving() { return plugin.moving; }, own: () => plugin.own(), hexNotes: () => plugin.hexNotes ? plugin.hexes.notes() : [], get encounters() { return plugin.encounters; }, turn: world => { const w = world ? plugin.generated(world) : plugin.drawn; if (w) plugin.turn(w); return !!w; }, get name() { return nameOf(plugin.world); }, get rules() { return plugin.rules; }, get unit() { return plugin.unit; }, get logging() { return plugin.logging; }, get sheets() { return plugin.sheets; },
     };
   }
 
@@ -177,7 +185,7 @@ export default class HexcrawlPlugin extends Plugin {
     const { chart } = this.world, { atlas } = this; if (!chart) return this.mount(el, atlas.bridge('tab')); const id = idOf(chart), flat = this.plain || this.kept.flats.includes(id);
     const sides = mountSides(el, {
       flat, near, alone: this.plain || !flat && atlas.ready, flipped: on => this.seeFlat(id, on), fault: 'The 3D map could not be opened. Close this tab and open it again.',
-      sheet: (place, eye) => mountFlat(place, chart, { own: this.own(), rules: structuredClone(this.rules), shards: this.shards, near: eye, art: this.art, onArt: style => { this.art = style; }, bridge: this.tied(atlas.bridge('sheet')) }),
+      sheet: (place, eye) => mountFlat(place, chart, { own: this.own(), almanac: this.almanac, rules: structuredClone(this.rules), shards: this.shards, near: eye, art: this.art, onArt: style => { this.art = style; }, bridge: this.tied(atlas.bridge('sheet')) }),
       solid: () => Promise.resolve(place => this.mount(place, atlas.bridge('tab'))),
     });
     return { dispose: () => sides.dispose(), eye: () => sides.view && { world: id, eye: sides.view.eye() } };
@@ -185,7 +193,7 @@ export default class HexcrawlPlugin extends Plugin {
   /** The 3D map in an element, or while there is no world yet, the way to one. */
   mount(el: HTMLElement, bridge: Bridge): Hexcrawl {
     const { world, places } = this;
-    if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, art: this.art, onArt: style => { this.art = style; this.atlas.heed(); }, lies: this.lies, shards: this.shards, village: t => village(t) ?? places.village(t), city: t => city(t) ?? places.city(t), adds: t => village(t) || city(t) ? undefined : places.adds(t) }, { bridge: this.tied(bridge), own: this.own() });
+    if (landed(world)) return mountHexcrawl(el, { name: nameOf(world), maps: landOf(world), rules: structuredClone(this.rules), unit: this.unit, almanac: this.almanac, art: this.art, onArt: style => { this.art = style; this.atlas.heed(); }, lies: this.lies, shards: this.shards, village: t => village(t) ?? places.village(t), city: t => city(t) ?? places.city(t), adds: t => village(t) || city(t) ? undefined : places.adds(t) }, { bridge: this.tied(bridge), own: this.own() });
     return this.begin(el);
   }
   /** The page where a world is generated, or an earlier one opened. */
@@ -204,7 +212,7 @@ export default class HexcrawlPlugin extends Plugin {
   private get ids() { const { charts, made } = this.kept; return [...Object.keys(charts).filter(id => !made.includes(id)), ...made.filter(id => id in charts)]; }
   private shelf: Shelf = {
     list: () => this.worlds, keep: (_, chart) => { const id = idOf(chart); this.kept.charts[id] = JSON.stringify(chart); this.kept.made = [...this.kept.made.filter(m => m !== id), id]; this.save(); return true; },
-    forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties, logs } = this.kept; for (const k in logs) if (k.startsWith(id + '/')) delete logs[k]; delete charts[id]; this.kept.made = this.kept.made.filter(m => m !== id); delete journeys[id]; this.choosePlain(id, false); this.seeFlat(id, false); this.chooseArt(id, 'classic'); this.dungeons.forget(id); dropWorld(id).catch(e => console.error(e)); this.places.forget(id).catch(e => console.error(e)); for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
+    forget: id => { if (id === this.kept.world) this.turn(this.drawn); const { charts, journeys, scenes, parties, logs } = this.kept; for (const k in logs) if (k.startsWith(id + '/')) delete logs[k]; delete charts[id]; this.kept.made = this.kept.made.filter(m => m !== id); delete journeys[id]; this.choosePlain(id, false); this.seeFlat(id, false); this.chooseArt(id, 'classic'); delete this.kept.calendars[id]; this.dungeons.forget(id); dropWorld(id).catch(e => console.error(e)); this.places.forget(id).catch(e => console.error(e)); for (const p of Object.values(parties)) delete p.worlds[id]; for (const k in scenes) if (worldIn(k) === id) delete scenes[k]; this.save(); },
   };
   private generated(id: string): World | null { const c = this.kept.charts[id]; return c ? { name: '', maps: [], chart: JSON.parse(c) as Chart } : null; }
   /** The world of drawn maps, also while a generated one is on. */

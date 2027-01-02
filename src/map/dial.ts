@@ -1,6 +1,8 @@
 // The sky over the party as a dial: the sun and the moon at opposite ends of one wheel, which turns half round for a day and half for a night,
-// the number of the day, and the weather when the party stands in it. It shows no hours: players see only roughly how late it is.
+// the number of the day or its date, and the weather when the party stands in it. With a calendar the moon is the first of its moons, in its phase. It shows no hours: players see only roughly how late it is.
 import { fill } from './markup';
+import { litPath, phaseOf, dateOf } from '../party/calendar';
+import type { Calendar } from '../party/calendar';
 import { clock, spanAt, type Hours } from './clock';
 import { between as blend, styled, toneOf } from './tone';
 import type { Tone } from './tone';
@@ -68,18 +70,20 @@ function art(kind: Shown, night: boolean, small: boolean): [string, string] {
   return ['', ''];
 }
 
-/** Puts the dial in its element, and returns what sets it to a time and what puts it under a weather. */
-export function skyDial(el: HTMLElement, hours: Hours) {
+/** The crescent the moon is without a calendar. */
+const CRESCENT = 'M3.500-9.500A10 10 0 1 0 9.500 3.500 8 8 0 0 1 3.500-9.500z', MOONLIGHT = '#f7f0d2';
+/** Puts the dial in its element, and returns what sets it to a time and what puts it under a weather. dates: the calendar as it is now, where one is used. */
+export function skyDial(el: HTMLElement, hours: Hours, dates: () => Calendar | undefined = () => undefined) {
   fill(el, `<svg viewBox="0 0 200 98" preserveAspectRatio="none" aria-hidden="true">
     <defs><linearGradient id="dialsky" x1="0" y1="0" x2="0" y2="1"><stop offset=".1"/><stop offset=".9"/></linearGradient></defs>
     <path fill="url(#dialsky)" d="M0 0h200v98H0z"/>
     <g class="stars" fill="${PALE}">${STARS.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
     <g class="orbs" stroke="${DARK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><g class="sun"><path d="${RAYS}" stroke-width="2"/><circle r="8.5"/></g>
-    <path class="moon" d="M3.500-9.500A10 10 0 1 0 9.500 3.500 8 8 0 0 1 3.500-9.500z" fill="#f7f0d2"/></g>
+    <g class="moon"><circle r="10" fill="#3b4760"/><path d="${CRESCENT}" fill="${MOONLIGHT}"/></g></g>
     <g class="wx"></g>
     <path class="far" d="M0 79l13-9 11 7 14-11 15 13 12-6 17 9 20-3 17 4 14-10 12 6 16-13 14 12 11-7 14 9v19H0z"/>
-    <path class="near" d="M0 85q22-9 46-1t52 4 50-4 52 0v14H0z"/><g class="wx"></g></svg><b></b>`);
-  const $ = (q: string) => el.querySelector<SVGElement>(q), [top, low] = el.querySelectorAll('stop'), number = el.querySelector('b'), [behind, before] = el.querySelectorAll<SVGElement>('.wx');
+    <path class="near" d="M0 85q22-9 46-1t52 4 50-4 52 0v14H0z"/><g class="wx"></g></svg><b></b><small></small>`);
+  const $ = (q: string) => el.querySelector<SVGElement>(q), [top, low] = el.querySelectorAll('stop'), number = el.querySelector('b'), month = el.querySelector('small'), shade = el.querySelector<SVGElement>('.moon circle'), lit = el.querySelector('.moon path'), [behind, before] = el.querySelectorAll<SVGElement>('.wx');
   const sun = $('.sun'), moon = $('.moon'), orbs = $('.orbs'), stars = $('.stars'), far = $('.far'), near = $('.near');
   const between = (a: string, b: string, k: number) => styled(blend(toneOf(a), toneOf(b), k)); let kind: Shown = 'Clear', drawn = '', night = 0, last: [number, Sky] = null;
   const dim = () => el.querySelectorAll<SVGElement>('.wx>g').forEach((g, i) => g.style.opacity = String(i % 2 ? night : 1 - night)); // the day's drawing gives way to the night's
@@ -91,7 +95,8 @@ export function skyDial(el: HTMLElement, hours: Hours) {
     far.style.fill = between(day[2], dark[2], night); near.style.fill = between(day[3], dark[3], night);
     const dusky = fair && sky.back.r * .3 + sky.back.g * .59 + sky.back.b * .11 < .22; number.style.color = dusky ? PALE : (night > .5 ? dark : day)[4];
     sun.style.fill = between(SUN[0], SUN[1], (1 - high) ** 3); orbs.style.opacity = String(day[5] + (dark[5] - day[5]) * night); stars.style.opacity = String(fair ? night : 0); dim();
-    const n = String(clock(t).day); if (number.textContent !== n) number.textContent = n;
+    month.style.color = number.style.color; const d = clock(t).day, c = dates(), on = c && dateOf(c, d), n = String(on ? on.day : d), name = on ? c.months[on.month].name : ''; if (number.textContent !== n) number.textContent = n; if (month.textContent !== name) month.textContent = name; el.classList.toggle('dated', !!on);
+    const m = c?.moons[0], is = m ? litPath(phaseOf(m, d), 10) : CRESCENT; shade.style.display = m ? '' : 'none'; if (lit.getAttribute('d') !== is) lit.setAttribute('d', is); lit.setAttribute('fill', m?.color ?? MOONLIGHT);
   };
   const weather = (now: Shown, small: boolean) => {
     const is = now + small; if (is === drawn) return; drawn = is; kind = now;

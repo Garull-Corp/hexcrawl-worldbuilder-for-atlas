@@ -4,6 +4,8 @@ import { key } from '../generator/hex';
 import type { Lattice } from '../generator/hex';
 import type { Hex, Spot } from '../generator/types';
 import { kindOf } from '../generator/world';
+import { dayTold, inUse } from '../party/calendar';
+import type { Almanac } from '../party/calendar';
 import { metOnWay } from '../party/encounters';
 import type { Checks, Onward } from '../party/encounters';
 import { meetStorm } from '../party/journey';
@@ -21,8 +23,8 @@ import type { Ahead, Best, LandKind, Means, Rules } from './rules';
 import { feltAt, harsh, nameOf, speedIn } from './weather';
 import type { Front } from './weather';
 
-/** The land a journey leads over, and the party on it. S: the journey itself, which is changed as the party goes. hex: nothing where the map has none. pairs: the steps that go by road (pairsOf). icy: whether there is ice in a hex that bears the party, now or at some hour. fronts: the weather as it lies now, none while it is switched off. log: writes down what the party does. toll: notes what of it concerns the characters' sheets. */
-export interface Country { S: State; rules: Rules; L: Lattice; hex: (k: string) => Hex | undefined; pairs: ReadonlySet<string>; icy: (q: number, r: number, t?: number) => boolean; fronts: () => Front[]; log?: Recorder; toll?: Tally }
+/** The land a journey leads over, and the party on it. S: the journey itself, which is changed as the party goes. hex: nothing where the map has none. pairs: the steps that go by road (pairsOf). icy: whether there is ice in a hex that bears the party, now or at some hour. fronts: the weather as it lies now, none while it is switched off. log: writes down what the party does. toll: notes what of it concerns the characters' sheets. almanac: the calendar that days are told by, where there is one. */
+export interface Country { S: State; rules: Rules; L: Lattice; hex: (k: string) => Hex | undefined; pairs: ReadonlySet<string>; icy: (q: number, r: number, t?: number) => boolean; fronts: () => Front[]; log?: Recorder; toll?: Tally; almanac?: Almanac }
 /** What the map does while the party is on its way. gone: the map is closed, and nothing more is to happen. */
 export interface Guide {
   gone(): boolean;
@@ -51,7 +53,7 @@ export const savesTold = (S: Pick<State, 'pushed'>, n: number, r: Rules) => `<p>
 /** What the weather did cost, where that is worth a word. */
 export const lateTold = (delay: number) => delay * 60 >= 1 ? `The weather cost the party ${spell(delay)}.` : '';
 
-export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Country) {
+export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll, almanac }: Country) {
   const LONG = mid(rules.longName), at = (q: number, r: number) => hex(key(q, r));
   /** Open water, which a party on foot cannot enter. Ice is as good as land. */
   const wet = (q: number, r: number, t = S.t) => at(q, r).t === 'water' && !icy(q, r, t), groundIn = (h: Hex): LandKind => icy(h.q, h.r) ? 'arctic' : kindOf(h);
@@ -99,10 +101,10 @@ export function travels({ S, rules, L, hex, pairs, icy, fronts, log, toll }: Cou
     return isFree(means()) ? 'No way there.' : where === 'water' && icy(S.q, S.r) ? 'The ice holds the ship fast. The party can go on foot, or wait for the thaw.' : where === 'water' ? 'No way there by water. The party can sail water hexes and land at the shore.' : h.molten ? 'Molten rock. Only those who fly can cross it.' : h.t === 'water' && !icy(...to) && !canGo(means(), true) ? `Open water.${(by => by && ` It can be crossed by other means of travel: ${by}.`)(ways(true))}` : where === 'both' ? 'No way there.' : 'No way there over land.';
   }
   function tripOf(route: Spot[]): Trip {
-    const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hours = legs.reduce((a, b) => a + b), wait = hours - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, rules), dawn = () => clock(walk(S, legs, true, rules).t).day, day = clock(S.t + hours).day;
+    const legs = route.slice(1).map((b, i) => legHours(route[i], b)), hours = legs.reduce((a, b) => a + b), wait = hours - route.slice(1).reduce((n, b, i) => n + fairHours(route[i], b), 0), on = walk(S, legs, false, rules), dates = inUse(almanac), told = (n: number) => esc(dayTold(dates, n)), dayAt = (t: number) => told(clock(t).day), day = dayAt(S.t + hours);
     const far = tiring() && (rules.tired === 'rest' ? worn(walk(S, legs.slice(0, -1), false, rules), rules) : on.pushed > S.pushed);
-    const short = rules.free ? '' : lacking(S.supplies, S.t, far ? walk(S, legs, true, rules).t : S.t + hours);
-    return { hexes: legs.length, hours, far, soon: `${rules.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on day ${day}`}${short && '<br>Supplies will not last'}`, more: `${rules.free ? ' No time goes by.' : far ? `${rules.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: day ${clock(on.t).day}, with ${esc(many(rules.check))} up to ${esc(rules.target)} ${saveDC({ pushed: on.pushed - 1 }, rules)}.`}<br>With ${esc(many(LONG))}: day ${dawn()}.` : ` Arrive on day ${day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}${short && `<br>${short}`}` };
+    const short = rules.free ? '' : lacking(S.supplies, S.t, far ? walk(S, legs, true, rules).t : S.t + hours, told);
+    return { hexes: legs.length, hours, far, soon: `${rules.free ? 'No time goes by' : far ? 'Too far for one day' : `Arrive on ${day}`}${short && '<br>Supplies will not last'}`, more: `${rules.free ? ' No time goes by.' : far ? `${rules.tired === 'rest' ? `<br>Too far without ${esc(one(LONG))}.` : `<br>Straight on: ${dayAt(on.t)}, with ${esc(many(rules.check))} up to ${esc(rules.target)} ${saveDC({ pushed: on.pushed - 1 }, rules)}.`}<br>With ${esc(many(LONG))}: ${dayAt(walk(S, legs, true, rules).t)}.` : ` Arrive on ${day}.`}${wait * 60 >= 1 ? `<br>${spell(wait)} of it is due to the weather${legs.length > 1 ? ' as it lies now, which can change on the way' : ''}.` : ''}${short && `<br>${short}`}` };
   }
 
   /** Takes the party along a way. rests: it makes camp whenever it is worn out. Nothing comes back when the map was closed meanwhile. */

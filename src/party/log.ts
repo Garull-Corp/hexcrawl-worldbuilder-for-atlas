@@ -4,6 +4,8 @@ import { clock, hours } from '../map/clock';
 import { distance, many, mid, one } from '../map/rules';
 import type { Unit } from '../map/rules';
 import type { Spot } from '../generator/types';
+import { longDate } from './calendar';
+import type { Calendar } from './calendar';
 import type { Met } from './encounters';
 import type { State } from './journey';
 
@@ -43,14 +45,14 @@ export function recorder(S: Pick<State, 'q' | 'r' | 't' | 'log'>, place: (q: num
 }
 
 /* ---------- how it reads ---------- */
-/** name, hex: the name or the number of a place as it is to stand there, with a link where there is a note to link to. */
-export interface Style { unit: Unit; name: (at: Place) => string; hex: (at: Place) => string }
+/** name, hex: the name or the number of a place as it is to stand there, with a link where there is a note to link to. calendar: the one whose dates stand with the days, if any. */
+export interface Style { unit: Unit; name: (at: Place) => string; hex: (at: Place) => string; calendar?: Calendar }
 export const dayOf = (e: Entry) => clock(e.t).day;
 const HOUR = (t: number, day: number) => { const c = clock(t); return c.day === day ? c.time : `${c.time} on day ${c.day}`; };
 const unique = (all: string[]) => [...new Set(all)];
 
 /** The box of one day, line by line and without the last one, which tells the plugin that it is its own. */
-export function dayBox(day: number, all: Entry[], { unit, name, hex }: Style): string[] {
+export function dayBox(day: number, all: Entry[], { unit, name, hex, calendar }: Style): string[] {
   const lines: string[] = [], put = (t: number, text: string) => lines.push(`> - ${clock(t).time} ${text}`), full = (p: Place) => p[2] ? `${name(p)} (${hex(p)})` : `hex ${hex(p)}`, far = (mi: number) => distance(unit, +mi.toFixed(2));
   for (let i = 0; i < all.length; i++) {
     const e = all[i];
@@ -66,7 +68,7 @@ export function dayBox(day: number, all: Entry[], { unit, name, hex }: Style): s
     else if (all[i + 1]?.k !== 'moved') put(e.t, `Moved to ${full(e.to)}, time not counted.`); // of several moves in a row, where the party ended up
   }
   const gone = all.flatMap(e => e.k === 'go' ? [e] : []), skies = unique(all.flatMap(e => 'sky' in e && e.sky ? [e.sky] : []));
-  return [`> [!travel] ${[gone.length ? `${far(gone.reduce((n, e) => n + e.mi, 0))}, ${gone.length} hex${gone.length > 1 ? 'es' : ''}` : 'No travel', skies.join(', ').toLowerCase()].filter(Boolean).join('. ').replace(/\. ./, s => s.toUpperCase())}`, ...lines];
+  return [`> [!travel] ${[gone.length ? `${far(gone.reduce((n, e) => n + e.mi, 0))}, ${gone.length} hex${gone.length > 1 ? 'es' : ''}` : 'No travel', skies.join(', ').toLowerCase()].filter(Boolean).join('. ').replace(/\. ./, s => s.toUpperCase())}`, ...calendar ? [`> ${longDate(calendar, day).replace(/[[\]%<>|`*]/g, ' ')}`] : [], ...lines];
 }
 /** The saves a party has made before it went on. from: how many it had made already. */
 export const savesLine = (n: number, check: string, target: string, dc: number, last: number) => `${n > 1 ? `${n} ${many(check)}` : one(check).replace(/^./, c => c.toUpperCase())}, ${target} ${dc}${last > dc ? ` to ${last}` : ''}`;

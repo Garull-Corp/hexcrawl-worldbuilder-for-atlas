@@ -16,6 +16,9 @@ import { camped, clock, daylight, hours as inHours, idled, longTold, spanAt, spe
 import { lightOf } from './daylight';
 import { skyDial } from './dial';
 import { staminaBar } from './strip';
+import { almanacMenu } from './almanac';
+import { aboutDay, dayNamed, inUse } from '../party/calendar';
+import type { Almanac } from '../party/calendar';
 import { larder } from './larder';
 import { consume, mouthsOf, warning } from '../party/supplies';
 import { middle, placesMenu } from './places';
@@ -59,13 +62,13 @@ import type { MeetDesk } from '../party/encounters-panel';
 import { recorder } from '../party/log';
 import { tally } from '../party/sheets';
 
-/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. art: how the map is drawn; onArt: hears when it changes here. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
-export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; art?: ArtStyle; onArt?(style: ArtStyle): void; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
+/** What is drawn, and how it is travelled. maps: the first is where a journey begins. lies: which hexes are on the map, all of them if nothing is said; the others are made and never shown. shards: what the GM can add to them. art: how the map is drawn; onArt: hears when it changes here. almanac: keeps the calendar of this world. village, city: the data of a place that opens in 3D, fetched only when somebody goes in. adds: lets the GM add that data to a place without any, and tells whether it was done. */
+export interface Land { name: string; maps: MapSheet[]; rules: Rules; unit?: Unit; art?: ArtStyle; onArt?(style: ArtStyle): void; almanac: Almanac; lies?: (q: number, r: number) => boolean; shards?: Shards; village?(town: Town): (() => Promise<Village>) | undefined; city?(town: Town): (() => Promise<City>) | undefined; adds?(town: Town): (() => Promise<boolean>) | undefined }
 
 /** What the map finds in its markup, by its id; whatever is not here is only an element. */
 interface Parts {
   view: HTMLCanvasElement; save: HTMLDialogElement; waiting: HTMLFormElement; hours: HTMLInputElement; tlink: HTMLAnchorElement; needle: SVGSVGElement; 'pen-line': HTMLSelectElement; art: HTMLSelectElement;
-  mode: HTMLButtonElement; rest: HTMLButtonElement; supply: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
+  mode: HTMLButtonElement; rest: HTMLButtonElement; supply: HTMLButtonElement; calendar: HTMLButtonElement; undo: HTMLButtonElement; short: HTMLButtonElement; long: HTMLButtonElement; wait: HTMLButtonElement; reload: HTMLButtonElement; reroll: HTMLButtonElement; dial: HTMLButtonElement; go: HTMLButtonElement; camp: HTMLButtonElement;
   tday: HTMLInputElement; tnight: HTMLInputElement; skis: HTMLInputElement; crew: HTMLInputElement; 'pen-color': HTMLInputElement; 'pen-opacity': HTMLInputElement; 'pen-width': HTMLInputElement;
   grid: HTMLInputElement; nums: HTMLInputElement; markers: HTMLInputElement; fine: HTMLInputElement; soft: HTMLInputElement; weather: HTMLInputElement; auto: HTMLInputElement; fog: HTMLInputElement;
 }
@@ -556,8 +559,8 @@ let sign: { x: number; z: number; r: number } = null;
 function omen(...at: number[]) {
   const el = $('dial'), [x, z] = at.length ? at : hexCentre(S.q, S.r), o = S.weather ? omenOf(L, fronts, x, z, BOOK, moving ? '' : footing(S, icy, BOOK)) : null, f = o?.front ?? null; sign = f;
   dial.weather(o?.looks ?? 'Clear', phone());
-  const text = o ? `${o.words} ${o.effect}`.trim() : '';
-  if (el.title !== text) { el.title = text; $('omen').textContent = text; } el.setAttribute('aria-disabled', String(!f));
+  const c = inUse(land.almanac), n = clock(S.t).day, text = o ? `${o.words} ${o.effect}`.trim() : '', title = [...c ? [dayNamed(c, n), ...aboutDay(c, n)] : [], text].filter(Boolean).join('\n');
+  if (el.title !== title) { el.title = title; $('omen').textContent = title; } el.setAttribute('aria-disabled', String(!f));
 }
 $('dial').onclick = () => { if (sign) { fly(sign.x, sign.z, clamp(sign.r * 6, 1300, 2400)); hold(); } };
 function raiseSky() {
@@ -573,11 +576,11 @@ function kindle() {
 const sun = new THREE.DirectionalLight(0xffffff, 3), sky = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); sun.castShadow = true;
 sun.shadow.mapSize.setScalar(SMALL ? 2048 : 4096); sun.shadow.bias = -.00025; scene.add(sun, sun.target, sky);
 let litAt = -9; const sunDir = new THREE.Vector3(0, 1, 0), lit = { x: 1e9, z: 0, h: 1 }, cam: Aim & { goal: Aim } = { x: 0, z: 0, d: 2300, yaw: NORTH, tilt: .86, goal: { x: 0, z: 60, d: 2050, yaw: NORTH, tilt: .98 } };
-const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours), skyAt = (t: number) => sunlit(shone(t)); let shone = lightOf(hours, art);
+const hours = daylight(S.sky), dayTime = (t: number) => !spanAt(t, hours).night, dial = skyDial($('dial'), hours, () => inUse(land.almanac)), skyAt = (t: number) => sunlit(shone(t)); let shone = lightOf(hours, art);
 /** The same over the land, whose sun goes round by the map's north. */
 function overLand(time: number) { const s = skyAt(time), [x, z] = L.fromMap(s.dir.x, s.dir.z); s.dir.set(x, s.dir.y, z); return s; }
 function light(time: number) { idle.wake(); // the clock runs, or what is lit has changed
-  const s = overLand(time); dial.time(time, s); { const d = `Day ${clock(time).day}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
+  const s = overLand(time); dial.time(time, s); { const d = `${dayNamed(inUse(land.almanac), clock(time).day)}, by ${s.night > .5 ? 'night' : 'day'}`, el = $('dial'); if (el.ariaLabel !== d) el.ariaLabel = d; } drift(time); hearths.light(s.night); above?.light(s); if (posing || Math.abs(time - litAt) < .02) return; litAt = time; shine(s); shade(true);
 }
 const TABLE_TINT: Record<ArtStyle, [number, number, number]> = { classic: [.62, .74, .95], parchment: [.92, .88, .80], shadow: [.72, .78, .90] };
 function shine(s: ReturnType<typeof skyAt>) {
@@ -597,7 +600,7 @@ if (!await entire()) addPart(await nextPart()); if (gone()) { renderer.dispose()
 
 /* ---------- travel (the sums and the journey itself are in travel.ts; here it is drawn) ---------- */
 const log = bridge?.logs ? recorder(S, (q, r) => { const site = SITES.find(s => s.q === q && s.r === r); return site ? [q, r, site.name, 1] : [q, r, placeOf(q, r)]; }, () => S.weather ? skyHere() : '') : undefined, toll = party && bridge?.sheets ? tally(due => bridge.sheets.offer(party.id, due), BOOK) : undefined;
-const { LONG, wet, groundIn, bestOn, means, byRoad, skyHere, tiring, findRoute, noWay, tripOf, journey: onward } = travels({ log, toll, S, rules: BOOK, L, hex: k => HEXES.get(k), pairs: roadPairs, icy, fronts: () => { if (!S.weather) return []; drift(S.t); return fronts; } });
+const { LONG, wet, groundIn, bestOn, means, byRoad, skyHere, tiring, findRoute, noWay, tripOf, journey: onward } = travels({ log, toll, almanac: land.almanac, S, rules: BOOK, L, hex: k => HEXES.get(k), pairs: roadPairs, icy, fronts: () => { if (!S.weather) return []; drift(S.t); return fronts; } });
 root.classList.toggle('free', BOOK.free); root.classList.toggle('untiring', BOOK.free || BOOK.tired === 'never');
 let town: Open | null = null, past: string[] = [], sel: Spot = null, route: Spot[] = null, moving = false, open = false;
 const seen = new Set(S.seen), save = () => { if (gone()) return; stir = true; S.seen = [...seen]; journey.write(S); bridge?.wrote?.(); };
@@ -653,7 +656,7 @@ function drawRoute() { dot(routeM, !route ? [] : legsOf(route).flatMap((l, i) =>
 const hidden = (q: number, r: number) => S.fog && !seen.has(key(q, r)), unseen = (q: number, r: number) => !exists(q, r) || hidden(q, r), linkOf = watabou;
 const vigor = staminaBar(root), drain = (walked = S.walked) => vigor(worn({ walked }, BOOK) ? 0 : stamina({ walked }, BOOK), worn({ walked }, BOOK), phone());
 // Four buttons of the travel bar open a menu above them, one at a time. A choice, Escape or a click beside it closes it again.
-const MENUS = { mode: 'ways', rest: 'rests', supply: 'stores', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'supply', 'places'] as const;
+const MENUS = { mode: 'ways', rest: 'rests', supply: 'stores', calendar: 'dates', places: 'groups' } as const, OPENERS = ['mode', 'rest', 'supply', 'calendar', 'places'] as const;
 // On a phone the places and the tools stand on their own, and in a town the tools are in the bar that is there.
 const arrange = () => { const small = phone(), put = (el: HTMLElement, home: HTMLElement, before: HTMLElement | null) => { if (el.parentElement !== home) home.insertBefore(el, before); }; put($('spots'), small ? root : $('bar'), small ? $('note') : $('undo').parentElement); put($('kit'), small ? root : root.classList.contains('town') ? $('tbar') : $('bar'), small ? $('parties') : null); };
 const flap = (k: keyof typeof MENUS, on: boolean) => { unfolded($(k), on); if (k === 'places') root.classList.toggle('listing', on); }; tellNames($('bar'));
@@ -665,6 +668,7 @@ function unfold(k: keyof typeof MENUS) {
 }
 // The GM's changes of the supplies, when several come in a row, are one step for Undo. stocked: how many steps there were with the last of them.
 let stocked = 0; const stores = larder($('supply'), $('stores'), { now: () => S.supplies, mouths: () => mouthsOf(bridge?.roster), set(s) { if (moving) return; if (!past.length || stocked !== past.length) { keep(); stocked = past.length; } S.supplies = s; $('shortage').hidden = true; save(); drawBar(); drawInfo(); } });
+const dates = almanacMenu($('dates'), { almanac: land.almanac, day: () => clock(S.t).day, changed() { light(S.t); omen(); meets?.dated(); bridge?.wrote?.(); if (!moving) drawInfo(); } });
 /** Tells what the last step has brought the party to run out of. */
 const shortage = () => { const text = warning((JSON.parse(past.at(-1) ?? '{}') as State).supplies, S.supplies), card = $('shortage'); card.hidden = !text; fill(card, text && `<p>${text}</p><button class="shut" aria-label="Close">×</button>`); if (text) card.querySelector('button').onclick = () => { card.hidden = true; view.focus({ preventScroll: true }); }; };
 let drawnRose = () => {}; // the way a shard is added counts from where the party is
@@ -678,7 +682,7 @@ const offerSkip = (on: boolean) => {
 $('skip').onclick = () => passing.skip();
 win.addEventListener('keydown', e => { const at = e.target as HTMLElement; if (e.key !== ' ' || !moving || calm || !(root.contains(at) || at === root.ownerDocument.body) || at.closest('button,a,input,select,textarea,summary,dialog,[contenteditable]')) return; e.preventDefault(); passing.skip(); }, on);
 function drawBar() {
-  drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest', 'supply'] as const) $(k).disabled = moving; stores(); if (moving) fold();
+  drain(); drawnRose(); $('undo').disabled = !past.length || moving; offerSkip(moving && !calm); for (const k of ['short', 'long', 'wait', 'mode', 'rest', 'supply'] as const) $(k).disabled = moving; stores(); dates(); if (moving) fold();
   const by = means(), told = toldNow(by, S.pace), does = effectNow(BOOK, by, S.pace), b = $('mode'); if (b.ariaLabel !== told) { b.ariaLabel = told; b.setAttribute('aria-description', does); $('by').dataset.tip = told + (does && `\n${does}`); fill(b.firstElementChild, byNow(by, S.pace)); }
   $('short').title = inHours(BOOK.short); $('long').title = longTold(S, BOOK);
 }
@@ -724,7 +728,7 @@ function drawInfo() {
 }
 // The tag and the card stand beside their hex and follow it. What else lies on the map is only measured a few times a second.
 let surveyed = 0, clear: Rect[] = [], room: Rect = null, sized = { w: 0, h: 0 }, side: Side | undefined, away = false;
-const OTHERS = ['dial', 'stamina', 'ribbon', 'places', 'groups', 'note', 'keepland', 'met', 'bar', 'ways', 'rests', 'stores', 'shortage', 'settings', 'layers', 'tools'] as const;
+const OTHERS = ['dial', 'stamina', 'ribbon', 'places', 'groups', 'note', 'keepland', 'met', 'bar', 'ways', 'rests', 'stores', 'dates', 'shortage', 'settings', 'layers', 'tools'] as const;
 function survey() {
   const o = root.getBoundingClientRect(), el = $('info'), head = parseFloat(win.getComputedStyle(root).getPropertyValue('--head')) || 0; surveyed = performance.now();
   clear = [...OTHERS.map(k => $(k)), ...root.closest('.hexcrawl-stage')?.querySelectorAll('.hexcrawl-flip') ?? []].map(e => e.getBoundingClientRect()).filter(b => b.width && b.height).map(b => ({ left: b.left - o.left, top: b.top - o.top, right: b.right - o.left, bottom: b.bottom - o.top }));
@@ -987,7 +991,7 @@ function shelter(t: Open) {
 const greyed = (s: Daylight): Daylight => { const k = indoors.amount, grey = new THREE.Color(indoors.ash ? '#5b3a2c' : '#77808a').multiplyScalar(1 - .75 * s.night); return { ...s, power: s.power * (1 - .72 * k), fill: s.fill * (1 - .12 * k), back: s.back.clone().lerp(grey, .6 * k) }; };
 // The light may be set apart from the party's clock, to see the place by day or by night; the clock itself does not move.
 const today = (h: number): number => Math.floor(S.t / 24) * 24 + h;
-function townClock() { const c = clock(S.t), same = townGoal === S.t % 24; fill($('tclock'), `<b>${same ? `Day ${c.day}` : dayTime(today(townGoal)) ? 'By daylight' : 'After dark'}</b><span>${town.note}</span>`); }
+function townClock() { const c = clock(S.t), same = townGoal === S.t % 24; fill($('tclock'), `<b>${same ? esc(dayNamed(inUse(land.almanac), c.day)) : dayTime(today(townGoal)) ? 'By daylight' : 'After dark'}</b><span>${town.note}</span>`); }
 $('tday').onchange = () => { townGoal = dayTime(S.t) ? S.t % 24 : 11; townClock(); }; $('tnight').onchange = () => { townGoal = dayTime(S.t) ? 22.5 : S.t % 24; townClock(); };
 function townFrame(now: number, dt: number) {
   const y = town.heightAt(cam.x, cam.z) + 2, c = Math.cos(cam.tilt); camera.position.set(cam.x + Math.sin(cam.yaw) * c * cam.d, y + Math.sin(cam.tilt) * cam.d, cam.z + Math.cos(cam.yaw) * c * cam.d);

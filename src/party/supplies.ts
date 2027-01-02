@@ -48,8 +48,8 @@ export function warning(was: Supplies | undefined, now: Supplies | undefined): s
   if (!now?.on) return ''; const worse = (n: number) => STORES.filter(w => want(now, w) === n && (!was || want(was, w) < n)), out = worse(2), low = worse(1);
   return [out.length && `${upper(both(out))} ${out.length > 1 ? 'have' : 'has'} run out.`, ...['less than a day', 'one more day'].map((long, i) => (at => at.length && `${upper(both(at))} ${at.length > 1 ? 'are' : 'is'} left for ${long}.`)(low.filter(w => +(daysOf(now, w) >= 1) === i)))].filter(Boolean).join(' ');
 }
-/** What a journey that ends at some hour will lack, with the first day there is not enough for everybody. Nothing where all of it lasts. */
-export function lacking(s: Supplies | undefined, from: number, to: number): string {
+/** What a journey that ends at some hour will lack, with the first day there is not enough for everybody. Nothing where all of it lasts. told: how a day is called. */
+export function lacking(s: Supplies | undefined, from: number, to: number, told = (day: number) => `day ${day}`): string {
   if (!s?.on) return ''; const n = nights(from, to), short = STORES.filter(w => s[w] < n * s.mouths), first = (w: Store) => dayAt(from) + 1 + Math.floor(daysOf(s, w)); if (!short.length) return '';
-  return short.length > 1 && first('food') === first('water') ? `Not enough food and water from day ${first('food')} on.` : upper(both(short.map(w => `not enough ${w} from day ${first(w)} on`), ', and ')) + '.';
+  return short.length > 1 && first('food') === first('water') ? `Not enough food and water from ${told(first('food'))} on.` : upper(both(short.map(w => `not enough ${w} from ${told(first(w))} on`), ', and ')) + '.';
 }
