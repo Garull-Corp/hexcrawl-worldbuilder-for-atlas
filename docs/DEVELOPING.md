@@ -47,6 +47,7 @@ npm run preflight    # after a build: the manifest, the versions and the bundle,
 | `src/generator/chart.ts` | turns a world of Azgaar's into hexes |
 | `src/maps.ts` | two drawn maps, Galadran Shore and Strand Of Illusions. No page shows them: the tests grow land around them |
 | `src/map/` | the drawing: scene, camera, travel, panels, and the places that open in 3D: `village.ts` and `city.ts`, with their rivers and seas from `water.ts` |
+| `src/map/art.ts` | the art styles (`classic`, `parchment`, `shadow`), their 2D/3D palettes and daylight curves. Changing them touches nothing in `src/generator/`, so kept land and journeys stay intact. No DOM and no three.js |
 | `src/map/flat.ts` | a generated world drawn flat, whole, small or in pieces: the second step of a new world, its Atlas scene, and the 2D map without Atlas |
 | `src/map/viewer.ts`, `src/map/plates.ts` | the 2D map where there is no Atlas: pan, zoom, the party's flag, fog, weather and tools. See [2D without Atlas](#2d-without-atlas). The second has the sums of what is looked at and which pieces are drawn for it |
 | `src/map/flatmap.ts`, `src/map/clockbar.ts` | a journey on the flat map without any 3D land, and the GM's dial and bar over it, in Atlas and without |

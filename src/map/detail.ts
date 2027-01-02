@@ -122,23 +122,52 @@ void main(){
 void main(){ ivec2 c=ivec2(gl_FragCoord.xy), m=textureSize(tAO,0)-1; vec4 e=texelFetch(tAO,c,0); float z=unpack2(e.gb), s=0., w=0.;
   for(int y=-2;y<2;y++) for(int x=-2;x<2;x++){ vec4 t=texelFetch(tAO,clamp(c+ivec2(x,y),ivec2(0),m),0); float k=max(.001,1.-abs(unpack2(t.gb)-z)/(z*.02+.00003)); s+=t.r*k; w+=k; }
   o=vec4(s/w,e.gb,1.); }`);
-  const join = pass({ tMap: { value: target.texture }, tAO: { value: soft.texture }, tOver: { value: null as THREE.Texture }, uHas: { value: new THREE.Vector2() }, uView: look.uniforms.uView, uCam: { value: new THREE.Matrix4() }, ...paint.uniforms }, `uniform sampler2D tMap,tAO,tOver; uniform vec2 uHas,uView; uniform mat4 uCam; // uHas: whether there is shade to lay on, and weather
+  const join = pass({ tMap: { value: target.texture }, tAO: { value: soft.texture }, tOver: { value: null as THREE.Texture }, uHas: { value: new THREE.Vector2() }, uStyle: { value: 0 }, uView: look.uniforms.uView, uFade: look.uniforms.uFade, uCam: { value: new THREE.Matrix4() }, ...paint.uniforms }, `uniform sampler2D tMap,tAO,tOver; uniform vec2 uHas,uView,uFade; uniform float uStyle; uniform mat4 uCam; // uHas: whether there is shade to lay on, and weather; uStyle: 0 classic, 1 parchment, 2 shadow
 ${paint.head}
-void main(){ vec4 c=textureLod(tMap,vUv,0.); vec2 q=(gl_FragCoord.xy-.5)*.5, f=fract(q); ivec2 i=ivec2(floor(q)), m=textureSize(tAO,0)-1; float z=away(textureLod(tDepth,vUv,0.).r)/uNF.y, s=0., w=0.;
+float grain(vec2 p){ vec2 q=fract(p*vec2(123.34,456.21)); q+=dot(q,q+45.32); return fract(q.x*q.y); }
+vec3 viewAt(vec2 uv){ ivec2 m=textureSize(tDepth,0), c=clamp(ivec2(uv*vec2(m)),ivec2(0),m-1); return vec3(((vec2(c)+.5)/vec2(m)*2.-1.)*uView,-1.)*away(texelFetch(tDepth,c,0).r); }
+vec3 normAt(vec2 uv, vec2 px){ vec3 p=viewAt(uv), r=viewAt(uv+vec2(px.x,0.))-p, l=p-viewAt(uv-vec2(px.x,0.)), u=viewAt(uv+vec2(0.,px.y))-p, b=p-viewAt(uv-vec2(0.,px.y)); return normalize(cross(abs(r.z)<abs(l.z)?r:l,abs(u.z)<abs(b.z)?u:b)); }
+void main(){ vec4 c=textureLod(tMap,vUv,0.); vec2 q=(gl_FragCoord.xy-.5)*.5, f=fract(q); ivec2 i=ivec2(floor(q)), m=textureSize(tAO,0)-1; float far=textureLod(tDepth,vUv,0.).r, zd=away(far), z=zd/uNF.y, s=0., w=0.;
   for(int y=0;y<2;y++) for(int x=0;x<2;x++){ vec4 t=texelFetch(tAO,clamp(i+ivec2(x,y),ivec2(0),m),0); float k=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*max(.002,1.-abs(unpack2(t.gb)-z)/(z*.02+.00003))+1e-5; s+=t.r*k; w+=k; }
   float ao=s/w, lum=dot(c.rgb,vec3(.3,.59,.11)); o=vec4(c.rgb*mix(1.,mix(ao,1.,lum*lum*.45),uHas.x),1.); // what lies in full sun is shaded less
+  if(uStyle>.5){
+    vec2 px=1./vec2(textureSize(tDepth,0)); float fade=1.-smoothstep(uFade.x*.65,uFade.y,zd), vig=smoothstep(.38,1.02,length(vUv-.5)*1.45);
+    float edge=0., crease=0.;
+    if(far<.9999999&&fade>.01){
+      float zl=away(textureLod(tDepth,vUv-vec2(px.x,0.),0.).r), zr=away(textureLod(tDepth,vUv+vec2(px.x,0.),0.).r), zu=away(textureLod(tDepth,vUv+vec2(0.,px.y),0.).r), zb=away(textureLod(tDepth,vUv-vec2(0.,px.y),0.).r);
+      float dz=(abs(zl-zd)+abs(zr-zd)+abs(zu-zd)+abs(zb-zd))/max(zd*.032,1.5);
+      edge=smoothstep(.55,1.8,dz)*fade;
+      vec3 nc=normAt(vUv,px), nr=normAt(vUv+vec2(px.x,0.),px), nu=normAt(vUv+vec2(0.,px.y),px);
+      crease=smoothstep(.26,.72,max(1.-dot(nc,nr),1.-dot(nc,nu)))*fade;
+    }
+    if(uStyle<1.5){ // Parchment & Ink: sepia outlines, directional shadow hatching and woven vellum grain
+      float ink=clamp(edge*.85+crease*.48,0.,1.), lum2=dot(o.rgb,vec3(.3,.59,.11));
+      float h1=smoothstep(.55,.95,abs(sin((gl_FragCoord.x+gl_FragCoord.y)*.92))), h2=smoothstep(.55,.95,abs(sin((gl_FragCoord.x-gl_FragCoord.y)*.92)));
+      float hatch=(smoothstep(.54,.24,lum2)*h1*.26+smoothstep(.30,.12,lum2)*h2*.22)*fade*(far<.9999999?1.:0.);
+      float weave=(grain(floor(gl_FragCoord.xy*.5))-.5)*.055+(sin(gl_FragCoord.x*.45)*sin(gl_FragCoord.y*.45))*.014;
+      o.rgb=mix(o.rgb,vec3(.19,.12,.068),clamp(ink*.72+hatch,0.,.82));
+      o.rgb=clamp(o.rgb+vec3(weave,weave*.92,weave*.74),0.,1.);
+      o.rgb=mix(o.rgb,o.rgb*vec3(.82,.72,.56),vig*.38);
+    } else { // Shadow & Slate: obsidian silhouettes, cool silver rim on creases and moody vignette
+      float lum2=dot(o.rgb,vec3(.3,.59,.11));
+      o.rgb=mix(o.rgb,vec3(.025,.032,.05),edge*.58);
+      o.rgb+=vec3(.44,.58,.82)*crease*smoothstep(.12,.62,lum2)*.18;
+      o.rgb=mix(o.rgb,o.rgb*vec3(.90,.95,1.06),.18);
+      o.rgb=mix(o.rgb,vec3(.025,.032,.05),vig*.36);
+    }
+  }
   if(uHas.y>.5){ vec2 e=.8/vec2(textureSize(tOver,0)); vec4 v=textureLod(tOver,vUv,0.)*.36; for(int k=0;k<4;k++) v+=textureLod(tOver,vUv+e*(vec2(k&1,k>>1)*2.-1.),0.)*.16; o.rgb=o.rgb*(1.-v.a)+v.rgb;
-    float far=textureLod(tDepth,vUv,0.).r, z=away(far); if(far<.9999999) o.rgb=paint(o.rgb,(uCam*vec4(vec3((vUv*2.-1.)*uView,-1.)*z,1.)).xyz,z*uView.y*2./float(textureSize(tMap,0).y)); } }`);
+    if(far<.9999999) o.rgb=paint(o.rgb,(uCam*vec4(vec3((vUv*2.-1.)*uView,-1.)*zd,1.)).xyz,zd*uView.y*2./float(textureSize(tMap,0).y)); } }`);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), look), stage = new THREE.Scene(), eye = new THREE.Camera(); quad.frustumCulled = false; stage.add(quad);
   const run = (m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(stage, eye); };
   return {
     // reach: how far, in the scene's own units, one thing darkens another; 0 for no shade at all. over: draws what lies over the picture,
-    // such as clouds, once the picture's depth is known. It is laid on last, so that the land's shade does not show through it.
-    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, reach: number, over?: (depth: THREE.Texture) => THREE.Texture | null) {
+    // such as clouds, once the picture's depth is known. It is laid on last, so that the land's shade does not show through it. style: 0 classic, 1 parchment, 2 shadow.
+    render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, reach: number, over?: (depth: THREE.Texture) => THREE.Texture | null, style = 0) {
       renderer.getDrawingBufferSize(size); if (target.width !== size.x || target.height !== size.y) { target.setSize(size.x, size.y); const w = Math.ceil(size.x / 2), h = Math.ceil(size.y / 2); raw.setSize(w, h); soft.setSize(w, h); }
       const t = Math.tan(camera.fov * Math.PI / 360), fog = scene.fog as THREE.Fog | null; uNF.value.set(camera.near, camera.far); (look.uniforms.uView.value as THREE.Vector2).set(t * camera.aspect, t); look.uniforms.uReach.value = reach; (look.uniforms.uFade.value as THREE.Vector2).set(fog ? fog.near : 1e8, fog ? fog.far : 2e8);
       part(renderer.shadowMap.needsUpdate ? 'Land, sun shade' : 'Land', () => { renderer.setRenderTarget(target); renderer.render(scene, camera); }); if (reach) part('Soft shadows', () => { run(look, raw); run(blur, soft); });
-      const top = over && part('Clouds', () => over(target.depthTexture)); join.uniforms.tOver.value = top || null; (join.uniforms.uCam.value as THREE.Matrix4).copy(camera.matrixWorld); (join.uniforms.uHas.value as THREE.Vector2).set(+!!reach, +!!top); part('Putting together', () => run(join, null));
+      const top = over && part('Clouds', () => over(target.depthTexture)); join.uniforms.tOver.value = top || null; (join.uniforms.uCam.value as THREE.Matrix4).copy(camera.matrixWorld); (join.uniforms.uHas.value as THREE.Vector2).set(+!!reach, +!!top); join.uniforms.uStyle.value = style; part('Putting together', () => run(join, null));
     },
     free() { target.dispose(); target.depthTexture.dispose(); raw.dispose(); soft.dispose(); }, // the pictures come back by themselves when next drawn to
   };

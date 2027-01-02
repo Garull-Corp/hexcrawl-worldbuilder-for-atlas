@@ -156,3 +156,8 @@ it('a party moved through its note leaves the ice and what it met behind', async
   const notes: any = { Gulls: gulls() }, v = await vaultOf(notes, {}); v.open().follow('g', { ...walked(15, 3), ice: true, met: { text: 'Wolves' } as State['met'] }); await pass(); await v.write('Gulls', '1510');
   const s = v.open().journey().read().state!; expect(s).toMatchObject({ q: 15, r: 10, placed: true, met: { text: 'Wolves', gone: true } }); expect(s).not.toHaveProperty('ice');
 });
+it('draws the 2D map of a tab in the style of its world, and keeps another that is chosen there', async () => {
+  const chart = { v: 1, name: 'Sagria', seed: 7, home: 0, ground: 'p', country: 'a', countries: ['home'], towns: [] as any[], dangers: [] as any[], regions: [] as any[], rivers: [] as any[], roads: [] as any[] }, v = await vaultOf({}, { world: '7', charts: { 7: JSON.stringify(chart) }, styles: { 7: 'parchment' } });
+  v.plugin.tab({}); screen.sides.sheet({}); expect(screen.flat.art).toBe('parchment'); screen.flat.onArt('shadow'); await pass(); expect(v.disk.styles).toEqual({ 7: 'shadow' });
+  screen.sides.sheet({}); expect(screen.flat.art).toBe('shadow'); screen.flat.onArt('classic'); await pass(); expect(v.disk.styles).toEqual({});
+});
