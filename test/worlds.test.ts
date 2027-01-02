@@ -126,3 +126,12 @@ it('a world is in 2D only when the GM says so, and keeps its journey either way'
   v.plugin.plain = false; v.open(); expect(screen.options).not.toBeNull(); v.plugin.plain = true; v.plugin.shelf.forget('5'); await pass(); expect(v.disk.plain).toEqual([]);
 });
 it('nonsense for the worlds in 2D only is as if nothing was saved', async () => { const { plugin } = await vaultOf({ Gulls: gulls() }, { plain: 'all' }); expect(plugin.kept.plain).toEqual([]); });
+it('the newest world comes first in the list, whatever the seeds, and also after a restart', async () => {
+  const v = await vaultOf({ Gulls: gulls() }, { maps: [], charts: { 50: JSON.stringify(chart('Old', 50)) } }), names = () => v.plugin.worlds.map((w: any) => w.name); // Old is from before the order was kept
+  for (const [name, seed] of [['First', 900], ['Second', 5], ['Third', 300]] as const) v.plugin.shelf.keep('', chart(name, seed)); expect(names()).toEqual(['Third', 'Second', 'First', 'Old']);
+  await pass(); await v.begin(); expect(names()).toEqual(['Third', 'Second', 'First', 'Old']); v.plugin.shelf.forget('5'); v.plugin.shelf.keep('', chart('First', 900)); expect(names()).toEqual(['First', 'Third', 'Old']); expect(v.plugin.kept.made).toEqual(['300', '900']);
+});
+it('a party moved through its note leaves the ice and what it met behind', async () => {
+  const notes: any = { Gulls: gulls() }, v = await vaultOf(notes, {}); v.open().follow('g', { ...walked(15, 3), ice: true, met: { text: 'Wolves' } as State['met'] }); await pass(); await v.write('Gulls', '1510');
+  const s = v.open().journey().read().state!; expect(s).toMatchObject({ q: 15, r: 10, placed: true, met: { text: 'Wolves', gone: true } }); expect(s).not.toHaveProperty('ice');
+});

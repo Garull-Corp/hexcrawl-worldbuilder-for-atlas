@@ -67,6 +67,7 @@ describe('Atlas\'s own weather', () => {
   });
   const rain: SceneWeather = { kind: 'rain', direction: 90, speed: .5, density: .5 }, snow: SceneWeather = { ...rain, kind: 'snow' }, ours = { set: rain, front: 'a' };
   it('comes, changes and goes', () => { expect(aired(null, undefined, rain, 'a')).toEqual({ set: rain, aired: ours }); expect(aired({ ...rain }, ours, snow, 'b')).toEqual({ set: snow, aired: { set: snow, front: 'b' } }); expect(aired({ ...rain }, ours, null, '')).toEqual({ set: null }); expect(aired({ ...rain }, ours, { ...rain }, 'a')).toEqual({ aired: ours }); });
+  it('is remembered as the very same while nothing changes, so that nothing is saved', () => { expect(aired({ ...rain }, ours, { ...rain }, 'a').aired).toBe(ours); expect(aired({ ...rain }, ours, { ...rain }, 'b')).toEqual({ aired: { set: rain, front: 'b' } }); });
   it('leaves alone what the GM set or took away', () => { for (const wanted of [rain, null]) expect(aired(snow, ours, wanted, 'a').set).toBeUndefined(); expect(aired(null, ours, rain, 'a')).toEqual({ aired: ours }); expect(aired(null, ours, snow, 'b').set).toEqual(snow); });
 });
 

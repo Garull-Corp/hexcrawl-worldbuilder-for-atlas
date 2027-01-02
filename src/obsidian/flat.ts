@@ -57,8 +57,9 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).filter(n => lies(...n)).map(n => key(...n))])]; };
   // Water under a deep freeze is as good as land.
   const water = (q: number, r: number) => { const h = hexes.get(key(q, r)); return h?.t === 'water' && !h.molten; }, ice = iceOver(latticeOf(chart), t => fronts({ ...view, ...S }, t)), iced = (q: number, r: number) => water(q, r) && ice.holds(q, r, S.t), ground = () => iced(S.q, S.r) ? 'arctic' : kindOf(hexes.get(key(S.q, S.r)));
+  const { placed } = S; if (placed) { delete S.placed; const ice = iced(S.q, S.r); if (ice) S.ice = true; else delete S.ice; if (!rules.free) S.mode = aboard(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water' && !ice); } // moved while no map was there
   const able = () => meansOf(rules, S.mode, hexes.get(key(S.q, S.r))?.t === 'water' && !S.ice).id, by = able(), other = by !== S.mode; S.mode = by; // what it travelled by may have been taken off the list
-  if (!S.seen?.length) look(S.q, S.r); if (!state || other) write();
+  if (!S.seen?.length) look(S.q, S.r); if (!state || other || placed) write();
 
   // The party travels by the sums of the 3D map. T: the journey itself, or a copy of it to try a way out on.
   const pairs = pairsOf(chart.roads.map(road => road.map((i): Spot => [all[i].q, all[i].r]))), toll: Tally | undefined = offer && tally(offer, rules), country = (T: State, log?: Country['log'], toll?: Tally) => travels({ log, toll, S: T, rules, L: latticeOf(chart), hex: k => hexes.get(k), pairs, icy: (q, r, t = T.t) => water(q, r) && ice.holds(q, r, t), fronts: () => skyAt(T.t) });
