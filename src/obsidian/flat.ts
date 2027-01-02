@@ -12,7 +12,7 @@ import { MET, lateTold, pairsOf, savesTold, travels } from '../map/travel';
 import type { Country, Trip } from '../map/travel';
 import type { Front } from '../map/weather';
 import { camped, daylight, idled, longTold, spanAt, stamina, worn, type Walk } from '../map/clock';
-import { aboard, canGo, meansOf } from '../map/rules';
+import { aboard, canGo, choiceOf, leaps, meansOf } from '../map/rules';
 import type { Means, Rules } from '../map/rules';
 import { rest, stay } from '../party/encounters';
 import type { Encounters, Met, Onward } from '../party/encounters';
@@ -24,8 +24,8 @@ import type { Offer, Tally } from '../party/sheets';
 
 /** What the GM's bar shows. stamina: none where nobody tires. long: what a long rest would take. undo: there is something to take back. met: what the party has met and the GM is not done with. place: where the party is. way: what there is to say or to ask of a journey; the same object for as long as it is the same. */
 export interface Told { t: number; night: boolean; stamina: number | null; worn: boolean; long: string; undo: boolean; met: Met | null; place: string; way: Way | null }
-/** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
-export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string } } | { saves: string } | { note: string };
+/** offer: the last move of the token could be counted as a journey, by these means and at this pace. trip: how long it takes, or none where noWay says why it cannot be. leap: the party was there at once, and there is nothing to count. saves: a journey waits until these are rolled. note: why the last one stopped, and what the weather cost it. The last three are markup. */
+export type Way = { offer: { means: Means; pace: number; trip: Trip | null; noWay: string; leap?: true } } | { saves: string } | { note: string };
 /** A place the party knows: its name, its kind, and where its middle lies in the world. link: to Watabou's drawing of it. */
 export interface Known { name: string; kind: string; x: number; z: number; link?: string }
 export interface FlatMap extends LiveMap {
@@ -70,8 +70,8 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   // By what it went is a guess: as it travelled before, or as it does now, whichever can go all the way.
   function offered() {
     if (!moved || way) return; const { was, to } = moved, from = JSON.parse(was) as State;
-    const by = (mode: string) => { const then = { ...S }; back(then, from); then.mode = mode; const land = country(then); return { mode, land, path: land.findRoute(to) }; }; let best = by(moved.mode || from.mode); if (!best.path && !moved.mode && S.mode !== from.mode) best = by(S.mode);
-    const { mode, land, path } = best; moved.mode = mode; route = path; way = { offer: { means: land.means(), pace: S.pace, trip: path && land.tripOf(path), noWay: path ? '' : land.noWay(to) } };
+    const by = (mode: string) => { const then = { ...S }; back(then, from); then.mode = mode; const land = country(then), leap = leaps(rules, land.means()); return { mode, land, leap, path: leap ? null : land.findRoute(to) }; }; let best = by(moved.mode || from.mode); if (!best.path && !best.leap && !moved.mode && S.mode !== from.mode) best = by(S.mode);
+    const { mode, land, path, leap } = best; moved.mode = mode; route = path; way = { offer: { means: land.means(), pace: S.pace, trip: path && land.tripOf(path), noWay: path || leap ? '' : land.noWay(to), ...leap && { leap } } };
   }
 
   const hours = daylight(S.sky), dark = (t: number) => spanAt(t, hours).night, past: string[] = [], keep = () => past.push(JSON.stringify(stepOf(S))), wary = () => !!meets?.checks.on && !rules.free;
@@ -104,26 +104,29 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   };
   const where = (q: number, r: number) => { const h = hexes.get(key(q, r)); if (!h) return ''; return (h?.town ?? h?.danger)?.name || region.get(key(q, r)) || (h.t === 'water' ? 'Open water' : 'Wild lands'); };
 
+  /** The party is set down there, and no time goes by. What keeps it from that, if anything does. */
+  function put(q: number, r: number) {
+    const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (asked) return 'The party is worn out on its way. Say first whether it goes on.'; if (busy) return 'The party is at rest. Move it again in a moment.';
+    forget(); keep(); if (!rules.free) moved = { was: past.at(-1), to: [q, r], mode: '' }; if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); log?.moved([q, r]); look(q, r); write(); return null;
+  }
+
   return {
     party, at: () => [S.q, S.r], state: () => structuredClone({ ...view, ...S }), explored: () => [...S.seen].sort().join(' '), picture: async () => null, draw() {},
     water,
     where, places,
-    go(q, r) {
-      const h = hexes.get(key(q, r)); if (!h) return lies(q, r) ? 'There is no land there.' : SHUT; if (q === S.q && r === S.r) return null; if (asked) return 'The party is worn out on its way. Say first whether it goes on.'; if (busy) return 'The party is at rest. Move it again in a moment.';
-      forget(); keep(); if (!rules.free) moved = { was: past.at(-1), to: [q, r], mode: '' }; if (!rules.free) S.mode = aboard(rules, S.mode, h.t === 'water' && !iced(q, r)); part(); Object.assign(S, { q, r, ice: iced(q, r) || undefined }); log?.moved([q, r]); look(q, r); write(); return null;
-    },
+    go: put,
     told: () => { offered(); return { t: S.t, night: dark(S.t), stamina: rules.free || rules.tired === 'never' ? null : stamina(S, rules), worn: worn(S, rules), long: longTold(S, rules), undo: !!past.length, met: S.met && !S.met.gone && wary() ? S.met : null, place: iced(S.q, S.r) && !region.has(key(S.q, S.r)) ? 'Frozen water' : where(S.q, S.r), way }; },
     rest: how => typeof how === 'string' ? go[how]() : how > 0 ? spend(idled(S, how, rules)) : Promise.resolve(),
     undo() { const step = past.length, o = !busy && !over && past.pop(); if (!o) return; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); toll?.undone(step); },
     async reroll() { const was = S.met; if (busy || over || !was) return; busy = true; try { const now = await rolled(); if (over) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); } finally { busy = false; } wrote(); },
     async goOn() { const on = S.met?.on; if (!on || busy || over) return;
-      if ('to' in on) { const path = own.findRoute(on.to); forget(); if (path) { keep(); await travel(path, on.rests); return; } way = { note: own.noWay(on.to) }; part(); wrote(); return; }
+      if ('to' in on) { if (leaps(rules, own.means())) { const no = put(...on.to); if (no) way = { note: no }; wrote(); return; } const path = own.findRoute(on.to); forget(); if (path) { keep(); await travel(path, on.rests); return; } way = { note: own.noWay(on.to) }; part(); wrote(); return; }
       await ('long' in on ? go.long() : spend(idled(S, on.hours, rules))); },
     async count(rests) {
       offered(); if (!moved || !route || busy || over) return; const { was, mode } = moved, path = route; forget(); // its step is the last there is, and Undo takes back both at once
       back(S, JSON.parse(was) as State); S.mode = mode; await travel(path, rests);
     },
-    choose(mode, pace) { if (!moved || busy || over) return; const m = rules.means.find(m => m.id === mode); if (!m) return; moved.mode = mode; if (m.paces) S.pace = pace; if (canGo(m, hexes.get(key(S.q, S.r)).t === 'water' && !S.ice)) S.mode = mode; way = null; wrote(); },
+    choose(mode, pace) { if (!moved || busy || over) return; const m = choiceOf(rules, mode); if (!m) return; moved.mode = mode; if (m.paces) S.pace = pace; if (canGo(m, hexes.get(key(S.q, S.r)).t === 'water' && !S.ice)) S.mode = mode; way = null; wrote(); },
     answer(said) { asked?.(said); },
     leave() { if (asked) asked(''); else if (way || moved) { forget(); changed(); } },
     part() { if (over || !S.met || S.met.gone) return; part(); wrote(); },

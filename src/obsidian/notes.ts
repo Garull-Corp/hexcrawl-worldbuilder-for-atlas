@@ -8,7 +8,7 @@ import { SHUT } from '../generator/shards';
 import type { Spot } from '../generator/types';
 import type { LiveMap } from '../map/bridge';
 import { clock } from '../map/clock';
-import { RULES, aboutOf, inUnit, wanted } from '../map/rules';
+import { PACE, RULES, aboutOf, choiceOf, inUnit, isFree, paceOf, wanted } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
 import { partyOf, setOut, views } from '../party/journey';
 import type { Journey, State } from '../party/journey';
@@ -38,7 +38,6 @@ export function sortByWorld(book: Book, journeys: Record<string, State>, mark: s
   }
 }
 
-const PACE = ['Slow', 'Normal', 'Fast'];
 export const sideOf = (v: unknown): Side | null => /monster/i.test(String(v)) ? 'monsters' : /player/i.test(String(v)) ? 'players' : null;
 const text = (L: Lattice, v: unknown) => { const h = L.hexOf(v); return h ? L.num(...h) : ''; };
 
@@ -119,9 +118,11 @@ export class PartyNotes implements Roster {
     this.later('write:' + id, 400, () => {
       const file = this.file(id), k = this.book.parties[id]; if (!file || !k || !this.mark()) return; const at = this.at(id), { state: s } = this.here(id); if (!at && !k.noted) return; k.noted = this.stands(id); this.save();
       const place = !at ? { place: null } : this.live ? { place: this.live.where(...at) || null } : this.unnamed.has(id) ? { place: null } : {}; this.unnamed.delete(id); // only a map knows the names
-      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...(s ? { ...clock(s.t), travel: this.ways.rules.means.find(m => m.id === s.mode)?.name ?? null, pace: PACE[s.pace] ?? PACE[1], ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
+      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...(s ? { ...clock(s.t), ...this.by(s), ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
     });
   }
+  /** What it travels by, as the GM calls it, and its pace. */
+  private by({ mode, pace }: State) { const m = choiceOf(this.ways.rules, mode); return { travel: m?.name ?? null, pace: m && isFree(m) ? paceOf(m, pace) : PACE[pace] ?? PACE[1] }; }
   /** The way it has come, under the name of its unit. */
   private far(mi: number) { const km = this.ways.unit === 'km'; return { miles: km ? null : mi, kilometres: km ? inUnit('km', mi) : null }; }
   private fail = (e: Error) => { console.error(e); new Notice(`Hexcrawl Worldbuilder: the party's note could not be written. ${e.message}`); };

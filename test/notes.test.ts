@@ -80,4 +80,5 @@ it('the note names what a party travels by as the GM calls it, and nothing that 
   const state: any = { q: 15, r: 3, t: 30, miles: 12, mode: 'x1', pace: 1 }, files: any = { 'parties/Gulls.md': { id: 'g', side: 'players', hex: '1503' } }, turtle = { id: 'x1', name: 'Riding a giant turtle', miles: 6, hours: 8, where: 'both' as const, paces: true, tires: true };
   const v = await shelf(files, { rules: { ...RULES, means: [...RULES.means, turtle] } }, { parties: { g: { path: 'parties/Gulls.md', noted: '1503', worlds: { 1: { hex: '1503', state } } } } }), note = files['parties/Gulls.md'], tell = async () => { v.roster.measured(); await v.pass(); return note.travel; };
   expect(await tell()).toBe('Riding a giant turtle'); state.mode = 'ship'; expect(await tell()).toBe('By ship'); v.ways.rules = RULES; state.mode = 'x1'; await tell(); expect(note).not.toHaveProperty('travel');
+  state.mode = 'free:slow'; expect(await tell()).toBe('Free'); expect(note.pace).toBe('Slow'); state.mode = 'free:fast'; await tell(); expect(note).toMatchObject({ travel: 'Free', pace: 'Fast' });
 });
