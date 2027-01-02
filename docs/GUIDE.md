@@ -192,7 +192,7 @@ The website draws the 2D map of a generated world itself too. "2D" and "3D" at t
 
 - **Look around.** Drag the map, and zoom with the wheel or two fingers. With the keyboard, the arrow keys or W, A, S and D move the map, and plus and minus zoom. The buttons at the bottom right zoom too, go to the party, and show the whole map.
 - **Move the party** by dragging its flag. That takes no time until you have [the journey counted](#travel-in-2d).
-- **The dial and the bar** work [as they do over an Atlas scene](#time-in-2d): rests, waits, food and water, places, Undo and, in a world of shards, "Add shard".
+- **The dial and the bar** work [as they do over an Atlas scene](#time-in-2d): rests, waits, food and water, the calendar, places, Undo and, in a world of shards, "Add shard".
 - **Settings**, the last button at the bottom right, has the art style, the weather and the way back to your worlds. On a phone it opens the other buttons too.
 - **Fog and weather** look as they do in an Atlas scene, but no rain or snow moves over the map.
 - **Both maps share one journey**: place, hour, stamina and explored land stay when you switch. The steps that Undo could take back do not.
@@ -247,7 +247,7 @@ The first time the 3D map of a journey opens, it asks whether to keep the land o
 
 #### Time in 2D
 
-At the top left the GM has the same sky dial as in 3D: the day, the sun or the moon, the weather over the party, the name of the place, and the stamina left along the edge of the banner. Point at the dial for the exact hour and for what the weather does. At the bottom left is a bar with rests, [food and water](#food-and-water), places and Undo, and "Add shard" in [a world of shards](#a-world-that-grows-by-shards). Players see none of this, at the table or online.
+At the top left the GM has the same sky dial as in 3D: the day, the sun or the moon, the weather over the party, the name of the place, and the stamina left along the edge of the banner. Point at the dial for the exact hour and for what the weather does. At the bottom left is a bar with rests, [food and water](#food-and-water), [the calendar](#the-calendar), places and Undo, and "Add shard" in [a world of shards](#a-world-that-grows-by-shards). Players see none of this, at the table or online.
 
 - The tent opens the choice of a short rest, a long rest, or a number of hours to wait. They follow [the same rules](#travel-and-stamina) as in 3D and come to the same hour and stamina, but the time passes at once. The weather and the party's note go along.
 - A [random encounter](#random-encounters) breaks a rest or a wait off, and its card opens on the left.
@@ -284,7 +284,7 @@ hex: "1503"
 ---
 ```
 
-- The plugin adds an `id`, by which it knows the party again after the note is renamed, and keeps `hex` and `place` up to date, for a party that has travelled also `day`, `time`, `travel`, `pace` and `miles` (or `kilometres`). The text under the properties is never touched.
+- The plugin adds an `id`, by which it knows the party again after the note is renamed, and keeps `hex` and `place` up to date, for a party that has travelled also `day`, `date` with [a calendar](#the-calendar), `time`, `travel`, `pace` and `miles` (or `kilometres`). The text under the properties is never touched.
 - `hex`, `side` and `members` can be changed in the note, on the map or, for the hex, by dragging the token. The others are only written.
 - The map travels with one players' party. Every other party stands where it was set down, with a flag of its own: blue for players, black for monsters. Nothing moves them but the GM.
 - Choosing another folder moves no note. Moved there in Obsidian, each party is known again by its `id`. A folder that is renamed in Obsidian is followed.
@@ -359,6 +359,7 @@ What you write here is yours.
 - **Links.** A place is a link if a [note on its hex](#notes-on-hexes) or a note of its name exists. A link comes as soon as there is such a note and the map writes again.
 - A move that takes no time is a line of its own, such as "Moved to Mirewood (1604), time not counted", once the log has begun.
 - The note can have any name and lie anywhere: it is known by its property `travel-log`. If you delete it, it comes back whole when the journey goes on. To be rid of it, switch the log off.
+- With [a calendar](#the-calendar), each box also has the date of its day. The headings stay "Day 3", because the plugin finds its place by them. After you change the calendar, the dates follow when the journey goes on.
 - Days from before version 0.3, and those while the log was off, are not in it.
 
 ## Random encounters
@@ -440,7 +441,7 @@ Click a hex in 3D, and a small tag beside it says how far it is and when the par
 
 These are the 2024 rules. [The settings](#settings) can change them.
 
-- The tent in the travel bar opens the choice of a short or a long rest, the pouch the party's [food and water](#food-and-water), the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
+- The tent in the travel bar opens the choice of a short or a long rest, the pouch the party's [food and water](#food-and-water), the sheet [the calendar](#the-calendar), the pin opens the list of places, and the arrow is Undo. On a computer each part of the bar tells its name when you point at it.
 - The stamina bar, under the name on the sky dial, empties over 8 hours of travel, and a long rest fills it. A ship carries the party, so sailing costs none. For each [means of travel](#means-of-travel) you can set whether it tires the party.
 - 8 hours in a row without travel are a long rest, and nobody has to ask for it. Waiting, short rests and sailing with a crew all add up; travel by land or air starts the count again, even in a cart that does not tire the party, and so does rowing a boat that does. A GM who wants a watch kept all night has to count that as a rest too.
 - "A crew sails the ship" in the GM panel says whether the party can rest on board. It is on for a new party. Switched off, the party works the ship: hours at sea still cost no stamina, but are no rest, and start the count again. Whether good weather lets a party without a crew sleep in turns is the GM's to say, with the same switch. It belongs to the party.
@@ -468,6 +469,23 @@ The pouch in the bar at the bottom, in 2D and in 3D, opens the party's supplies.
 - **Undo** takes the supplies back with the hour and the place. Your own changes are a step of Undo too, and several in a row are one.
 
 Switched off, the numbers are kept for the next time.
+
+## The calendar
+
+The sky dial counts the days of the journey. To have the date of your own world there, open the calendar in the bar at the bottom, in 2D or in 3D, and switch on "Use a calendar". It begins as 12 months of 4 weeks of 7 days, with one moon and four seasons, and you can change all of it:
+
+- **Day 1 of the journey**: its day, month, year and weekday, and what stands after the year, such as "DR". Every other date follows from the party's clock.
+- **Shape of the year**: how many days a week has, how many weeks a month, and how many months a year. Months take their length from this, up to 20 days, 12 weeks and 30 months.
+- **Names** of the days, the weeks and the months. Weeks are counted from the first of each month, and need no names. A month can have a length of its own, such as 31 days, and then keeps it when you change the shape of the year.
+- **Moons**, up to four, each with a name, a color, its cycle in days and its phase on day 1. The dial draws the first one in its phase. New moon, full moon and the two quarters last one day each.
+- **Seasons**, up to eight, each from its first day until the next one begins. They are only a name for now, and change neither the light nor the weather.
+
+What you type counts as soon as you leave the field or press Enter.
+
+- **Where the date shows.** The dial has the day and the month. Point at it for the whole date, the week, the season and the phase of every moon. The cards of journeys and encounters, the warning about supplies and the clock of a town in 3D tell dates in place of numbers, the [party's note](#parties-as-notes) has a `date`, and so has each day in [the travel log](#the-travel-log).
+- **Each world has one calendar**, shared by all its parties. It is no part of a journey, so Undo does not touch it, and it goes when the world is deleted.
+- Switched off, the days have their numbers again. The calendar is kept for the next time. The `date` goes from the party's note, and one you wrote there yourself stays as long as no calendar was ever used.
+- There are no leap years, and no days outside the week. For a feast between two months, make a month of one day.
 
 ## Weather
 

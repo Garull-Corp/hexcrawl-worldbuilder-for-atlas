@@ -14,6 +14,7 @@ import type { Front } from './weather';
 import { camped, daylight, idled, longTold, spanAt, stamina, worn, type Walk } from './clock';
 import { aboard, canGo, choiceOf, leaps, meansOf } from './rules';
 import type { Means, Rules } from './rules';
+import type { Almanac } from '../party/calendar';
 import { rest, stay } from '../party/encounters';
 import type { Encounters, Met, Onward } from '../party/encounters';
 import { back, setOut, stepOf } from '../party/journey';
@@ -46,6 +47,8 @@ export interface FlatMap extends LiveMap {
   leave(): void;
   /** The GM has changed the supplies. Changes in a row are one step for Undo. */
   supply(s: Supplies): void;
+  /** The dates are others now: what told one is told anew. */
+  dated(): void;
   /** Takes back the last rest, change of the supplies, wait or journey, or the last time the party was moved. */
   undo(): void;
   /** What the buttons of an encounter do: it is rolled anew, what it broke off goes on, or the GM is done with it. */
@@ -56,8 +59,8 @@ export interface FlatMap extends LiveMap {
   end(): void;
 }
 
-/** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait, a journey or Undo has changed what is told. fronts: the weather of such a journey at some hour, none while it is switched off. logs: what the party does is written down with its journey, for a travel log. offer: asks whether rests and failed saves go to the character sheets, when the party stops. */
-export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Rules, meets?: Pick<Encounters, 'checks' | 'roll'>, changed = () => {}, fronts: (S: State, t: number) => Front[] = () => [], logs = false, offer?: Offer): FlatMap {
+/** rules: by which the party rests, and by what means it travels. meets: when something is met, and on what it is rolled. changed: hears when a rest, a wait, a journey or Undo has changed what is told. fronts: the weather of such a journey at some hour, none while it is switched off. logs: what the party does is written down with its journey, for a travel log. offer: asks whether rests and failed saves go to the character sheets, when the party stops. almanac: the calendar that days are told by. */
+export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'], rules: Rules, meets?: Pick<Encounters, 'checks' | 'roll'>, changed = () => {}, fronts: (S: State, t: number) => Front[] = () => [], logs = false, offer?: Offer, almanac?: Almanac): FlatMap {
   const L = latticeOf(chart), { neighbours } = L, all = charted(chart), lies = openIn(chart), hexes = new Map<string, Hex>(all.filter(h => lies(h.q, h.r)).map(h => [key(h.q, h.r), h])), region = new Map(chart.regions.flatMap(([name, of]) => of.map(i => [key(all[i].q, all[i].r), name] as const)));
   const { state, view } = journey.read(), S: State = state && Number.isInteger(state.q) ? state : setOut(homeOf(chart)), write = () => journey.write({ ...view, ...S });
   const look = (q: number, r: number) => { S.seen = [...new Set([...S.seen ?? [], key(q, r), ...neighbours(q, r).filter(n => lies(...n)).map(n => key(...n))])]; };
@@ -68,7 +71,7 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
   if (!S.seen?.length) look(S.q, S.r); if (!state || other || placed) write();
 
   // The party travels by the sums of the 3D map. T: the journey itself, or a copy of it to try a way out on.
-  const pairs = pairsOf(chart.roads.map(road => road.map((i): Spot => [all[i].q, all[i].r]))), toll: Tally | undefined = offer && tally(offer, rules), country = (T: State, log?: Country['log'], toll?: Tally) => travels({ log, toll, S: T, rules, L: latticeOf(chart), hex: k => hexes.get(k), pairs, icy: (q, r, t = T.t) => water(q, r) && ice.holds(q, r, t), fronts: () => skyAt(T.t) });
+  const pairs = pairsOf(chart.roads.map(road => road.map((i): Spot => [all[i].q, all[i].r]))), toll: Tally | undefined = offer && tally(offer, rules), country = (T: State, log?: Country['log'], toll?: Tally) => travels({ log, toll, almanac, S: T, rules, L: latticeOf(chart), hex: k => hexes.get(k), pairs, icy: (q, r, t = T.t) => water(q, r) && ice.holds(q, r, t), fronts: () => skyAt(T.t) });
   let skied = NaN, sky: Front[] = []; const skyAt = (t: number) => { if (t !== skied) { sky = fronts({ ...view, ...S }, t); skied = t; } return sky; };
   const log = logs ? recorder(S, (q, r) => { const h = hexes.get(key(q, r)); return h?.town ?? h?.danger ? [q, r, where(q, r), 1] : [q, r, iced(q, r) && !region.has(key(q, r)) ? 'Frozen water' : where(q, r)]; }, () => view.weather === false ? '' : own.skyHere()) : undefined, own = country(S, log, toll);
   /** The last move, until it is counted or something else happens. was: the step before it. */
@@ -134,6 +137,7 @@ export function flatMap(chart: Chart, journey: Journey, party: LiveMap['party'],
       else if (stocked !== n || !n) { keep(); stocked = past.length; }
       way = null; S.supplies = s; wrote();
     },
+    dated() { if (way && 'offer' in way) way = null; changed(); },
     undo() { const step = past.length, o = !busy && !over && past.pop(); if (!o) return; stocked = 0; forget(); back(S, JSON.parse(o) as State); S.mode = able(); wrote(); toll?.undone(step); },
     async reroll() { const was = S.met; if (busy || over || !was) return; busy = true; try { const now = await rolled(); if (over) return; S.met = { ...now, t: was.t, ...was.on && { on: was.on } }; log?.again(S.met); } finally { busy = false; } wrote(); },
     async goOn() { const on = S.met?.on; if (!on || busy || over) return;

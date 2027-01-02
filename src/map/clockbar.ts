@@ -3,6 +3,7 @@
 import type { Lattice } from '../generator/hex';
 import type { Shards } from '../generator/shards';
 import { clock, daylight, hours, spell } from './clock';
+import { SHEET, almanacMenu } from './almanac';
 import { artOf } from './art';
 import type { ArtStyle } from './art';
 import { lightOf } from './daylight';
@@ -19,6 +20,8 @@ import { many, mid } from './rules';
 import type { Rules } from './rules';
 import { staminaBar } from './strip';
 import { byNow, effectsOf, nextIn, tellNames, toldNow, unfolded, waysOf } from './travelbar';
+import { aboutDay, dayNamed, inUse } from '../party/calendar';
+import type { Almanac } from '../party/calendar';
 import type { Encounters } from '../party/encounters';
 import { meetPanel } from '../party/encounters-panel';
 import type { MeetDesk } from '../party/encounters-panel';
@@ -39,6 +42,7 @@ const markup = (r: Rules, shards: boolean) => `<div id="tails"></div><button typ
   ${opener('rest', 'Rest', TENT, `<div id="rests" class="mapcard menu" role="group" aria-label="Rest or wait" hidden><button type="button" id="short" title="${esc(hours(r.short))}">${esc(r.shortName)}</button><button type="button" id="long">${esc(r.longName)}</button>
     <form><input type="number" aria-label="Hours to wait" value="4" min="${WAIT.least}" max="${WAIT.most}" step="0.5" required inputmode="decimal"><span>hours</span><button type="submit" class="hexbtn">Wait</button></form></div>`)}
   ${opener('supply', 'Supplies', POUCH, '<div id="stores" class="mapcard menu" role="group" aria-label="Supplies" hidden></div>', '<b hidden></b>')}
+  ${opener('calendar', 'Calendar', SHEET, '<div id="dates" class="mapcard menu" role="group" aria-label="Calendar" hidden></div>')}
   ${opener('places', 'Places', PIN, '<div id="groups" class="mapcard menu" role="group" aria-label="Places" hidden></div>')}
   <div class="pick" data-tip="Undo"><button type="button" class="hexbtn" id="undo" aria-label="Undo">${sign(BACK)}</button></div>
   ${shards ? opener('shard', 'Add shard', MORE, '<div id="rose" class="mapcard menu asks" hidden></div>') : ''}
@@ -57,13 +61,13 @@ export function wayCard(way: Way, r: Rules): string {
 /** The card of a dungeon: the choice between Atlas's generator and Watabou's map. Nothing where there is neither. */
 export function siteCard(d: Delve, dungeons?: Dungeons): string { const ways = delves(d, dungeons); return ways && `${SHUT}<h2>${esc(d.name)}</h2><p>${esc(delvesTold(d, dungeons))}</p><div class="act">${ways}</div>`; }
 
-/** What the bar needs of the world it is for. encounters: none where nothing is met. look: brings a spot of it into view. roster: knows who is in the party. */
-export interface Ground { grid: Lattice; rules: Rules; encounters?: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle; roster?: Pick<Roster, 'followed'> }
+/** What the bar needs of the world it is for. encounters: none where nothing is met. look: brings a spot of it into view. roster: knows who is in the party. almanac: keeps the calendar of this world. */
+export interface Ground { grid: Lattice; rules: Rules; encounters?: Encounters; shards: Shards | undefined; look: (x: number, z: number) => void; dungeons?: Dungeons; art?: ArtStyle; roster?: Pick<Roster, 'followed'>; almanac: Almanac }
 
 export class ClockBar {
   readonly el: HTMLElement;
   private map: FlatMap | null = null; private desk: MeetDesk | null = null; private gone = new AbortController(); private way: Way | null = null; private rules: Rules | null = null;
-  private omened: Omen | null = null; private sky: { dial: ReturnType<typeof skyDial>; hours: ReturnType<typeof daylight>; art: ArtStyle; light: ReturnType<typeof lightOf>; stamina: ReturnType<typeof staminaBar>; cloth: ReturnType<typeof banner>; named: string } | null = null; private listed = ''; private stores = () => {};
+  private omened: Omen | null = null; private sky: { dial: ReturnType<typeof skyDial>; hours: ReturnType<typeof daylight>; art: ArtStyle; light: ReturnType<typeof lightOf>; stamina: ReturnType<typeof staminaBar>; cloth: ReturnType<typeof banner>; named: string } | null = null; private listed = ''; private stores = () => {}; private dates = () => {}; private almanac: Almanac | undefined;
   /** moved: hears when the dial and the bar come or go. */
   constructor(stage: HTMLElement, private moved: () => void) { this.el = createDiv(); this.el.className = 'hexcrawl hexcrawl-over'; this.el.hidden = true; stage.append(this.el); }
   private find<E extends HTMLElement = HTMLElement>(q: string) { return this.el.querySelector<E>(q); }
@@ -75,9 +79,9 @@ export class ClockBar {
   show(map: FlatMap | null, ground: Ground) {
     const art = artOf(ground.art);
     if (map !== this.map) {
-      this.gone.abort(); this.gone = new AbortController(); this.map = map; this.desk = null; this.sky = null; this.way = null; this.listed = ''; this.rules = ground.rules; this.el.replaceChildren(); this.el.hidden = !map; if (!map) { this.moved(); return; }
-      fill(this.el, markup(ground.rules, !!ground.shards)); const light = daylight(map.state().sky); this.sky = { dial: skyDial(this.find('#dial'), light), hours: light, art, light: lightOf(light, art), stamina: staminaBar(this.el), cloth: banner(this.el), named: '' };
-      this.wire(map, ground); if (ground.encounters) this.desk = Object.assign(meetPanel(this.el, ground.grid, ground.encounters, this.gone.signal), { onclose: () => map.part(), onagain: () => map.reroll(), ongo: () => void map.goOn() } satisfies Partial<MeetDesk>); this.moved();
+      this.gone.abort(); this.gone = new AbortController(); this.map = map; this.desk = null; this.sky = null; this.way = null; this.listed = ''; this.rules = ground.rules; this.almanac = ground.almanac; this.el.replaceChildren(); this.el.hidden = !map; if (!map) { this.moved(); return; }
+      fill(this.el, markup(ground.rules, !!ground.shards)); const light = daylight(map.state().sky); this.sky = { dial: skyDial(this.find('#dial'), light, () => inUse(ground.almanac)), hours: light, art, light: lightOf(light, art), stamina: staminaBar(this.el), cloth: banner(this.el), named: '' };
+      this.wire(map, ground); if (ground.encounters) this.desk = Object.assign(meetPanel(this.el, ground.grid, ground.encounters, this.gone.signal, ground.almanac), { onclose: () => map.part(), onagain: () => map.reroll(), ongo: () => void map.goOn() } satisfies Partial<MeetDesk>); this.moved();
     } else if (this.sky && this.sky.art !== art) {
       this.sky.art = art; this.sky.light = lightOf(this.sky.hours, art);
     }
@@ -88,9 +92,9 @@ export class ClockBar {
   /** The map is a small one now, or no longer. */
   fit(small: boolean) { if (small === this.small) return; this.el.classList.toggle('phone', small); if (this.map) this.draw(this.map); }
 
-  private wire(map: FlatMap, { shards, look, dungeons, roster }: Ground) {
+  private wire(map: FlatMap, { shards, look, dungeons, roster, almanac }: Ground) {
     const { signal } = this.gone, doc = this.el.ownerDocument, button = (q: string) => this.find<HTMLButtonElement>(q), form = this.find<HTMLFormElement>('form'), groups = this.find('#groups'), rose = this.find('#rose');
-    const menus = [[button('#rest'), this.find('#rests')], [button('#supply'), this.find('#stores')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
+    const menus = [[button('#rest'), this.find('#rests')], [button('#supply'), this.find('#stores')], [button('#calendar'), this.find('#dates')], [button('#places'), groups], ...rose ? [[button('#shard'), rose]] : []] as [HTMLButtonElement, HTMLElement][];
     tellNames(this.find('#bar'));
     /** back: whether the button it came from takes the keyboard again. */
     const fold = (back: boolean) => { for (const [b, menu] of menus) { if (menu.hidden) continue; menu.hidden = true; unfolded(b, false); if (back) b.focus(); } };
@@ -99,6 +103,7 @@ export class ClockBar {
       if (menu === groups) this.list(map); menu.querySelector<HTMLElement>('input, button, summary')?.focus();
     };
     this.stores = larder(button('#supply'), this.find('#stores'), { now: () => map.told().supplies, mouths: () => mouthsOf(roster), set: s => map.supply(s) });
+    this.dates = almanacMenu(this.find('#dates'), { almanac, day: () => clock(map.told().t).day, changed: () => { this.desk?.dated(); map.dated(); this.draw(map); } });
     const spend = (how: Parameters<FlatMap['rest']>[0]) => { fold(true); void map.rest(how).catch(e => console.error(e)); };
     button('#short').onclick = () => spend('short'); button('#long').onclick = () => spend('long'); button('#undo').onclick = () => map.undo(); form.onsubmit = e => { e.preventDefault(); spend(form.querySelector('input').valueAsNumber); };
     groups.onclick = e => { const b = (e.target as Element).closest('button'); if (!b) return; const at = map.places()[Number(b.dataset.i)]; fold(true); if (!at) return; look(at.x, at.z); this.site(at.kind === 'Dungeon' ? at : null, dungeons); };
@@ -129,12 +134,12 @@ export class ClockBar {
     ways.onkeydown = e => { if (e.key === 'Escape') { fold(true); e.preventDefault(); return; } const next = nextIn(ways, e.target as HTMLElement, e.key); if (next) { next.focus(); e.preventDefault(); } };
   }
   private draw(map: FlatMap) {
-    const s = map.told(), { day, time } = clock(s.t), { small, sky, omened: o } = this, by = s.night ? 'night' : 'day', dial = this.find<HTMLButtonElement>('#dial'), words = o ? `${o.words} ${o.effect}`.trim() : '', put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+    const s = map.told(), { day, time } = clock(s.t), { small, sky, omened: o } = this, by = s.night ? 'night' : 'day', c = inUse(this.almanac), date = dayNamed(c, day), about = c ? [date, ...aboutDay(c, day)] : [], dial = this.find<HTMLButtonElement>('#dial'), words = o ? `${o.words} ${o.effect}`.trim() : '', put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
     sky.dial.weather(o?.looks ?? 'Clear', small); sky.dial.time(s.t, sky.light(s.t));
     // The dial itself tells only roughly how late it is. The GM reads the hour by pointing at it.
-    dial.title = [`${time}, ${by}`, words].filter(Boolean).join('\n'); dial.ariaLabel = `Day ${day}, ${time}, ${by}`; dial.setAttribute('aria-description', words); dial.setAttribute('aria-disabled', String(!o?.front)); put(this.find('.sr'), `Day ${day}, ${time}, ${by}. ${words}`.trim());
+    dial.title = [...about, `${time}, ${by}`, words].filter(Boolean).join('\n'); dial.ariaLabel = `${date}, ${time}, ${by}`; dial.setAttribute('aria-description', words); dial.setAttribute('aria-disabled', String(!o?.front)); put(this.find('.sr'), `${date}, ${time}, ${by}. ${words}`.trim());
     this.el.classList.toggle('untiring', s.stamina == null); sky.stamina(s.worn ? 0 : s.stamina ?? 1, s.worn, small);
     const named = `${s.place}/${small}`; if (sky.named !== named) { sky.named = named; this.el.style.setProperty('--grow', `${sky.cloth(s.place, small)}px`); }
-    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.stores(); this.desk?.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
+    this.find('#long').title = s.long; this.find<HTMLButtonElement>('#undo').disabled = !s.undo; if (!this.find('#groups').hidden) this.list(map); this.stores(); this.dates(); this.desk?.tell(s.met); this.journey(map, s.way, !!s.way && 'saves' in s.way);
   }
 }

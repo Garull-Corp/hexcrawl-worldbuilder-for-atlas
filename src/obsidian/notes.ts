@@ -10,6 +10,8 @@ import type { LiveMap } from '../map/bridge';
 import { clock } from '../map/clock';
 import { PACE, RULES, aboutOf, choiceOf, inUnit, isFree, paceOf, wanted } from '../map/rules';
 import type { Rules, Unit } from '../map/rules';
+import { longDate } from '../party/calendar';
+import type { Calendar } from '../party/calendar';
 import { partyOf, setOut, views } from '../party/journey';
 import type { Journey, State } from '../party/journey';
 import { entryOf, lineOf } from '../party/roster';
@@ -19,7 +21,7 @@ import type { Creature, Member, Party, Roster, Side } from '../party/roster';
 
 export const FOLDER = 'parties';
 /** What the GM has set for them: the folder, what makes a note a creature and what is shown of it, what a party can travel by, what distances are written in, and whether there is a travel log. grid: how the hexes of the world stand, and so what their numbers are. lies: which of them are on the map. */
-export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit; readonly logging?: boolean }
+export interface Ways { folder: string; readonly grid: Lattice; readonly lies: (q: number, r: number) => boolean; readonly rules: Pick<Rules, 'creature' | 'about' | 'means'>; readonly unit: Unit; readonly logging?: boolean; calendar?(world: string): Calendar | undefined }
 /** A folder as it can be written in the settings, or nothing when it is none. */
 export const folderOf = (v: unknown) => typeof v !== 'string' ? '' : v.split(/[\\/]+/).map(s => s.trim()).filter(Boolean).join('/');
 /** A name as a file can have it. */
@@ -27,7 +29,7 @@ export const titleOf = (name: string) => name.replace(/[\\/:*?"<>|#^[\]]/g, ' ')
 /** Where a party is in one world. state: its journey there, once it has travelled. hex: where it was set down, while it has none; empty when it is off the map. */
 export interface Place { hex: string; state: State | null }
 /** What is kept of a party besides its note. noted: the hex as the note last had it, so that a change made there can be told from one made here. worlds: its place in each, by the mark of the world; '' is that of no world yet. */
-export interface Known { path: string; noted: string; worlds: Record<string, Place>; token?: { id: string; imagePath: string; side: Side } }
+export interface Known { path: string; noted: string; worlds: Record<string, Place>; dated?: boolean; token?: { id: string; imagePath: string; side: Side } }
 export interface Book { following: string; parties: Record<string, Known> }
 
 /** Parties were once saved with a single journey, whatever the world. Each goes to the world it was made in: the one where the journey of no party has the same land, for they often began as one, or else the one there is now. */
@@ -72,6 +74,8 @@ export class PartyNotes implements Roster {
   moved() { this.readAll(); this.tell(); }
   /** Distances are written in another unit from now on. */
   measured() { for (const id in this.book.parties) this.mirror(id); this.tell(); }
+  /** The calendar of this world is another one, or is switched on or off. */
+  dated() { for (const id in this.book.parties) this.mirror(id); }
   private props(file: TFile): Props { return this.plugin.app.metadataCache.getFileCache(file)?.frontmatter ?? {}; }
   private file(id: string) { return this.plugin.app.vault.getFileByPath(this.book.parties[id]?.path ?? ''); }
   /** A map has come up, and knows the names of places. */
@@ -118,7 +122,8 @@ export class PartyNotes implements Roster {
     this.later('write:' + id, 400, () => {
       const file = this.file(id), k = this.book.parties[id]; if (!file || !k || !this.mark()) return; const at = this.at(id), { state: s } = this.here(id); if (!at && !k.noted) return; k.noted = this.stands(id); this.save();
       const place = !at ? { place: null } : this.live ? { place: this.live.where(...at) || null } : this.unnamed.has(id) ? { place: null } : {}; this.unnamed.delete(id); // only a map knows the names
-      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...(s ? { ...clock(s.t), ...this.by(s), ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
+      const c = this.ways.calendar?.(this.mark()), date = s && c?.on ? { date: longDate(c, clock(s.t).day) } : k.dated ? { date: null } : {}; if (date.date) k.dated = true; else delete k.dated; // a date the GM wrote there is left alone while no calendar is used
+      this.writing.add(id); void this.write(file, { hex: k.noted, ...place, ...date, ...(s ? { ...clock(s.t), ...this.by(s), ...this.far(s.miles ?? 0) } : this.travels(id) ? { day: null, time: null, travel: null, pace: null, miles: null, kilometres: null } : {}) }).catch(this.fail).finally(() => this.writing.delete(id));
     });
   }
   /** What it travels by, as the GM calls it, and its pace. */
